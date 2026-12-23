@@ -229,16 +229,19 @@ v103_assert( false === strpos( $escaped_details, '<script>' ) && false !== strpo
 clear_v103_filters( 'sagnis.build_info' );
 sagnis_reset_build_info_cache();
 
-// Beta RC stage label when beta origin/stage matches selected beta.
+// RC is not a supported channel or stage: injected 'rc' metadata is stripped and never rendered.
 add_filter( 'sagnis.build_info', static function ( $info ) {
-	$info['channel_origin'] = 'beta';
+	$info['channel_origin'] = 'rc';
 	$info['stage'] = 'rc';
 	return $info;
 } );
 sagnis_reset_build_info_cache();
+$cleaned_info = sagnis_build_info();
+v103_assert( '' === $cleaned_info['channel_origin'] && '' === $cleaned_info['stage'], 'RC channel_origin and stage values normalize to empty string' );
 $GLOBALS['options']['sagnis_update_channel'] = 'beta';
-v103_assert( 'Beta · RC' === sagnis_channel_display_label(), 'Beta RC state renders compactly as Beta · RC' );
+v103_assert( 'Beta' === sagnis_channel_display_label(), 'Beta label never renders an RC suffix' );
 clear_v103_filters( 'sagnis.build_info' );
+$GLOBALS['options']['sagnis_update_channel'] = '';
 sagnis_reset_build_info_cache();
 
 // 6. Footer in all three branding modes + unset channel.
