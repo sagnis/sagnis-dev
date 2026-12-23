@@ -78,7 +78,8 @@ function sagnis_pot_scan_file( $file ) {
 		$tokens[] = $t;
 	}
 
-	$out   = array( 'sagnis' => array(), 'sagnis-admin' => array() );
+	$core_domains = array_keys( sagnis_i18n_core_registry() );
+	$out   = array_fill_keys( $core_domains, array() );
 	$n     = count( $tokens );
 	$rel   = $file;
 	$repoRoot = dirname( __DIR__, 2 );
@@ -163,7 +164,7 @@ function sagnis_pot_scan_file( $file ) {
 		$msgid = $decode_str( $args[ $msgid_idx ] );
 		$dom   = $decode_str( $args[ $dom_idx ] );
 		$ctx   = null !== $ctx_idx ? $decode_str( $args[ $ctx_idx ] ) : '';
-		if ( ! is_string( $msgid ) || '' === $msgid || ! is_string( $dom ) || ! in_array( $dom, array( 'sagnis', 'sagnis-admin' ), true ) || null === $ctx ) {
+		if ( ! is_string( $msgid ) || '' === $msgid || ! is_string( $dom ) || ! in_array( $dom, $core_domains, true ) || null === $ctx ) {
 			continue;
 		}
 
@@ -242,7 +243,8 @@ function sagnis_pot_render( $domain, $entries ) {
 	return rtrim( $out, "\n" ) . "\n";
 }
 
-$domains  = array( 'sagnis', 'sagnis-admin' );
+// Always use unfiltered built-in core registry so runtime plugin/test filters never change .pot outputs.
+$domains  = array_keys( sagnis_i18n_core_registry() );
 $collected = array( 'sagnis' => array(), 'sagnis-admin' => array() );
 
 $dirs = array( $root . '/src/wp-includes/sagnis', $root . '/src/wp-admin/sagnis' );
@@ -295,6 +297,17 @@ foreach ( $domains as $dom ) {
 	} else {
 		file_put_contents( $target, $content );
 		echo "Wrote {$target} ({$count} strings).\n";
+	}
+}
+
+if ( $check_mode ) {
+	// Also fail on orphaned sagnis*.pot files for domains no longer in the core registry.
+	foreach ( glob( $out_dir . '/sagnis*.pot' ) ?: array() as $pot_file ) {
+		$base = basename( $pot_file, '.pot' );
+		if ( sagnis_i18n_is_valid_domain_slug( $base ) && ! in_array( $base, $domains, true ) ) {
+			fwrite( STDERR, "Orphaned POT for unregistered domain: {$pot_file}\n" );
+			$status = 1;
+		}
 	}
 }
 

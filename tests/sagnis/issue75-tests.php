@@ -254,4 +254,101 @@ foreach ( token_get_all( file_get_contents( ABSPATH . 'wp-includes/sagnis/i18n.p
 }
 t75_assert( ! preg_match( '/(?<![>:$])\b(?:__|esc_html__|esc_attr__|translate)\s*\(/', $code ), 'i18n.php code never invokes WP translation functions (only POMO ->translate method).' );
 
+
+// ---------------------------------------------------------------------------
+// 6. Central domain registry, namespace slug validation, and extensibility.
+// ---------------------------------------------------------------------------
+$slug_cases = array(
+	'sagnis'            => true,
+	'sagnis-admin'      => true,
+	'sagnis-branding'   => true,
+	'sagnis-a1-b2'      => true,
+	'default'           => false,
+	'Sagnis'            => false,
+	'sagnis.'           => false,
+	'sagnis.admin'      => false,
+	'@sagnis/'          => false,
+	'sagnis_admin'      => false,
+	'../sagnis'         => false,
+	''                  => false,
+);
+foreach ( $slug_cases as $slug => $expect ) {
+	t75_assert( $expect === sagnis_i18n_is_valid_domain_slug( $slug ), "Domain slug validator [{$slug}] expected " . ( $expect ? 'true' : 'false' ) );
+}
+t75_assert( false === sagnis_i18n_is_valid_domain_slug( null ) && false === sagnis_i18n_is_valid_domain_slug( array( 'sagnis' ) ), 'Non-string domain slugs rejected.' );
+
+$core_reg = sagnis_i18n_core_registry();
+t75_assert( array( 'sagnis', 'sagnis-admin' ) === array_keys( $core_reg ), 'Core registry keys match built-in domains.' );
+foreach ( $core_reg as $d => $meta ) {
+	t75_assert( isset( $meta['scope'] ) && is_string( $meta['scope'] ) && '' !== $meta['scope'] && isset( $meta['override_strings'] ) && is_array( $meta['override_strings'] ), "Registry entry {$d} has scope description and override_strings list." );
+	t75_assert( sagnis_catalog_override_strings( $d ) === $meta['override_strings'], "sagnis_catalog_override_strings({$d}) reads directly from core registry." );
+}
+
+// Runtime filter can add a valid namespace domain and cannot inject invalid slugs:
+$reg_filter = static function ( $domains ) {
+	$domains[] = 'sagnis-future';
+	$domains[] = '../../evil';
+	$domains[] = 'sagnis.invalid';
+	$domains[] = 'sagnis-admin'; // duplicate to test dedupe
+	return $domains;
+};
+add_filter( 'sagnis.i18n_domains', $reg_filter, 10, 1 );
+$runtime_domains = sagnis_i18n_domains();
+t75_assert( in_array( 'sagnis-future', $runtime_domains, true ), 'sagnis.i18n_domains filter can register a new valid domain at runtime.' );
+t75_assert( ! in_array( '../../evil', $runtime_domains, true ) && ! in_array( 'sagnis.invalid', $runtime_domains, true ), 'Invalid/traversal domains from filter rejected by namespace validator.' );
+t75_assert( 1 === count( array_keys( $runtime_domains, 'sagnis-admin', true ) ), 'Duplicate domains from filter are deduplicated.' );
+t75_assert( str_ends_with( sagnis_i18n_mofile_path( 'sagnis-future', 'de_DE' ), 'sagnis-future-de_DE.mo' ), '.mo filename resolution automatically works for filter-added registered domains.' );
+t75_assert( 'sagnis-future' === sagnis_i18n_valid_domain( 'sagnis-future' ), 'sagnis_i18n_valid_domain accepts runtime-registered domain.' );
+remove_filter( 'sagnis.i18n_domains', $reg_filter, 10 );
+t75_assert( array( 'sagnis', 'sagnis-admin' ) === sagnis_i18n_domains(), 'Removing filter restores built-in domain list.' );
+t75_assert( 'sagnis' === sagnis_i18n_valid_domain( 'sagnis-future' ), 'Unregistered domain slug falls back to sagnis.' );
+
+// Prove .pot generator ignores runtime domain filters (uses unfiltered core registry):
+$wrapper_file = $fixtureBase . '/pot-wrapper.php';
+file_put_contents(
+	$wrapper_file,
+	"<?php\n"
+	. "function apply_filters( \$tag, \$val ) { if ( \$tag === 'sagnis.i18n_domains' && is_array( \$val ) ) { \$val[] = 'sagnis-filter-added'; } return \$val; }\n"
+	. "function add_filter() { return true; }\n"
+	. "function add_action() { return true; }\n"
+	. "require " . var_export( $repo . '/tools/i18n/make-pot.php', true ) . ";\n"
+);
+exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $wrapper_file ) . ' --dir=' . escapeshellarg( $fixtureBase . '/filtered-pot' ) . ' 2>&1', $w_out, $w_code );
+t75_assert( 0 === $w_code, 'make-pot.php runs cleanly even when runtime filter overrides sagnis.i18n_domains.' );
+t75_assert( ! file_exists( $fixtureBase . '/filtered-pot/sagnis-filter-added.pot' ), '.pot generator ignores filter-added runtime domains (uses unfiltered core registry).' );
+t75_assert( file_get_contents( $repo . '/languages/sagnis.pot' ) === file_get_contents( $fixtureBase . '/filtered-pot/sagnis.pot' ), 'Core sagnis.pot identical with or without runtime domain filter.' );
+
+// Cross-domain uniqueness: no duplicate (context, msgid) entries across Sagnis .pot files; no orphan .pot files.
+$parse_pot_entries = static function ( $pot_text ) {
+	$entries = array();
+	$ctx = '';
+	$in_header = true;
+	foreach ( explode( "\n", $pot_text ) as $line ) {
+		$line = trim( $line );
+		if ( str_starts_with( $line, 'msgctxt ' ) ) {
+			$ctx = json_decode( substr( $line, 8 ), true );
+		} elseif ( str_starts_with( $line, 'msgid ' ) ) {
+			$mid = json_decode( substr( $line, 6 ), true );
+			if ( '' === $mid ) {
+				$in_header = true;
+				continue;
+			}
+			$in_header = false;
+			$entries[] = $ctx . "\4" . $mid;
+			$ctx = '';
+		}
+	}
+	return $entries;
+};
+$e_out = $parse_pot_entries( $pot_out );
+$e_adm = $parse_pot_entries( $pot_adm );
+t75_assert( count( $e_out ) >= 6 && count( $e_adm ) >= 26 && count( array_unique( array_merge( $e_out, $e_adm ) ) ) === count( $e_out ) + count( $e_adm ), 'No duplicate msgids across sagnis.pot and sagnis-admin.pot.' );
+
+$orphans = array();
+foreach ( glob( $repo . '/languages/sagnis*.pot' ) ?: array() as $pf ) {
+	$bn = basename( $pf, '.pot' );
+	if ( ! in_array( $bn, array_keys( sagnis_i18n_core_registry() ), true ) ) $orphans[] = $bn;
+}
+t75_assert( array() === $orphans, 'No orphaned .pot files for unregistered domains in languages/.' );
+
 echo 'Sagnis issue #75 two-domain i18n and .pot tests passed (' . $GLOBALS['t75_count'] . " assertions).\n";
