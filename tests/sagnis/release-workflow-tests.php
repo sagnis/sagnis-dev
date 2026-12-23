@@ -25,23 +25,26 @@ $workflow_path = $root . '/.github/workflows/release.yml';
 $check( is_file( $workflow_path ), '.github/workflows/release.yml exists' );
 $yaml_raw = (string) file_get_contents( $workflow_path );
 
-// Parse YAML with project's js-yaml via Node (available after npm ci, no network calls).
-$parse_code = 'const fs = require("fs"); const yaml = require("js-yaml"); '
-	. 'process.stdout.write(JSON.stringify(yaml.load(fs.readFileSync(process.argv[1], "utf8"))));';
+// Parse YAML without node_modules (package.yml runs test:sagnis BEFORE npm ci):
+// use Ruby stdlib psych+json (preinstalled on macOS and GitHub ubuntu runners), with node/js-yaml fallback.
 $json_out = array();
 $parse_rc = 0;
-$node_bin = 'node';
-exec( 'command -v node 2>/dev/null', $node_paths, $node_which_rc );
-if ( 0 === $node_which_rc && ! empty( $node_paths[0] ) ) {
-	$node_bin = trim( $node_paths[0] );
+exec( 'command -v ruby 2>/dev/null', $ruby_paths, $ruby_which_rc );
+if ( 0 === $ruby_which_rc && ! empty( $ruby_paths[0] ) ) {
+	$ruby_script = 'require "yaml"; require "json"; '
+		. 'doc = YAML.load(File.read(ARGV[0])); '
+		. 'doc["on"] = doc.delete(true) if doc.is_a?(Hash) && doc.key?(true); '
+		. 'STDOUT.write(JSON.generate(doc));';
+	exec( escapeshellarg( trim( $ruby_paths[0] ) ) . ' -ryaml -rjson -e ' . escapeshellarg( $ruby_script ) . ' ' . escapeshellarg( $workflow_path ) . ' 2>&1', $json_out, $parse_rc );
+	$parser_name = 'Ruby Psych';
+} else {
+	$parse_code = 'const fs = require("fs"); const yaml = require("js-yaml"); '
+		. 'process.stdout.write(JSON.stringify(yaml.load(fs.readFileSync(process.argv[1], "utf8"))));';
+	exec( 'node -e ' . escapeshellarg( $parse_code ) . ' ' . escapeshellarg( $workflow_path ) . ' 2>&1', $json_out, $parse_rc );
+	$parser_name = 'js-yaml';
 }
-exec(
-	escapeshellarg( $node_bin ) . ' -e ' . escapeshellarg( $parse_code ) . ' ' . escapeshellarg( $workflow_path ) . ' 2>&1',
-	$json_out,
-	$parse_rc
-);
 $wf = json_decode( implode( "\n", $json_out ), true );
-$check( 0 === $parse_rc && is_array( $wf ), 'release.yml parses as valid YAML via js-yaml: ' . implode( ' ', $json_out ) );
+$check( 0 === $parse_rc && is_array( $wf ), "release.yml parses as valid YAML via {$parser_name}: " . implode( ' ', $json_out ) );
 
 $on_key = array_key_exists( 'on', $wf ) ? 'on' : ( array_key_exists( true, $wf ) ? true : null );
 $check( null !== $on_key && isset( $wf[ $on_key ]['workflow_dispatch'] ), 'trigger includes workflow_dispatch' );
