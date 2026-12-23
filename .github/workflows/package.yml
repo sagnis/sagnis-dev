@@ -47,6 +47,9 @@ jobs:
       - name: Verify brand assets and core patches
         run: npm run test:sagnis
 
+      - name: Verify native signed upgrader, rollback, and auto-update policy
+        run: php tests/sagnis/issue6d-tests.php
+
       - name: Read canonical WordPress baseline metadata
         id: baseline
         run: |
