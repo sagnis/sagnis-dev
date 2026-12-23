@@ -6,7 +6,7 @@
  * - Targets come ONLY from freshly verified signed manifests or explicit validated
  *   artifact versions fetched from canonical URLs and verified with #92 Ed25519
  *   `release_manifest` signatures. Request URL/hash parameters are never used.
- * - PHP `sodium` is required. Signed verification is never weakened or bypassed.
+ * - Ed25519 verification uses native PHP `sodium` or bundled `sodium_compat` polyfill. Signature checks are never weakened or bypassed.
  * - Package byte size and SHA-256 from the verified signed manifest are enforced
  *   with `hash_equals` before `Core_Upgrader` unpacks a single file.
  * - Unpacked archives must be Sagnis `wordpress/` trees with matching build-info.

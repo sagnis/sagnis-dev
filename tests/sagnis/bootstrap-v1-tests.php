@@ -214,7 +214,7 @@ b1_assert( has_action( 'welcome_panel', 'sagnis_render_welcome_panel' ) && ! has
 
 // Core update protections still win after multisite default filters attached.
 $core_transient = apply_filters( 'pre_site_transient_update_core', false );
-b1_assert( is_object( $core_transient ) && array() === $core_transient->updates && ! empty( $core_transient->sagnis_manual_only ), 'update_core transient remains empty-offer manual-only after ms-default-filters.' );
+b1_assert( is_object( $core_transient ) && array() === $core_transient->updates && ! empty( $core_transient->sagnis_manual_only ), 'update_core transient remains empty-offer (legacy non-wp.org flag) after ms-default-filters.' );
 b1_assert( false === apply_filters( 'auto_update_core', true ), 'auto_update_core remains false.' );
 b1_assert( false === apply_filters( 'allow_major_auto_core_updates', true ), 'allow_major_auto_core_updates remains false.' );
 b1_assert( false === apply_filters( 'allow_minor_auto_core_updates', true ), 'allow_minor_auto_core_updates remains false.' );

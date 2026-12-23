@@ -25,11 +25,11 @@ To help us triage quickly, please provide:
 
 | Version | Supported |
 | --- | --- |
-| Current pre-release line (`1.0.0-alpha.1` at the time of writing, until superseded by a newer release) | Yes |
+| Latest published build on the current `1.0.0` prerelease train (Alpha or Beta channel builds `1.0.0-build.<UTC>`) | Yes (latest build only) |
 | `main` branch | Yes |
 | Earlier alpha/beta pre-release builds, test packages from superseded commits, and self-modified distributions | No |
 
-Sagnis has not published an official stable release yet. Fixes are delivered as **new verified Sagnis release ZIPs** and require **manual upgrades** by site administrators until Sagnis core update infrastructure (#6) is in place.
+Sagnis has not published an official Stable release yet (the `1.0.0` train is prerelease). Fixes are delivered as **new verified Sagnis release builds**. Builds with signed update metadata support verified native updates from the selected channel (and explicit rollback with DB-schema guard); a manual verified ZIP install with SHA-256 checksum verification is always available and is required on the first historical Alpha build `1.0.0-build.20261223202905`.
 
 ## Response, Triage, and Coordinated Disclosure
 
@@ -37,7 +37,7 @@ Sagnis has not published an official stable release yet. Fixes are delivered as 
 - **Status updates:** at least every **14 days** while a report remains open and unresolved.
 - **Coordinated disclosure target:** default target of **90 days** from report to public disclosure, adjusted by agreement with the reporter for critical fixes, upstream coordination, or active exploitation.
 - **Where triage happens:** GitHub Private Vulnerability Reporting and Security Advisories. Sensitive fixes use temporary **private advisory forks** so code is not exposed in public branches or CI logs before the fix is ready.
-- **When advisories are published:** only after a fix and a clear manual upgrade path for affected installations are available.
+- **When advisories are published:** only after a fix and a clear upgrade path (native verified update where available and manual verified ZIP instructions) for affected installations are available.
 - **CVEs:** when appropriate and with the reporter's consent, we use GitHub's CVE-request feature for published advisories.
 - **Triage model:** advisories are triaged by project security maintainers under the repository's protected `main` branch and required package/build checks.
 

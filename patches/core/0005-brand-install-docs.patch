@@ -1,8 +1,8 @@
 diff --git a/src/readme.html b/src/readme.html
-index 2cd597f..96e9b5c 100644
+index 2cd597f..af305fb 100644
 --- a/src/readme.html
 +++ b/src/readme.html
-@@ -4,95 +4,89 @@
+@@ -4,95 +4,91 @@
  	<meta name="viewport" content="width=device-width" />
  	<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
  	<meta name="robots" content="noindex,nofollow" />
@@ -39,7 +39,7 @@ index 2cd597f..96e9b5c 100644
 +	<li><strong>Upstream bug fixes sooner:</strong> Sagnis ships compatibility-preserving fixes for stalled WordPress core bugs ahead of upstream release cycles, including guards against the <code>wp_update_plugins()</code> missing-<code>no_update</code> fatal.</li>
 +	<li><strong>Full ecosystem compatibility:</strong> plugins, themes, blocks, hooks, APIs, and WXR formats keep working. Bundled WordPress themes are unmodified and the package bundles zero plugins; plugins and themes from WordPress.org keep their own names, branding, and attribution. Sagnis branding is simply the identity of its own release package.</li>
 +</ul>
-+<p>This package is <strong>Sagnis 1.0.0</strong> on <strong>WordPress 7.2 compatibility</strong>. Early alpha builds default to English (<code>en_US</code>) and install as a single site by default, with standard WordPress core language packs available to install; core updates are manual verified ZIPs. Roadmap direction on the way to 1.0 (not shipped in this alpha) includes multisite under the hood for every site (#48), native multilingual content publishing on that foundation (#49), and rebasing promptly onto the latest stable WordPress core (#28). Restoring stock WordPress UI language packs (#74, part of #7) restores a standard core feature rather than adding a new one; Sagnis-authored locale catalogs follow in beta.1.</p>
++<p>This package is the <strong>Sagnis 1.0.0</strong> release train (Alpha channel build <code>1.0.0-build.&lt;UTC&gt;</code>) on <strong>WordPress 7.2 compatibility</strong>. Early alpha builds default to English (<code>en_US</code>) and install as a single site by default, with standard WordPress core language packs available to install; Sagnis core updates use verified Ed25519-signed metadata from your selected channel with native 1-click install and manual verified ZIP fallback. Roadmap direction on the way to 1.0 (not shipped in this alpha) includes multisite under the hood for every site (#48), native multilingual content publishing on that foundation (#49), and rebasing promptly onto the latest stable WordPress core (#28). Restoring stock WordPress UI language packs (#74, part of #7) restores a standard core feature rather than adding a new one; Sagnis-authored locale catalogs follow in beta.1.</p>
  
 -<h2>Installation: Famous 5-minute install</h2>
 +<h2>Installation: 5-minute install</h2>
@@ -71,19 +71,21 @@ index 2cd597f..96e9b5c 100644
  </ol>
  
 -<h3>Updating Manually</h3>
-+<h2>Updating Sagnis (Manual in Alpha)</h2>
-+<p><strong>Important:</strong> Sagnis reports its own release version separately from WordPress compatibility (7.2). In Sagnis alpha releases, automatic core updates and WordPress.org core replacement updates are disabled so upstream packages cannot overwrite Sagnis. The Updates screen includes a Sagnis release card linking to GitHub Releases ZIPs, release notes, and SHA-256 checksums (with fallback links if GitHub is unreachable). Update Sagnis manually using verified release packages from GitHub Releases.</p>
++<h2>Updating Sagnis</h2>
++<p><strong>Important:</strong> Sagnis reports its own release version separately from WordPress compatibility (7.2). WordPress.org core version checks, upstream core replacement, and WordPress.org auto-updates are disabled so upstream packages cannot overwrite Sagnis. Sagnis automatic core updates are <strong>opt-in and off by default</strong>. Sites follow their selected channel (<code>alpha</code>, <code>beta</code>, or <code>stable</code>; defaulting to the build's origin channel unless saved or set by constant) and verify Ed25519-signed channel pointers and release manifests before offering an update.</p>
++<p><strong>Signed native update:</strong> on <span class="file"><a href="wp-admin/update-core.php">wp-admin/update-core.php</a></span>, click <strong>Update to Sagnis</strong> on the signed update card when a newer build is offered. Packages are verified against the signed manifest's byte size and SHA-256 before unpacking, and database-schema-safe rollback is available below the update card. Native PHP <code>sodium</code> is recommended for speed; WordPress's bundled <code>sodium_compat</code> fallback is supported (including in Playground).</p>
++<p><strong>Manual verified ZIP fallback (and pre-signing builds):</strong> the first Alpha build <code>1.0.0-build.20261223202905</code> predates signed metadata and updates manually; manual install always remains an option.</p>
  <ol>
 -	<li>Before you update anything, make sure you have backup copies of any files you may have modified such as <code>index.php</code>.</li>
 -	<li>Delete your old WordPress files, saving ones you&#8217;ve modified.</li>
 -	<li>Upload the new files.</li>
 -	<li>Point your browser to <span class="file"><a href="wp-admin/upgrade.php">/wp-admin/upgrade.php</a>.</span></li>
 +	<li>Back up your database and site files before updating.</li>
-+	<li>Download the newer Sagnis release ZIP and its SHA-256 checksum from <a href="https://github.com/sagnis/sagnis-dev/releases">Sagnis GitHub Releases</a> and verify the checksum.</li>
-+	<li>Unpack the new release and upload the updated core files to your site, keeping your existing <code>wp-content/</code> folder and <code>wp-config.php</code> intact.</li>
++	<li>Download the Sagnis release ZIP, its SHA-256 checksum, and (when published) <code>manifest.json</code> from <a href="https://github.com/sagnis/sagnis-dev/releases">Sagnis GitHub Releases</a>. Verify the checksum with <code>shasum -a 256 -c sagnis-&lt;artifact_version&gt;.zip.sha256</code> (or <code>sha256sum -c</code>) and, with a signed manifest, run <code>php tools/release/verify-manifest.php manifest.json --check-zip=sagnis-&lt;artifact_version&gt;.zip</code>.</li>
++	<li>Unpack the new release and upload the updated core files to your site, keeping your existing <code>wp-config.php</code> and <code>wp-content/</code> folder (plugins, themes, uploads, and custom branding themes under <code>wp-content/sagnis/branding/</code>) intact.</li>
 +	<li>Open <span class="file"><a href="wp-admin/upgrade.php">wp-admin/upgrade.php</a></span> in your browser to complete any database updates.</li>
  </ol>
-+<p>Plugin and theme updates remain available on the <span class="file"><a href="wp-admin/update-core.php">Updates</a></span> screen. Automatic plugin and theme updates are off by default on new installs, and can be enabled per item in the admin.</p>
++<p>Plugin and theme updates from WordPress.org remain available on the Updates screen with their own names and branding. Automatic plugin and theme updates are off by default on new installs, and can be enabled per item in the admin. The package bundles zero plugins.</p>
  
  <h2>Migrating from other systems</h2>
 -<p>WordPress can <a href="https://developer.wordpress.org/advanced-administration/wordpress/import/">import from a number of systems</a>. First you need to get WordPress installed and working as described above, before using <a href="wp-admin/import.php">our import tools</a>.</p>

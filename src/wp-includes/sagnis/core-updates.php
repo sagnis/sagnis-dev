@@ -1,10 +1,12 @@
 <?php
 /**
- * Sagnis alpha manual-only core update policy, implemented via WordPress hooks.
+ * Sagnis core update boundary policy, implemented via WordPress hooks.
  *
- * WordPress.org core version checks, upstream core offers, automatic core updates,
- * and upstream core package downloads are disabled. Plugin and theme update checks
- * and updates remain enabled.
+ * WordPress.org core version checks, upstream core offers, WordPress.org automatic
+ * core updates, and upstream core package downloads are disabled. Sagnis updates
+ * instead use Ed25519-signed channel pointers/manifests with verified native apply
+ * (or manual verified ZIPs) and opt-in Sagnis auto-updates off by default. Plugin and
+ * theme update checks and updates remain enabled.
  *
  * @package Sagnis
  */
@@ -35,7 +37,7 @@ function sagnis_block_core_version_http_requests( $pre, $parsed_args, $url ) {
 	if ( 'api.wordpress.org' === $host && str_starts_with( $path, '/core/version-check' ) ) {
 		return new WP_Error(
 			'sagnis_core_updates_disabled',
-			'Sagnis alpha uses manual core updates from verified Sagnis releases.'
+			'Sagnis uses verified Sagnis channel updates instead of WordPress.org core updates.'
 		);
 	}
 
@@ -64,7 +66,7 @@ function sagnis_pre_site_transient_update_core( $pre_value ) {
 	$current->last_checked       = $last_checked;
 	$current->version_checked    = sagnis_wordpress_compatibility_version();
 	$current->translations       = array();
-	$current->sagnis_manual_only = true;
+	$current->sagnis_manual_only = true; // Legacy property name: core update-core offers stay empty.
 
 	return $current;
 }
@@ -109,7 +111,7 @@ function sagnis_block_upstream_core_packages( $reply, $package, $upgrader, $hook
 	if ( $is_upstream_host && $is_core_archive ) {
 		return new WP_Error(
 			'sagnis_upstream_core_package_blocked',
-			'Upstream WordPress core packages are disabled on Sagnis. Install a verified Sagnis release ZIP manually.'
+			'Upstream WordPress core packages are disabled on Sagnis. Install a verified signed Sagnis update or a verified Sagnis release ZIP.'
 		);
 	}
 
@@ -126,7 +128,7 @@ function sagnis_unschedule_core_version_checks() {
 }
 
 /**
- * Displays the Sagnis GitHub Releases status and manual-update card on the Updates screen.
+ * Displays the Sagnis signed-update card on the Updates screen (or policy notice fallback).
  */
 function sagnis_core_update_policy_notice() {
 	if ( function_exists( 'sagnis_release_render_update_core_notice' ) ) {
@@ -140,14 +142,14 @@ function sagnis_core_update_policy_notice() {
 	}
 
 	if ( ! sagnis_branding_is_sagnis() ) {
-		$message = __( 'Core updates are performed manually using a verified release ZIP. Automatic and WordPress.org core replacement updates are disabled; plugin and theme updates remain available.', 'sagnis-admin' );
+		$message = __( 'Core updates install verified signed builds on your selected channel (native or manual verified ZIP). WordPress.org core replacement updates are disabled and Sagnis auto-updates are off by default; plugin and theme updates remain available.', 'sagnis-admin' );
 		printf( '<div class="notice notice-info"><p>%s</p></div>', wp_kses_post( $message ) );
 		return;
 	}
 
 	$message = sprintf(
 		/* translators: %s: Sagnis releases URL. */
-		__( 'Sagnis core updates are performed manually using a verified release ZIP. Automatic and WordPress.org core replacement updates are disabled; plugin and theme updates remain available. <a href="%s">Download Sagnis releases</a>.', 'sagnis-admin' ),
+		__( 'Sagnis core updates install Ed25519-verified signed builds from your selected channel (native 1-click or manual verified ZIP fallback). Sagnis auto-updates are opt-in and off by default, and WordPress.org core replacement updates are disabled. <a href="%s">Browse Sagnis releases</a>.', 'sagnis-admin' ),
 		esc_url( sagnis_releases_url() )
 	);
 

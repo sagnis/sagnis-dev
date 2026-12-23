@@ -638,7 +638,7 @@ function sagnis_release_render_neutral_update_core_notice( $current, $compat, $s
 	}
 	$manifest = isset( $result['manifest'] ) && is_array( $result['manifest'] ) ? $result['manifest'] : null;
 	echo '<div class="notice ' . esc_attr( $notice_class ) . ' inline sagnis-release-card sagnis-signed-update-card" data-state="' . esc_attr( $state ) . '" style="padding:12px 16px; margin:5px 20px 2px 2px; overflow-wrap:anywhere;">';
-	echo '<h2 class="title" style="margin-top:0; margin-bottom:8px;">' . esc_html__( 'Manual Core Updates', 'sagnis-admin' ) . '</h2>';
+	echo '<h2 class="title" style="margin-top:0; margin-bottom:8px;">' . esc_html__( 'Core Updates', 'sagnis-admin' ) . '</h2>';
 	if ( function_exists( 'sagnis_version_details_html' ) ) {
 		echo sagnis_version_details_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- helper escapes fields.
 	}

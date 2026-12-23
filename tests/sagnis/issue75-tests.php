@@ -70,7 +70,7 @@ $outside_map = array(
 );
 $admin_map = array(
 	'' => "Plural-Forms: nplurals=2; plural=(n != 1);\nLanguage: de_DE\n",
-	'Core updates are performed manually from verified Sagnis releases.' => 'Core-Updates werden manuell aus geprüften Sagnis-Versionen installiert.',
+	'Core updates are verified Ed25519-signed Sagnis builds from your selected channel, with native 1-click install and manual verified ZIP fallback.' => 'Core-Updates werden aus Ed25519-signierten Sagnis-Builds installiert.',
 	'About Sagnis' => 'Über Sagnis',
 	'Also outside-key test string' => 'Admin-domain-specific value',
 );
@@ -157,7 +157,7 @@ t75_assert( 'Erfahren Sie mehr zur Fehlerbehebung Ihrer Website.' === sagnis_i18
 t75_assert( 0 === $spy_count, 'sagnis_i18n_t triggered ZERO gettext filter calls (non-recursive).' );
 
 t75_assert( 'Outside-domain-specific value' === sagnis_i18n_t( $outside_key_same, 'sagnis' ) && 'Admin-domain-specific value' === sagnis_i18n_t( $outside_key_same, 'sagnis-admin' ), 'Same key resolves different strings per domain (namespace separation).' );
-t75_assert( 'Core updates are performed manually from verified Sagnis releases.' === sagnis_i18n_t( 'Core updates are performed manually from verified Sagnis releases.', 'sagnis' ), 'Admin override string not in outside domain falls back to English input.' );
+t75_assert( 'Core updates are verified Ed25519-signed Sagnis builds from your selected channel, with native 1-click install and manual verified ZIP fallback.' === sagnis_i18n_t( 'Core updates are verified Ed25519-signed Sagnis builds from your selected channel, with native 1-click install and manual verified ZIP fallback.', 'sagnis' ), 'Admin override string not in outside domain falls back to English input.' );
 t75_assert( 'Non-existent key' === sagnis_i18n_t( 'Non-existent key', 'sagnis-admin' ), 'Missing catalog key falls back to msgid.' );
 
 $GLOBALS['test_locale'] = 'fr_FR';
@@ -177,8 +177,8 @@ add_filter( 'gettext', $count_cb, 999, 1 );
 
 $GLOBALS['pagenow'] = 'update-core.php';
 $out_upd = apply_filters( 'gettext', 'Sie haben die neueste WordPress-Version.', 'You have the latest version of WordPress.', 'default' );
-// Map output for 'You have the latest version of WordPress.' is 'Core updates are performed manually from verified Sagnis releases.' -> translated in admin map!
-t75_assert( 'Core-Updates werden manuell aus geprüften Sagnis-Versionen installiert.' === $out_upd, 'updates-ui Sagnis override returns admin-domain translated string in de_DE locale.' );
+// Map output for 'You have the latest version of WordPress.' is 'Core updates are verified Ed25519-signed Sagnis builds from your selected channel, with native 1-click install and manual verified ZIP fallback.' -> translated in admin map!
+t75_assert( 'Core-Updates werden aus Ed25519-signierten Sagnis-Builds installiert.' === $out_upd, 'updates-ui Sagnis override returns admin-domain translated string in de_DE locale.' );
 t75_assert( 1 === $outer_count, 'Single apply_filters(gettext) ran gettext callbacks exactly once (no nested recursion).' );
 
 // Neutral stock branch not translated by Sagnis catalog:
@@ -186,7 +186,7 @@ $stock_filter = static fn( $m ) => 'stock';
 add_filter( 'sagnis.branding_mode', $stock_filter, 999, 1 );
 sagnis_reset_branding_theme_cache();
 $out_stock = apply_filters( 'gettext', 'You have the latest version of WordPress.', 'You have the latest version of WordPress.', 'default' );
-t75_assert( false !== strpos( $out_stock, 'Core updates' ) && 'Core-Updates werden manuell aus geprüften Sagnis-Versionen installiert.' !== $out_stock, 'Stock mode neutral override is not replaced by Sagnis domain catalog.' );
+t75_assert( false !== strpos( $out_stock, 'Core updates' ) && 'Core-Updates werden aus Ed25519-signierten Sagnis-Builds installiert.' !== $out_stock, 'Stock mode neutral override is not replaced by Sagnis domain catalog.' );
 remove_filter( 'sagnis.branding_mode', $stock_filter, 999 );
 sagnis_reset_branding_theme_cache();
 
@@ -242,8 +242,8 @@ foreach ( $cat_adm as $m ) {
 	t75_assert( str_contains( $pot_adm, 'msgid "' . $esc_m . '"' ), 'Admin override msgid present in sagnis-admin.pot: ' . substr( $m, 0, 40 ) );
 }
 // Specific cross-contamination checks:
-$admin_only = 'Core updates are performed manually from verified Sagnis releases.';
-t75_assert( str_contains( $pot_adm, $admin_only ) && ! str_contains( $pot_out, $admin_only ), 'Admin manual-update string in sagnis-admin.pot and absent from sagnis.pot.' );
+$admin_only = 'Core updates are verified Ed25519-signed Sagnis builds from your selected channel, with native 1-click install and manual verified ZIP fallback.';
+t75_assert( str_contains( $pot_adm, $admin_only ) && ! str_contains( $pot_out, $admin_only ), 'Admin signed-update string in sagnis-admin.pot and absent from sagnis.pot.' );
 t75_assert( ! str_contains( $pot_out, 'msgid "WordPress Updates"' ) && ! str_contains( $pot_adm, 'msgid "WordPress Updates"' ), 'Token-rule brand-only strings (#79) are not included as Sagnis override entries.' );
 
 // Token check: i18n.php never calls __() / esc_html__() / translate() as global functions.
