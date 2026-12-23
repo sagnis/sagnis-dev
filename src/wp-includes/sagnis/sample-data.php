@@ -133,8 +133,70 @@ function sagnis_filter_wp_mail_args( $atts ) {
 	return $atts;
 }
 
+/**
+ * Normalizes associative wp_mail() $headers arrays into 'Header: value' strings.
+ *
+ * Runs on the native wp_mail filter at priority 5, before sagnis_filter_wp_mail_args()
+ * (priority 10), core's pre_wp_mail short-circuit, and core's header parsing loop.
+ * Because it returns a list of 'Header: value' strings, pre_wp_mail handlers see clean
+ * strings and core's header loop parses them without treating 'https' in URLs as a header.
+ *
+ * Non-array $atts, missing/null/non-array headers, and string items on numeric keys pass
+ * through unchanged (numeric-keyed non-string values are skipped so core's str_contains()
+ * never warns). Associative keys must match /^[A-Za-z0-9-]+$/D (no spaces, colons, CR/LF).
+ * Scalar string/int/float values become "{$key}: {$value}"; array values expand per valid
+ * item. Empty values, booleans, nulls, non-scalar items, and CR/LF anywhere are skipped.
+ *
+ * Known limitation: PHP associative arrays already overwrite repeated non-special keys
+ * before wp_mail() runs, and core's $headers[ $name ] = $content loop still overwrites
+ * repeated custom header names in the resulting lines (Cc/Bcc/Reply-To are merged by core
+ * via explode( ',', ... )). Full repeated-header support requires upstream Trac #30128
+ * (WordPress/wordpress-develop#9971, monitored in Sagnis issue #34 — never close #34).
+ *
+ * @param mixed $atts wp_mail() arguments.
+ * @return mixed
+ */
+function sagnis_normalize_wp_mail_headers( $atts ) {
+	if ( ! is_array( $atts ) || ! isset( $atts['headers'] ) || ! is_array( $atts['headers'] ) ) {
+		return $atts;
+	}
+
+	$normalized = array();
+
+	foreach ( $atts['headers'] as $key => $value ) {
+		if ( ! is_string( $key ) ) {
+			if ( is_string( $value ) ) {
+				$normalized[] = $value;
+			}
+			continue;
+		}
+
+		if ( '' === $key || 1 !== preg_match( '/^[A-Za-z0-9-]+$/D', $key ) ) {
+			continue;
+		}
+
+		$items = is_array( $value ) ? $value : array( $value );
+		foreach ( $items as $item ) {
+			if ( ! is_scalar( $item ) || is_bool( $item ) ) {
+				continue;
+			}
+
+			$item = (string) $item;
+			if ( '' === trim( $item ) || str_contains( $item, "\r" ) || str_contains( $item, "\n" ) ) {
+				continue;
+			}
+
+			$normalized[] = $key . ': ' . $item;
+		}
+	}
+
+	$atts['headers'] = $normalized;
+	return $atts;
+}
+
 add_filter( 'gettext', 'sagnis_filter_sample_data_gettext', 10, 2 );
 add_filter( 'sagnis.sample_comment_email', 'sagnis_filter_sample_comment_email' );
 add_filter( 'wp_installed_email', 'sagnis_filter_installed_email', 20, 5 );
 add_filter( 'site_option_site_name', 'sagnis_filter_empty_network_site_name', 10, 1 );
+add_filter( 'wp_mail', 'sagnis_normalize_wp_mail_headers', 5, 1 );
 add_filter( 'wp_mail', 'sagnis_filter_wp_mail_args', 10, 1 );
