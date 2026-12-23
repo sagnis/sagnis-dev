@@ -328,10 +328,9 @@ jobs:
           unzip -p "${ARCHIVE}" wordpress/wp-includes/sagnis/build-info.php > "${BUILD_INFO_TMP}"
           php -r '$d = include $argv[1]; if (!is_array($d) || $d["version"] !== $argv[2] || $d["artifact_version"] !== $argv[3] || $d["build_id"] !== $argv[4]) { fwrite(STDERR, "build-info.php mismatch\n"); exit(1); }' "${BUILD_INFO_TMP}" "${VERSION}" "${ARTIFACT_VERSION}" "${BUILD_ID}"
 
-          ZIP_VERSION_PHP="$(unzip -p "${ARCHIVE}" wordpress/wp-includes/version.php)"
-          EXPECTED_WP_COMPAT="$(php tools/sagnis/baseline.php version)"
-          ESCAPED_WP_COMPAT="${EXPECTED_WP_COMPAT//./\.}"
-          grep -Eq "^\$wp_version = '${ESCAPED_WP_COMPAT}';" <<<"${ZIP_VERSION_PHP}" || { echo "::error::ZIP wp_version does not match baseline metadata version ${EXPECTED_WP_COMPAT}." >&2; exit 1; }
+          VERSION_PHP_TMP="${RUNNER_TEMP}/sagnis-version-${BUILD_ID}.php"
+          unzip -p "${ARCHIVE}" wordpress/wp-includes/version.php > "${VERSION_PHP_TMP}"
+          EXPECTED_WP_COMPAT="$(php tools/sagnis/baseline.php version)" php -r '$expected = getenv("EXPECTED_WP_COMPAT"); $src = (string) file_get_contents($argv[1]); $needle = chr(36) . "wp_version"; $pattern = "/^" . preg_quote($needle, "/") . "\\s*=\\s*\\x27([^\\x27]+)\\x27/m"; if (!preg_match($pattern, $src, $m) || $m[1] !== $expected) { fwrite(STDERR, "ZIP wp_version does not match baseline metadata version " . $expected . "\n"); exit(1); }' "${VERSION_PHP_TMP}"
 
           ZIP_PLUGINS="$(unzip -Z1 "${ARCHIVE}" | grep -E '^wordpress/wp-content/plugins/.' || true)"
           if [[ "${ZIP_PLUGINS}" != "wordpress/wp-content/plugins/index.php" ]]; then
