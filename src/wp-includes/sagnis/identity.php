@@ -9,6 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/brand-tokens.php';
+
 /**
  * Replaces a trailing WordPress browser-title suffix with Sagnis.
  *
@@ -478,9 +480,6 @@ function sagnis_filter_profile_gettext( $translation, $text ) {
 	}
 
 	$strings = array(
-		'Your profile contains information about you (your &#8220;account&#8221;) as well as some personal options related to using WordPress.' => 'Your profile contains information about you (your &#8220;account&#8221;) as well as some personal options related to using Sagnis.',
-		'You can change your password, turn on keyboard shortcuts, change the color scheme of your WordPress administration screens, and turn off the WYSIWYG (Visual) editor, among other things. You can hide the Toolbar (formerly called the Admin Bar) from the front end of your site, however it cannot be disabled on the admin screens.' => 'You can change your password, turn on keyboard shortcuts, change the color scheme of your Sagnis administration screens, and turn off the WYSIWYG (Visual) editor, among other things. You can hide the Toolbar (formerly called the Admin Bar) from the front end of your site, however it cannot be disabled on the admin screens.',
-		'You can select the language you wish to use while using the WordPress administration screen without affecting the language site visitors see.' => 'You can select the language you wish to use while using the Sagnis administration screen without affecting the language site visitors see.',
 		// Keep the environment type guidance plain text (no external documentation link) while retaining %2$s for <code>local</code>.
 		'If this is a local website, you can <a href="%1$s">set the environment type</a> as %2$s to enable application passwords.' => 'If this is a local website, you can set the WP_ENVIRONMENT_TYPE environment variable or constant in wp-config.php as %2$s to enable application passwords.',
 	);
@@ -489,14 +488,18 @@ function sagnis_filter_profile_gettext( $translation, $text ) {
 		return $strings[ $text ];
 	}
 
-	$links = array(
-		'<a href="https://wordpress.org/documentation/article/keyboard-shortcuts-classic-editor/#keyboard-shortcuts-for-comments">Documentation on Keyboard Shortcuts</a>' => array( sagnis_docs_url(), 'Sagnis Documentation' ),
-		'<a href="https://wordpress.org/documentation/article/users-your-profile-screen/">Documentation on User Profiles</a>' => array( sagnis_docs_url(), 'Sagnis Documentation' ),
-		'<a href="https://wordpress.org/support/forums/">Support forums</a>' => array( sagnis_support_url(), 'Sagnis support and issues' ),
+	$token_rules = array(
+		'Your profile contains information about you (your &#8220;account&#8221;) as well as some personal options related to using WordPress.' => 'brand',
+		'You can change your password, turn on keyboard shortcuts, change the color scheme of your WordPress administration screens, and turn off the WYSIWYG (Visual) editor, among other things. You can hide the Toolbar (formerly called the Admin Bar) from the front end of your site, however it cannot be disabled on the admin screens.' => 'brand',
+		'You can select the language you wish to use while using the WordPress administration screen without affecting the language site visitors see.' => 'brand',
+		'<a href="https://wordpress.org/documentation/article/keyboard-shortcuts-classic-editor/#keyboard-shortcuts-for-comments">Documentation on Keyboard Shortcuts</a>' => array( 'url' => sagnis_docs_url() ),
+		'<a href="https://wordpress.org/documentation/article/users-your-profile-screen/">Documentation on User Profiles</a>' => array( 'url' => sagnis_docs_url() ),
+		'<a href="https://wordpress.org/support/forums/">Support forums</a>' => array( 'url' => sagnis_support_url() ),
 	);
 
-	if ( isset( $links[ $text ] ) ) {
-		return sprintf( '<a href="%s">%s</a>', esc_url( $links[ $text ][0] ), esc_html( $links[ $text ][1] ) );
+	$token_result = sagnis_apply_brand_token_rules( $translation, $text, $token_rules );
+	if ( null !== $token_result ) {
+		return $token_result;
 	}
 
 	return $translation;

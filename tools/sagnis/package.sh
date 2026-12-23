@@ -27,6 +27,7 @@ required_files=(
 	"wp-includes/version.php"
 	"wp-includes/sagnis/bootstrap.php"
 	"wp-includes/sagnis/brand.php"
+	"wp-includes/sagnis/brand-tokens.php"
 	"wp-includes/sagnis/assets/sagnis-logo.svg"
 	"wp-includes/sagnis/assets/login.css"
 	"wp-includes/sagnis/assets/sagnis-icon-16.png"
