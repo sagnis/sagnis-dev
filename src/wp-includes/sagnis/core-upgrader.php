@@ -34,13 +34,9 @@ if ( ! defined( 'SAGNIS_AUTO_CORE_UPDATES_CRON_HOOK' ) ) {
  * @return bool
  */
 function sagnis_core_upgrade_has_sodium() {
-	if ( function_exists( 'sagnis_update_sodium_available' ) ) {
-		$available = (bool) sagnis_update_sodium_available( true );
-	} else {
-		$available = function_exists( 'sodium_crypto_sign_verify_detached' ) && function_exists( 'sodium_base642bin' ) && defined( 'SODIUM_BASE64_VARIANT_ORIGINAL' );
-	}
-	$filtered = apply_filters( 'sagnis.core_upgrade_sodium_available', $available );
-	return true === $filtered || false === $filtered ? (bool) $filtered : $available;
+	$available = sagnis_update_sodium_available( true );
+	$filtered  = apply_filters( 'sagnis.core_upgrade_sodium_available', $available );
+	return is_bool( $filtered ) ? $filtered : $available;
 }
 
 /**
@@ -805,7 +801,8 @@ function sagnis_resolve_signed_upgrade_target( $target_spec, $context = array() 
 	$pointer = null;
 	if ( sagnis_update_channel_is_valid( $channel ) && function_exists( 'sagnis_get_release_status' ) ) {
 		$policy_status = sagnis_get_release_status( true, $channel );
-		if ( is_array( $policy_status ) && ! empty( $policy_status['ok'] ) && is_array( $policy_status['pointer'] ?? null ) ) {
+		// `discover()` populates `pointer` only after full signature, channel, expiry, and sequence verification.
+		if ( is_array( $policy_status ) && is_array( $policy_status['pointer'] ?? null ) ) {
 			$pointer = $policy_status['pointer'];
 		} elseif ( function_exists( 'sagnis_get_cached_release_status' ) ) {
 			$cached = sagnis_get_cached_release_status( $channel );

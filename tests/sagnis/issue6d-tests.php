@@ -743,7 +743,7 @@ t6d_assert( array(
 ) === $urls_rb, 'rollback manifest URLs constructed strictly from canonical website + GitHub update-metadata constants' );
 
 // Restore installed DB and pointer (policy pointer points to a different newer build; rollback target is older build).
-$pointer_now = t6d_pointer( t6d_manifest( '1.1.0', '20261223200000' ), 'alpha', 700 );
+$pointer_now = t6d_pointer( t6d_manifest( '1.1.0', '20261223200000' ), 'alpha', t6d_next_seq() );
 $m_rb = t6d_manifest( '1.0.0', '20261223120000', array( 'size' => strlen( $base_zip ), 'sha256' => hash( 'sha256', $base_zip ), 'sequence' => 600 ) );
 $rb_env_json = json_encode( t6d_sign( $m_rb ), JSON_UNESCAPED_SLASHES );
 
@@ -826,6 +826,7 @@ $override_res = sagnis_resolve_signed_upgrade_target( array( 'mode' => 'rollback
 $GLOBALS['t6d_last_debug'] = $override_res;
 t6d_assert( is_array( $override_res ) && 'rollback' === $override_res['mode'], 'sagnis.allow_db_schema_rollback filter can explicitly permit metadata resolution override' );
 remove_filter( 'sagnis.allow_db_schema_rollback', $override_cb );
+update_option( 'db_version', 64486, false );
 
 // Unavailable yank policy refuses by default unless sagnis.allow_unchecked_rollback_policy filter true.
 $GLOBALS['http_handler'] = static function ( $url ) use ( $m_rb, $rb_env_json ) {
