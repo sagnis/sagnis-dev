@@ -2,7 +2,7 @@
 
 Official Sagnis releases use `.github/workflows/release.yml` and follow the canonical rollout-branch architecture in [`versioning-and-release-strategy.md`](versioning-and-release-strategy.md). Releases are **manual-dispatch only** and are never cut by pushing a tag.
 
-> **Migration order:** `release.yml` now understands `alpha`, `beta`, and `stable` branches and rejects `main` for non-dry-run releases. It can be used for a real release only after protected branches and `release` environment branch policies are configured and verified in **#105**, the relevant gate milestone is empty, and a maintainer explicitly approves both PR merges and the release run.
+> **Migration status:** `release.yml` now releases only from `alpha`, `beta`, and `stable` for non-dry runs and understands protected branch rules. Protected release branches and `release` environment branch policies are configured (#105 ruleset `30358011`). Before the first real release, #105 still requires the `main → alpha` promotion PR, branch-tip CI, dry-run proof on `alpha`, closing #105 to empty `MVP`, and explicit maintainer go-ahead.
 
 ## 1. Core conventions
 
@@ -59,7 +59,7 @@ Official Sagnis releases use `.github/workflows/release.yml` and follow the cano
 The environment is named **`release`** and must have:
 
 - Required reviewer: `ideag` (GitHub user ID `3252474`).
-- Deployment branch policy allowing only protected release source branches. Initial setup allowed `main`; **#105** updates custom branch policies to `alpha`, `beta`, and `stable` (and documented `maint/*` branch names only when those exist).
+- Custom deployment branch policies currently allow `main` (existing policy ID `72283333`), `alpha` (ID `72355428`), `beta` (ID `72355430`), and `stable` (ID `72355431`). `main` policy remains for dry-run/legacy compatibility, but `release.yml` itself rejects `main` for non-dry-run releases. Future `maint/*` lines get explicit policies only when those branches are created.
 
 Audit with:
 
@@ -70,7 +70,14 @@ gh api repos/sagnis/sagnis-dev/environments/release/deployment-branch-policies
 
 ### Branch protections and CI
 
-Protected branches `alpha`, `beta`, `stable` are configured in #105 with PR-required workflows, required `Test installable package` checks, and no force-push/deletion. Do not push directly to them to prepare a release; merge a release-prep or promotion PR with maintainer approval.
+Protected branches `alpha`, `beta`, and `stable` are active and verified `protected: true`. Repository ruleset **30358011** (`Release branches (alpha, beta, stable)`) enforces:
+
+- no deletion and no non-fast-forward updates;
+- pull requests required (merge/squash/rebase allowed, matching `main` review settings);
+- required status check **`Build and verify ZIP`** with `strict_required_status_checks_policy: true`;
+- no bypass actors.
+
+The separate `main` ruleset (`30244165`) is unchanged. Do not push directly to release branches; merge promotion PRs with maintainer approval after their required checks pass.
 
 ### Tag rulesets and reserved tags
 
