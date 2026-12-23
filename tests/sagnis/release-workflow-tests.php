@@ -117,6 +117,21 @@ foreach ( array( 'main', 'alpha', 'beta', 'stable' ) as $branch ) {
 	$check( false !== strpos( $pkg_yml, "- {$branch}\n" ), "package.yml triggers on {$branch}" );
 }
 
+// Untagged Draft tag semantics: targetCommitish checked pre-publish, tag ref peeled only after publish.
+$draft_verify_run = '';
+$draft_create_run = '';
+$publish_run = '';
+foreach ( $jobs['build']['steps'] as $step ) {
+	if ( false !== strpos( $step['name'] ?? '', 'Verify draft assets' ) ) { $draft_verify_run = (string) $step['run']; }
+	if ( false !== strpos( $step['name'] ?? '', 'Create or safely refresh draft' ) ) { $draft_create_run = (string) $step['run']; }
+}
+foreach ( $jobs['publish']['steps'] as $step ) { $publish_run .= "\n" . (string) ( $step['run'] ?? '' ); }
+$check( false !== strpos( $draft_verify_run, 'targetCommitish' ) && false === strpos( $draft_verify_run, 'git/ref/tags' ), 'Draft verification uses targetCommitish and does not require nonexistent tag ref' );
+$check( false !== strpos( $draft_create_run, 'resolve_target_commit' ) && false !== strpos( $draft_create_run, '.targetCommitish' ), 'Draft reuse handles untagged Draft targetCommitish' );
+$edit_pos = strpos( $publish_run, 'gh release edit' );
+$tag_ref_pos = strpos( $publish_run, 'git/ref/tags' );
+$check( false !== $edit_pos && false !== $tag_ref_pos && $edit_pos < $tag_ref_pos, 'publish peels tag ref only after publishing Draft' );
+
 // Every bash block passes bash -n, and embedded Python heredocs compile.
 $tmp_bash = tempnam( sys_get_temp_dir(), 'sagnis-wf104-bash-' );
 foreach ( $all_runs as $idx => $run ) {

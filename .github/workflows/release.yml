@@ -384,6 +384,17 @@ jobs:
           GUTENBERG_COMMIT="$(node -e "process.stdout.write(require('./package.json').gutenberg.sha)")"
           GUTENBERG_DIGEST="$(node -e "process.stdout.write(require('./package.json').gutenberg.digest)")"
 
+          resolve_target_commit() {
+            local rel_json target_commit
+            rel_json="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft,targetCommitish)"
+            target_commit="$(jq -r '.targetCommitish' <<<"${rel_json}")"
+            if [[ "${target_commit}" =~ ^[0-9a-f]{40}$ ]]; then
+              printf '%s' "${target_commit}"
+              return 0
+            fi
+            resolve_tag_commit
+          }
+
           resolve_tag_commit() {
             local ref_json obj_type obj_sha tag_obj
             ref_json="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}")"
@@ -418,9 +429,9 @@ jobs:
               echo "::error::Release ${TAG} already exists as a NON-DRAFT release. Refusing to modify or replace published releases." >&2
               exit 1
             fi
-            EXISTING_COMMIT="$(resolve_tag_commit)"
+            EXISTING_COMMIT="$(resolve_target_commit)"
             if [[ "${EXISTING_COMMIT}" != "${GITHUB_SHA}" ]]; then
-              echo "::error::Existing draft ${TAG} targets commit ${EXISTING_COMMIT}, not current release commit ${GITHUB_SHA}." >&2
+              echo "::error::Existing draft targets commit ${EXISTING_COMMIT}, not current release commit ${GITHUB_SHA}." >&2
               echo "::error::Inspect it and remove only the draft with: gh release delete ${TAG} --repo ${GITHUB_REPOSITORY} --yes" >&2
               exit 1
             fi
@@ -453,24 +464,16 @@ jobs:
           ZIP_NAME="sagnis-${ARTIFACT_VERSION}.zip"
           ARCHIVE="dist/${ZIP_NAME}"
 
-          VIEW_JSON="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft,isPrerelease,tagName,url)"
+          VIEW_JSON="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft,isPrerelease,tagName,url,targetCommitish)"
           [[ "$(jq -r .tagName <<<"${VIEW_JSON}")" == "${TAG}" ]]
           [[ "$(jq -r .isDraft <<<"${VIEW_JSON}")" == "true" ]]
+          # GitHub creates the tag ref only on publish for new Draft tags. targetCommitish is exact here because --target passed GITHUB_SHA.
+          [[ "$(jq -r .targetCommitish <<<"${VIEW_JSON}")" == "${GITHUB_SHA}" ]]
           if [[ "${PRERELEASE_BOOL}" == "true" ]]; then
             [[ "$(jq -r .isPrerelease <<<"${VIEW_JSON}")" == "true" ]]
           else
             [[ "$(jq -r .isPrerelease <<<"${VIEW_JSON}")" == "false" ]]
           fi
-
-          REF_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}")"
-          OBJ_TYPE="$(jq -r '.object.type' <<<"${REF_JSON}")"
-          OBJ_SHA="$(jq -r '.object.sha' <<<"${REF_JSON}")"
-          while [[ "${OBJ_TYPE}" == "tag" ]]; do
-            TAG_OBJ="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${OBJ_SHA}")"
-            OBJ_TYPE="$(jq -r '.object.type' <<<"${TAG_OBJ}")"
-            OBJ_SHA="$(jq -r '.object.sha' <<<"${TAG_OBJ}")"
-          done
-          [[ "${OBJ_TYPE}" == "commit" && "${OBJ_SHA}" == "${GITHUB_SHA}" ]]
 
           DL_DIR="$(mktemp -d "${RUNNER_TEMP}/sagnis-draft-dl.XXXXXX")"
           gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" --dir "${DL_DIR}"
@@ -512,19 +515,10 @@ jobs:
         run: |
           set -euo pipefail
           ZIP_NAME="sagnis-${ARTIFACT_VERSION}.zip"
-          VIEW_JSON="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json tagName,isDraft,isPrerelease,assets,url)"
+          VIEW_JSON="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json tagName,isDraft,isPrerelease,assets,url,targetCommitish)"
           [[ "$(jq -r .tagName <<<"${VIEW_JSON}")" == "${TAG}" ]]
           [[ "$(jq -r .isDraft <<<"${VIEW_JSON}")" == "true" ]]
-
-          REF_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}")"
-          OBJ_TYPE="$(jq -r '.object.type' <<<"${REF_JSON}")"
-          OBJ_SHA="$(jq -r '.object.sha' <<<"${REF_JSON}")"
-          while [[ "${OBJ_TYPE}" == "tag" ]]; do
-            TAG_OBJ="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${OBJ_SHA}")"
-            OBJ_TYPE="$(jq -r '.object.type' <<<"${TAG_OBJ}")"
-            OBJ_SHA="$(jq -r '.object.sha' <<<"${TAG_OBJ}")"
-          done
-          [[ "${OBJ_TYPE}" == "commit" && "${OBJ_SHA}" == "${BUILD_COMMIT}" ]]
+          [[ "$(jq -r .targetCommitish <<<"${VIEW_JSON}")" == "${BUILD_COMMIT}" ]]
 
           EXPECTED_ASSETS="$(printf '%s\n' "${ZIP_NAME}" "${ZIP_NAME}.sha256" | sort | tr '\n' ' ')"
           ACTUAL_ASSETS="$(jq -r '[.assets[].name] | sort | join(" ")' <<<"${VIEW_JSON}") "
@@ -534,6 +528,17 @@ jobs:
           AFTER_JSON="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft,isPrerelease)"
           [[ "$(jq -r .isDraft <<<"${AFTER_JSON}")" == "false" ]]
           [[ "$(jq -r .isPrerelease <<<"${AFTER_JSON}")" == "${PRERELEASE_BOOL}" ]]
+
+          # Publishing creates the tag ref from targetCommitish; verify it now points at BUILD_COMMIT.
+          REF_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}")"
+          OBJ_TYPE="$(jq -r '.object.type' <<<"${REF_JSON}")"
+          OBJ_SHA="$(jq -r '.object.sha' <<<"${REF_JSON}")"
+          while [[ "${OBJ_TYPE}" == "tag" ]]; do
+            TAG_OBJ="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${OBJ_SHA}")"
+            OBJ_TYPE="$(jq -r '.object.type' <<<"${TAG_OBJ}")"
+            OBJ_SHA="$(jq -r '.object.sha' <<<"${TAG_OBJ}")"
+          done
+          [[ "${OBJ_TYPE}" == "commit" && "${OBJ_SHA}" == "${BUILD_COMMIT}" ]] || { echo "::error::Published tag resolves to ${OBJ_SHA}, expected ${BUILD_COMMIT}." >&2; exit 1; }
 
   verify:
     name: Verify public release and close release ticket
