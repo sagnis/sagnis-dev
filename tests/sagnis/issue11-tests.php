@@ -638,10 +638,8 @@ $blocked_urls = array(
 	array( 'GET', 'https://api.wordpress.org/events/1.0/?ip=10.0.0.1&latitude=50&longitude=8&locale=en_US&number=5' ),
 	array( 'GET', 'https://api.wordpress.org/core/serve-happy/1.0/?php_version=' . PHP_VERSION ),
 	array( 'POST', 'https://api.wordpress.org/core/browse-happy/1.1/' ),
-	array( 'POST', 'https://api.wordpress.org/translations/core/1.0/' ),
 	array( 'GET', 'https://wordpress.org/news/feed/' ),
 	array( 'GET', 'https://planet.wordpress.org/feed/' ),
-	array( 'GET', 'https://downloads.wordpress.org/translation/core/7.2/de_DE.zip' ),
 );
 
 foreach ( $blocked_urls as $item ) {
@@ -658,9 +656,9 @@ $vc = wp_remote_post( 'https://api.wordpress.org/core/version-check/1.7/?version
 __test_assert( is_wp_error( $vc ) && 'sagnis_core_updates_disabled' === $vc->get_error_code(), 'core-updates.php version-check block still active with its original error code.' );
 __test_assert( count( $GLOBALS['network_spy_log'] ) === 0, 'Core version-check made zero transport requests.' );
 
-// Core language pack package download blocked at upgrader_pre_download too.
+// Core language pack packages are allowed through upgrader_pre_download again (#74); content guard runs post-unpack on upgrader_source_selection.
 $lp_dl = apply_filters( 'upgrader_pre_download', false, 'https://downloads.wordpress.org/translation/core/7.2/de_DE.zip', null, array() );
-__test_assert( is_wp_error( $lp_dl ), 'upgrader_pre_download blocks core language pack packages.' );
+__test_assert( false === $lp_dl, 'upgrader_pre_download no longer blocks core language pack packages (#74).' );
 
 $allowed_urls = array(
 	array( 'POST', 'https://api.wordpress.org/plugins/update-check/1.1/' ),
@@ -671,6 +669,8 @@ $allowed_urls = array(
 	array( 'GET', 'https://downloads.wordpress.org/theme/twentytwentyfour.1.6.zip' ),
 	array( 'GET', 'https://downloads.wordpress.org/translation/plugin/akismet/5.7.2/de_DE.zip' ),
 	array( 'GET', 'https://downloads.wordpress.org/translation/theme/twentytwentyfour/1.6/de_DE.zip' ),
+	array( 'POST', 'https://api.wordpress.org/translations/core/1.0/' ),
+	array( 'GET', 'https://downloads.wordpress.org/translation/core/7.2/de_DE.zip' ),
 	array( 'GET', 'https://api.wordpress.org/secret-key/1.1/salt/' ),
 );
 
@@ -759,9 +759,9 @@ __test_assert( isset( $sent_themes['themes']['my-secret-child'] ), 'Theme withou
 __test_assert( ! isset( $sent_themes['themes']['external-theme'] ), 'Theme with non-WordPress.org Update URI is NOT reported to WordPress.org.' );
 __test_assert( ! str_contains( wp_json_encode( $sent_theme_args['body'] ), 'theme-vendor.example.com' ), 'Theme update body never leaks commercial update URL.' );
 
-// Locale filters also return en_US only.
-__test_assert( array( 'en_US' ) === apply_filters( 'plugins_update_check_locales', array( 'de_DE', 'fr_FR' ) ), 'plugins_update_check_locales filter returns en_US.' );
-__test_assert( array( 'en_US' ) === apply_filters( 'themes_update_check_locales', array( 'de_DE', 'fr_FR' ) ), 'themes_update_check_locales filter returns en_US.' );
+// Sagnis no longer forces en_US on plugin/theme update-check locale filters (#74) — core locale list flows through.
+__test_assert( array( 'de_DE', 'fr_FR' ) === apply_filters( 'plugins_update_check_locales', array( 'de_DE', 'fr_FR' ) ), 'plugins_update_check_locales passes core locales through without en_US lock.' );
+__test_assert( array( 'de_DE', 'fr_FR' ) === apply_filters( 'themes_update_check_locales', array( 'de_DE', 'fr_FR' ) ), 'themes_update_check_locales passes core locales through without en_US lock.' );
 
 // Update-check body must never contain home_url, site_url, or wp_install/wp_blog headers.
 foreach ( $GLOBALS['network_spy_log'] as $entry ) {
@@ -773,8 +773,8 @@ foreach ( $GLOBALS['network_spy_log'] as $entry ) {
 	}
 }
 
-// Translation API: core blocked at filter level and HTTP level; plugin/theme pass with minimal metadata.
-__test_assert( array( 'translations' => array() ) === apply_filters( 'translations_api', false, 'core', (object) array( 'version' => '7.2' ) ), 'translations_api filter short-circuits core translations without HTTP.' );
+// Translation API: core and plugin/theme allowed with minimal locale-aware metadata and clean UA (#74).
+__test_assert( false === apply_filters( 'translations_api', false, 'core', (object) array( 'version' => '7.2' ) ), 'translations_api filter no longer short-circuits core translations (false lets core run HTTP).' );
 $reset_logs();
 $tr_plugin = wp_remote_post(
 	'https://api.wordpress.org/translations/plugins/1.0/',
@@ -784,7 +784,19 @@ $tr_plugin = wp_remote_post(
 );
 __test_assert( ! is_wp_error( $tr_plugin ) && count( $GLOBALS['network_spy_log'] ) === 1, 'Plugin translation API still allowed.' );
 $tr_body = $GLOBALS['network_spy_log'][0]['args']['body'];
-__test_assert( 'en_US' === $tr_body['locale'] && ! isset( $tr_body['extra'] ) && 'akismet' === $tr_body['slug'] && '7.2' === $tr_body['wp_version'], 'Plugin translation API body minimized to wp_version, locale=en_US, version, slug.' );
+__test_assert( 'de_DE' === $tr_body['locale'] && ! isset( $tr_body['extra'] ) && 'akismet' === $tr_body['slug'] && '7.2' === $tr_body['wp_version'], 'Plugin translation API body minimized to wp_version, requested locale (de_DE preserved), version, slug.' );
+
+$reset_logs();
+$tr_core = wp_remote_post(
+	'https://api.wordpress.org/translations/core/1.0/',
+	array(
+		'body' => array( 'wp_version' => '7.2', 'locale' => 'lt_LT', 'version' => '7.2', 'slug' => 'should-not-send', 'extra' => home_url( '/' ), 'translations' => array( 'leak' => 'x' ) ),
+	)
+);
+__test_assert( ! is_wp_error( $tr_core ) && count( $GLOBALS['network_spy_log'] ) === 1, 'Core translation API allowed over HTTP transport (#74).' );
+$tr_core_body = $GLOBALS['network_spy_log'][0]['args']['body'];
+__test_assert( array( 'locale', 'wp_version', 'version' ) === array_keys( $tr_core_body ) && 'lt_LT' === $tr_core_body['locale'], 'Core translation API body contains only locale (lt_LT), wp_version, version — no slug, extra site URL, or translations map.' );
+__test_assert( ! str_contains( $GLOBALS['network_spy_log'][0]['args']['user-agent'], home_url() ), 'Core translation API User-Agent has no site URL.' );
 
 // --- 5. Importer API gating: only admin Import screen, never cron/AJAX/other admin pages ---
 $GLOBALS['is_admin_request'] = true;
@@ -922,9 +934,9 @@ __test_assert( current_user_can( 'view_site_health_checks' ) && is_callable( $ro
 
 // --- 9. Plugin info / theme info args locale & sanitized requests ---
 $info_args = apply_filters( 'plugins_api_args', (object) array( 'locale' => 'de_DE', 'slug' => 'akismet' ), 'plugin_information' );
-__test_assert( is_object( $info_args ) && 'en_US' === $info_args->locale, 'plugins_api_args returns object with en_US locale.' );
+__test_assert( is_object( $info_args ) && 'de_DE' === $info_args->locale, 'plugins_api_args preserves caller locale (de_DE) without forcing en_US.' );
 $theme_info_args = apply_filters( 'themes_api_args', (object) array( 'locale' => 'fr_FR', 'slug' => 'twentytwentyfour' ), 'theme_information' );
-__test_assert( is_object( $theme_info_args ) && 'en_US' === $theme_info_args->locale, 'themes_api_args returns object with en_US locale.' );
+__test_assert( is_object( $theme_info_args ) && 'fr_FR' === $theme_info_args->locale, 'themes_api_args preserves caller locale (fr_FR) without forcing en_US.' );
 
 $reset_logs();
 $pi = wp_remote_get( 'https://api.wordpress.org/plugins/info/1.2/?action=plugin_information&request[slug]=akismet&request[locale]=en_US', array( 'user-agent' => 'WordPress/7.2; ' . home_url( '/' ) ) );
@@ -950,8 +962,7 @@ foreach ( array( 'index.php', 'plugins.php', 'themes.php', 'update-core.php', 'u
 	wp_remote_get( 'http://api.wordpress.org/events/1.0/?ip=1.2.3.4' ); // direct widget/ajax event fetch attempt
 	wp_remote_get( 'https://wordpress.org/news/feed/' );
 	wp_remote_get( 'https://planet.wordpress.org/feed/' );
-	apply_filters( 'translations_api', false, 'core', (object) array( 'version' => '7.2' ) );
-	wp_remote_post( 'https://api.wordpress.org/translations/core/1.0/', array( 'body' => array( 'version' => '7.2' ) ) );
+	apply_filters( 'translations_api', false, 'core', (object) array( 'version' => '7.2' ) ); // must not preempt via filter (returns false; HTTP happens only in explicit core calls)
 	wp_remote_get( 'http://api.wordpress.org/core/serve-happy/1.0/?php_version=8.2' );
 	wp_remote_post( 'http://api.wordpress.org/core/browse-happy/1.1/', array( 'body' => array( 'useragent' => TEST_BROWSER_UA ) ) );
 	apply_filters( 'site_status_tests', $core_tests );
@@ -966,7 +977,7 @@ wp_remote_get( 'http://api.wordpress.org/core/checksums/1.0/?version=7.2&locale=
 wp_remote_get( 'https://api.wordpress.org/core/importers/1.1/?version=7.2' );
 $GLOBALS['doing_cron'] = false;
 
-$forbidden_substrings = array( '/core/checksums', '/events/', '/core/serve-happy/', '/core/browse-happy/', '/translations/core/', 'wordpress.org/news/feed', 'planet.wordpress.org/feed' );
+$forbidden_substrings = array( '/core/checksums', '/events/', '/core/serve-happy/', '/core/browse-happy/', 'wordpress.org/news/feed', 'planet.wordpress.org/feed' );
 foreach ( $GLOBALS['network_spy_log'] as $entry ) {
 	$host = strtolower( (string) wp_parse_url( $entry['url'], PHP_URL_HOST ) );
 	foreach ( $forbidden_substrings as $needle ) {

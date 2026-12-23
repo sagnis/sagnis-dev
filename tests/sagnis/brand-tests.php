@@ -304,8 +304,9 @@ __test_assert( str_contains( $installer_welcome, 'enhancement layer on top of Wo
 __test_assert( str_contains( $installer_welcome, sagnis_version() ) && str_contains( $installer_welcome, 'manual core updates' ) && str_contains( $installer_welcome, 'single site by default' ), 'Installer welcome names the Sagnis version, manual core updates, and early-alpha scope.' );
 __test_assert( 0 === substr_count( $installer_welcome, '%s' ) && ! str_contains( $installer_welcome, 'personal publishing platform' ), 'Installer welcome keeps zero %s placeholders and drops stock boilerplate.' );
 __test_assert( sagnis_filter_installer_gettext( 'WordPress has been installed. Thank you, and enjoy!', 'WordPress has been installed. Thank you, and enjoy!' ) === 'Sagnis has been installed. Thank you, and enjoy!', 'Installer success message mentions Sagnis.' );
-__test_assert( false === sagnis_filter_installer_file_mod_allowed( true, 'can_install_language_pack' ), 'Language-pack installation step is skipped on installer step 0.' );
-__test_assert( true === sagnis_filter_installer_file_mod_allowed( true, 'plugin' ), 'Plugin file modification checks are not affected by installer language filter.' );
+__test_assert( ! function_exists( 'sagnis_filter_installer_file_mod_allowed' ), 'Sagnis no longer filters file_mod_allowed to skip installer language packs (#74).' );
+__test_assert( true === apply_filters( 'file_mod_allowed', true, 'can_install_language_pack' ), 'Language-pack installation file_mod_allowed passes through unmodified by Sagnis.' );
+__test_assert( str_contains( $installer_welcome, 'core language pack support' ) && ! str_contains( $installer_welcome, 'running in English' ), 'Installer welcome mentions restored core language pack support instead of running English-only.' );
 __test_assert( sagnis_filter_installer_gettext( 'Custom plugin WordPress text', 'Custom plugin WordPress text' ) === 'Custom plugin WordPress text', 'Installer gettext does not touch unrelated strings.' );
 
 $tag = '<link rel="stylesheet" id="install-css" href="./install.css" />' . "\n";

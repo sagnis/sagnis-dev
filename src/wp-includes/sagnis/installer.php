@@ -68,7 +68,7 @@ function sagnis_filter_installer_gettext( $translation, $text ) {
 		'WordPress &rsaquo; Update'                         => 'Sagnis &rsaquo; Update',
 		'Install WordPress'                                 => 'Install Sagnis',
 		'Your WordPress database is already up to date!'    => 'Your Sagnis database is already up to date!',
-		'Welcome to the famous five-minute WordPress installation process! Just fill in the information below and you&#8217;ll be on your way to using the most extendable and powerful personal publishing platform in the world.' => 'Welcome to Sagnis, an enhancement layer on top of WordPress Core! You are installing a complete WordPress-compatible release with a quieter dashboard, fewer unnecessary calls home, and manual core updates from verified release ZIPs. This is an early alpha (' . sagnis_version() . ') running in English as a single site by default. Fill in the details below to get started.',
+		'Welcome to the famous five-minute WordPress installation process! Just fill in the information below and you&#8217;ll be on your way to using the most extendable and powerful personal publishing platform in the world.' => 'Welcome to Sagnis, an enhancement layer on top of WordPress Core! You are installing a complete WordPress-compatible release with a quieter dashboard, fewer unnecessary calls home, and manual core updates from verified release ZIPs. This is an early alpha (' . sagnis_version() . ') with standard core language pack support and as a single site by default. Fill in the details below to get started.',
 		'WordPress has been installed. Thank you, and enjoy!' => 'Sagnis has been installed. Thank you, and enjoy!',
 		'You appear to have already installed WordPress. To reinstall please clear your old database tables first.' => 'You appear to have already installed Sagnis. To reinstall please clear your old database tables first.',
 		'Welcome to WordPress. Before getting started, you will need to know the following items.' => 'Welcome to Sagnis. Before getting started, you will need to know the following items.',
@@ -79,24 +79,6 @@ function sagnis_filter_installer_gettext( $translation, $text ) {
 	);
 
 	return isset( $map[ $text ] ) ? $map[ $text ] : $translation;
-}
-
-/**
- * Skips the language-pack installation step during English-only MVP setup.
- *
- * Scoped strictly to the 'can_install_language_pack' context. Other plugin,
- * theme, and file modification checks are not affected.
- *
- * @param bool   $allowed Whether file modifications are allowed.
- * @param string $context File modification context.
- * @return bool
- */
-function sagnis_filter_installer_file_mod_allowed( $allowed, $context ) {
-	if ( 'can_install_language_pack' === $context ) {
-		return false;
-	}
-
-	return $allowed;
 }
 
 /**
@@ -124,4 +106,3 @@ function sagnis_filter_installer_style_loader_tag( $tag, $handle ) {
 
 add_filter( 'gettext', 'sagnis_filter_installer_gettext', 10, 2 );
 add_filter( 'style_loader_tag', 'sagnis_filter_installer_style_loader_tag', 10, 2 );
-add_filter( 'file_mod_allowed', 'sagnis_filter_installer_file_mod_allowed', 10, 2 );
