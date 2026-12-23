@@ -48,6 +48,14 @@ msgstr ""
 msgid "Artifact version"
 msgstr ""
 
+#: src/wp-includes/sagnis/release-check.php:558
+msgid "Back up the site, verify SHA-256, and replace core files while keeping wp-config.php and wp-content/ intact. Run wp-admin/upgrade.php if prompted."
+msgstr ""
+
+#: src/wp-includes/sagnis/release-check.php:515
+msgid "Back up your database and wp-content/ directory first."
+msgstr ""
+
 #: src/wp-includes/sagnis/versioning.php:358
 msgid "Base product version"
 msgstr ""
@@ -76,6 +84,10 @@ msgstr ""
 msgid "Channel not set"
 msgstr ""
 
+#: src/wp-includes/sagnis/release-check.php:498
+msgid "Channel release checks are disabled by site configuration."
+msgstr ""
+
 #: src/wp-includes/sagnis/versioning.php:323
 msgid "Choose how quickly you want new Sagnis features."
 msgstr ""
@@ -94,6 +106,14 @@ msgstr ""
 
 #: src/wp-includes/sagnis/core-updates.php:143
 msgid "Core updates are performed manually using a verified release ZIP. Automatic and WordPress.org core replacement updates are disabled; plugin and theme updates remain available."
+msgstr ""
+
+#: src/wp-includes/sagnis/release-check.php:554
+msgid "Download release ZIP"
+msgstr ""
+
+#: src/wp-includes/sagnis/release-check.php:516
+msgid "Download the channel build ZIP and its .sha256 file, then verify SHA-256 before uploading."
 msgstr ""
 
 #: src/wp-includes/sagnis/versioning.php:366
@@ -128,6 +148,18 @@ msgstr ""
 msgid "Links in the Toolbar at the top of the screen connect your dashboard and the front end of your site, and provide access to your profile, Sagnis documentation, and helpful administration links."
 msgstr ""
 
+#: src/wp-includes/sagnis/release-check.php:538
+msgid "Manual Core Updates"
+msgstr ""
+
+#: src/wp-includes/sagnis/release-check.php:513
+msgid "Manual installation steps"
+msgstr ""
+
+#: src/wp-includes/sagnis/release-check.php:560
+msgid "Manual update: obtain the verified release ZIP and SHA-256 checksum from your release provider before uploading."
+msgstr ""
+
 #: sagnis-catalog-override
 msgid "Most of the time, plugins play nicely with Sagnis core and with other plugins. Sometimes, though, a plugin&#8217;s code will get in the way of another plugin, causing compatibility issues. If your site starts doing strange things, this may be the problem. Try deactivating all your plugins and re-activating them in various combinations until you isolate which one(s) caused the issue."
 msgstr ""
@@ -136,11 +168,27 @@ msgstr ""
 msgid "Once you&#8217;ve saved the download file, you can use the Import function in another Sagnis or WordPress installation to import the content from this site."
 msgstr ""
 
+#: src/wp-includes/sagnis/release-check.php:549
+msgid "Release feed is currently unavailable. Showing your installed version below."
+msgstr ""
+
+#: src/wp-includes/sagnis/release-check.php:509 src/wp-includes/sagnis/release-check.php:555
+msgid "Release notes"
+msgstr ""
+
+#: src/wp-includes/sagnis/release-check.php:573
+msgid "Review on the Updates screen"
+msgstr ""
+
+#: src/wp-includes/sagnis/release-check.php:510 src/wp-includes/sagnis/release-check.php:556
+msgid "SHA-256 checksum file"
+msgstr ""
+
 #: src/wp-includes/sagnis/identity.php:232
 msgid "Sagnis %1$s · %2$s (WordPress %3$s compatibility)"
 msgstr ""
 
-#: src/wp-includes/sagnis/release-check.php:488 src/wp-includes/sagnis/versioning.php:385
+#: src/wp-includes/sagnis/release-check.php:485 src/wp-includes/sagnis/versioning.php:385
 msgid "Sagnis Core Updates"
 msgstr ""
 
@@ -205,6 +253,10 @@ msgstr ""
 msgid "Though the terms refer to two different concepts, in practice, they can be the same address or different. For example, you can have the core Sagnis installation files in the root directory (<code>https://example.com</code>), in which case the two URLs would be the same. Or the <a href=\"%s\">Sagnis files can be in a subdirectory</a> (<code>https://example.com/sagnis</code>). In that case, the Sagnis URL and the site URL would be different."
 msgstr ""
 
+#: src/wp-includes/sagnis/release-check.php:518
+msgid "Unpack and replace core files while keeping wp-config.php and wp-content/ intact. Run the database upgrade if prompted:"
+msgstr ""
+
 #: src/wp-includes/sagnis/versioning.php:338
 msgid "Update channel:"
 msgstr ""
@@ -221,6 +273,14 @@ msgstr ""
 msgid "WordPress source"
 msgstr ""
 
+#: src/wp-includes/sagnis/release-check.php:527
+msgid "WordPress.org core replacement, version checks, and auto-updates remain disabled. Plugin and theme updates continue independently."
+msgstr ""
+
 #: src/wp-includes/sagnis/versioning.php:228
 msgid "You are not allowed to change the update channel."
+msgstr ""
+
+#: src/wp-includes/sagnis/release-check.php:494 src/wp-includes/sagnis/release-check.php:545
+msgid "You are running the latest available build on your selected channel."
 msgstr ""

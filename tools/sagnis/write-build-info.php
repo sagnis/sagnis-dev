@@ -30,8 +30,8 @@ if ( ! in_array( $channel, array( '', 'alpha', 'beta', 'stable' ), true ) ) {
 	fwrite( STDERR, "Invalid SAGNIS_BUILD_CHANNEL.\n" );
 	exit( 1 );
 }
-if ( $artifact !== $base && ! str_starts_with( $artifact, $base . '-' ) ) {
-	fwrite( STDERR, "Artifact version base does not match SAGNIS_PACKAGE_BASE.\n" );
+if ( $artifact !== $base && ! preg_match( '/^' . preg_quote( $base, '/' ) . '-build\.\d{14}$/D', $artifact ) ) {
+	fwrite( STDERR, "Artifact version must be base X.Y.Z or <base>-build.<UTC>.\n" );
 	exit( 1 );
 }
 if ( preg_match( '/-build\.(\d{14})$/D', $artifact, $am ) && $am[1] !== $build_id ) {

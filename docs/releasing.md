@@ -1,391 +1,244 @@
 # Releasing Sagnis
 
-This runbook describes how official Sagnis releases are cut with `.github/workflows/release.yml`, and how to recover safely if a run fails. It is designed for **`v1.0.0-alpha.1`** first and reusable for later versions.
+Official Sagnis releases use `.github/workflows/release.yml` and follow the canonical rollout-branch architecture in [`versioning-and-release-strategy.md`](versioning-and-release-strategy.md). Releases are **manual-dispatch only** and are never cut by pushing a tag.
 
-> **Release-model migration warning (2026-12-23):** Do not run the legacy suffix-based workflow below to cut a new public release. The canonical rollout-branch model is [`versioning-and-release-strategy.md`](versioning-and-release-strategy.md). The first Alpha build is released from protected branch `alpha` using base product version + Build ID after foundation tickets **#103, #104, and #105** land and `MVP` returns to zero open issues. Sections below describe the pre-migration workflow and are updated by #104/#105.
+> **Migration order:** `release.yml` now understands `alpha`, `beta`, and `stable` branches and rejects `main` for non-dry-run releases. It can be used for a real release only after protected branches and `release` environment branch policies are configured and verified in **#105**, the relevant gate milestone is empty, and a maintainer explicitly approves both PR merges and the release run.
 
-Official releases are never cut from local manual ZIPs except as a disaster-recovery fallback. Do not push release tags manually and do not create releases from branches other than `main`.
+## 1. Core conventions
 
----
+### Branches, versions, and Build IDs
 
-## 1. Canonical conventions
+| Source branch | Channel | GitHub `prerelease` | Tag and ZIP asset version | Stage |
+| --- | --- | --- | --- | --- |
+| `alpha` | `alpha` | `true` (derived) | `<base>-build.<UTC>` | `alpha` |
+| `beta` | `beta` | `true` (derived) | `<base>-build.<UTC>` | `beta` or `rc` (from `stage` input) |
+| `stable` | `stable` | `false` (derived) | `<base>` (plain, unique) | `stable` |
+| `main` | Development | No official release allowed | CI/test builds only | N/A |
 
-### Canonical release ticket (`release` label)
+- Input `version` is the **base product SemVer** `X.Y.Z` (no leading `v`, no `-alpha`/`-beta` suffix, no `+build`). It must equal `SAGNIS_VERSION` in `src/wp-includes/sagnis/brand.php`.
+- Build ID is a UTC timestamp (`YYYYMMDDHHMMSS`) generated at build time. Pre-stable artifact version is `<base>-build.<UTC>`, so two Alpha builds of base `1.0.0` are immutable distinct artifacts.
+- Stable uses tag `v<base>` exactly once with assets `sagnis-<base>.zip` and `.zip.sha256`. Pre-stable assets are `sagnis-<base>-build.<UTC>.zip` and `.zip.sha256`.
+- `package.sh` also embeds `wp-includes/sagnis/build-info.php` in the ZIP staging copy. It records base version, Build ID, artifact version, build time, source commit, channel origin, and WordPress/Gutenberg locks without editing tracked `src/`.
+- WordPress source commit, tag, and compatibility version come from **`wordpress-baseline.json`** (via `tools/sagnis/baseline.php`), not hardcoded workflow strings. The initial pristine commit is `790d8bafc313b3d151e7bb8f0e87749a56c2038e` (tag `7.2.0`, compatibility `7.2`). Gutenberg `sha` and `digest` remain locked in `package.json` and verified by build tooling.
 
-- Each release has **exactly one** release-tracking issue:
-  - Label: **`release`** (Sagnis green `#2F5D3A`, already created on `sagnis/sagnis-dev`).
-  - Title style: `Release v<version>` (e.g. `Release v1.0.0-alpha.1`, currently **#67** for `alpha.1`).
-  - **`milestone: none` — never put a `release` ticket into milestone `MVP` (or any gate milestone such as `beta.1` whose emptiness is a release prerequisite).** A release ticket inside its own gate milestone would permanently block its own release.
-  - Body lists target version, compatibility baseline, pre-release gate checklist, and post-release checklist.
-- The release workflow receives the ticket number explicitly via input **`release_issue`** (e.g. `67`).
-- **Only after** the release is published (non-draft, correct `prerelease` flag) **and** public unauthenticated verification passes (asset download, SHA-256 match, ZIP integrity, tag commit check, and `release-check.php` discovery) does the `verify` job comment on `release_issue` (recording tag, release URL, target commit SHA, ZIP SHA-256, and workflow run URL) and **close `release_issue`**.
-- **Fail-closed label guard:** before commenting or closing, `verify` checks that `inputs.release_issue` exists, is not a pull request, and carries the `release` label. If not, it exits non-zero without commenting or closing.
-- **`release.yml` never closes issue #2 or any other gate issue or milestone.** Issue #2's alpha.1 verification checkboxes are a separate maintainer-reviewed gate; whether and when #2 is closed is a maintainer decision outside the release workflow. Never derive `release_issue` from #2 and never hardcode an issue number.
+### Canonical release ticket (`release` label, milestone: none)
 
-### Canonical release-notes file (`docs/releases/<version>.md`)
+- One open issue labeled **`release`**, with **no milestone**, per official release.
+- Current planning-gate tickets:
+  - **#67** — first Alpha build (`MVP` gate).
+  - **#100** — next Alpha build (`alpha.2` planning gate, includes #6).
+  - **#101** — following Alpha build (`alpha.3` planning gate).
+  - **#102** — first Beta-channel build (`beta.1` planning gate).
+- Milestone names `MVP`, `alpha.2`, `alpha.3`, and `beta.1` are **planning labels**, not product versions.
+- Pass the ticket number explicitly as `release_issue`. `release.yml` refuses `0`, `#2`, pull requests, and issues missing the `release` label.
+- **Only the `verify` job** comments on and closes `release_issue`, after non-draft publication and public verification. Exactly one `gh issue close` exists in the workflow and closes only `"${RELEASE_ISSUE}"`. It never closes #2, #97, or any gate issue.
+- Do not add a `release` ticket to its own gate milestone: its emptiness check would self-block forever.
 
-- Release notes live at **`docs/releases/<version>.md`** (for `alpha.1`: `docs/releases/1.0.0-alpha.1.md`) and are reviewed and merged into `main` **before** triggering a release.
-- Input `version` is the version **without** leading `v` (e.g. `1.0.0-alpha.1`). Tag created is **`v${version}`** (`v1.0.0-alpha.1`); `sagnis_release_normalize_version()` in `src/wp-includes/sagnis/release-check.php` strips leading `v`.
-- Release assets attached to the release are **exactly** these two files (exact names required by `release-check.php`):
-  - `sagnis-${version}.zip` (produced by `bash tools/sagnis/package.sh "${version}"`; top-level directory `wordpress/`).
-  - `sagnis-${version}.zip.sha256`
-- `ci-artifacts` (rolling PR preview release from #4) is a separate prerelease and is never touched by release jobs and ignored by `sagnis_find_latest_sagnis_release()`.
-- `prerelease` input is a boolean defaulting to `true` for alpha/beta/rc releases (keep `true` until the first stable `1.0.0`).
-- `release-check.php` queries `https://api.github.com/repos/sagnis/sagnis-dev/releases?per_page=10` (never `/releases/latest`) and includes prereleases by default for `-alpha` installed versions.
-- **Do not hardcode ZIP SHA-256 values into committed markdown.** At Draft creation the workflow appends a `Checksums (verified by release workflow)` block containing the verified build SHA-256 to the temporary notes file passed via `--notes-file`, leaving the committed `docs/releases/<version>.md` hash-free.
+### Shared release notes file
 
-### Release-notes positioning and localization rules
+- Release notes live at **`docs/releases/<base>.md`** (first Alpha line: [`docs/releases/1.0.0.md`](docs/releases/1.0.0.md)) and must be merged before a non-`dry_run` release.
+- They describe the product version candidate truthfully. The workflow appends a temporary **Build identity and verified checksum** block (channel, stage, base, artifact version, Build ID, source commit, WordPress tag/commit, Gutenberg commit/digest, and ZIP SHA-256) only in the Draft notes.
+- **Never hardcode SHA-256 digests in committed markdown** and never overwrite notes of a published version. Stable promotion uses stable-approved notes; historical published release notes stay unchanged.
 
-- Position Sagnis as **"an enhancement layer on top of WordPress Core"**. Shipped subtraction (removed RSS dashboard widget/fetches, browser nags, wasteful calls home), core update control, and zero bundled plugin bloat are real changes — lead with what actually changes.
-- Be honest about alpha status: `alpha.1` is an early alpha prerelease, **not production-ready**. Branding is a **side-effect** of shipping our own release package (or a user choice via `SAGNIS_BRANDING_MODE`), never the headline pitch.
-- Never brag about stock WordPress features that are merely kept working (for example plugin/theme install from WordPress.org — describe as compatibility preserved).
-- Roadmap items are labeled **roadmap**, never described as shipped:
-  - `#48` multisite foundation and `#49` native multilingual content: `1.0` roadmap (not in `alpha.1`).
-  - `#28` tracking latest stable WordPress promptly: ongoing roadmap direction.
-  - Sagnis-authored locale catalogs (`#76`–`#78` under `#7`): `beta.1` scope (not in `alpha.1`).
-- **Localization claims must match the actual build in the release notes.** Do not copy stale scope decisions forward blindly — localization scope moved multiple times during `MVP` planning. Verify the merged `MVP` state and test the final build before cutting.
-  - For **`alpha.1`** (per maintainer domain-isolation model): `alpha.1` restores standard WordPress core language packs, UI localization, and installer language choice (#74) plus `sagnis` text-domain/loader support (#75) and scoped brand/URL replacement (#79) — described as **restoring a paused stock WordPress capability, never a Sagnis innovation**, with Sagnis branding preserved on branded strings. Sagnis's own strings use the `sagnis` text domain, so locales without a Sagnis translation catalog fall back to English source strings via **normal WordPress gettext behavior** (not a defect or limitation disclaimer). Sagnis-authored locale catalogs (#77, etc.) are `beta.1` scope.
+## 2. Safety model and one-time settings
 
----
+### What the workflow enforces
 
-## 2. One-time repository and environment settings
+- Only `workflow_dispatch`; manual-only from a chosen branch ref. Non-`main` releases allowed only on `alpha`, `beta`, or `stable`; `main` is explicitly refused when `dry_run=false`.
+- `version` strict base SemVer and exact match to `SAGNIS_VERSION`. Suffix-bearing versions are also rejected by `package.sh`.
+- Gate milestone (`check_milestone`) has both `open_issues == 0` and an empty direct open non-PR issue query for non-dry runs. In `dry_run=true`, non-empty milestone and missing notes are warnings only.
+- Checked-out commit equals `GITHUB_SHA`, remote tip of the source branch, and a commit with a successful `package.yml` (`Test installable package`) run **on that branch**. `package.yml` runs on pushes and PRs to `main`, `alpha`, `beta`, and `stable`.
+- `test:sagnis`, pristine patch forward-application against canonical baseline, immutable Gutenberg digest check, ZIP integrity, base and build-info checks, zero-bundled-plugin check, and `tests/release/smoke.mjs` must all pass.
+- Draft release is created with `prerelease` derived from branch and **exactly two expected assets**. Assets are downloaded back and verified byte-for-byte (`cmp`) and by checksum; tag ref is peeled to the exact build commit.
+- Maintainer approval is required on GitHub `release` environment before `publish` flips the Draft to non-draft. `publish` re-verifies Draft state, tag commit, and exact two-asset set.
+- `verify` downloads assets and release metadata with **unauthenticated** `curl` (`GH_TOKEN`/`GITHUB_TOKEN` unset), verifies SHA-256, ZIP integrity, tag commit, `draft: false`, expected `prerelease` flag, and exact-channel discovery rules via `tests/release/verify-discovery.php`.
+- Top-level `permissions: {}`. `issues: write` is restricted to `verify`, which closes only the validated release ticket. Actions are pinned by full 40-character commit SHA.
 
-### 2.1 `release` environment on `sagnis/sagnis-dev` (approval gate)
+### `release` GitHub Environment
 
-`publish` runs with `environment: release` and `permissions: contents: write`. The environment must require maintainer review and restrict deployments to `main`.
+The environment is named **`release`** and must have:
 
-Configured via API (can be audited/re-applied):
+- Required reviewer: `ideag` (GitHub user ID `3252474`).
+- Deployment branch policy allowing only protected release source branches. Initial setup allowed `main`; **#105** updates custom branch policies to `alpha`, `beta`, and `stable` (and documented `maint/*` branch names only when those exist).
+
+Audit with:
 
 ```bash
-gh api users/ideag --jq .id   # 3252474
-
-python3 - <<'PY'
-import json, subprocess
-body = {
-    'reviewers': [{'type': 'User', 'id': 3252474}],
-    'deployment_branch_policy': {'protected_branches': False, 'custom_branch_policies': True},
-}
-subprocess.run(
-    ['gh', 'api', '-X', 'PUT', 'repos/sagnis/sagnis-dev/environments/release', '--input', '-'],
-    input=json.dumps(body), text=True, check=True,
-)
-subprocess.run(
-    ['gh', 'api', '-X', 'POST', 'repos/sagnis/sagnis-dev/environments/release/deployment-branch-policies',
-     '-f', 'name=main'],
-    check=True,
-)
-PY
-
-# Verify reviewer rule and branch policy:
 gh api repos/sagnis/sagnis-dev/environments/release --jq '.protection_rules'
 gh api repos/sagnis/sagnis-dev/environments/release/deployment-branch-policies
 ```
 
-`main` is allowed by the custom branch policy (`protected_branches: false`, custom policy `main`), so `main` deployments pass branch policy checks. In the UI: `sagnis/sagnis-dev` → **Settings → Environments → release**.
+### Branch protections and CI
 
-### 2.2 Actions SHA pinning and release tooling
+Protected branches `alpha`, `beta`, `stable` are configured in #105 with PR-required workflows, required `Test installable package` checks, and no force-push/deletion. Do not push directly to them to prepare a release; merge a release-prep or promotion PR with maintainer approval.
 
-- `sagnis-dev` enforces `sha_pinning_required: true` in Actions settings. Every `uses:` in `release.yml` is pinned to a full 40-character commit SHA:
-  - `actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0` (`# v7.0.0`)
-  - `actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e` (`# v6.4.0`)
-  - `actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae` (`# v5.0.5`, audited in `package.yml`)
-  - `actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a` (`# v7.0.1`, audited in `package.yml`)
-- No third-party release action is used — release creation, editing, download-back, and tag peeling use `gh` CLI, `curl`, `jq`, and `php` already present on GitHub-hosted `ubuntu-latest` runners.
-- Top-level `permissions: {}`. Job permissions are minimal:
-  - `build`: `contents: write` (needed for `gh release create` / draft verification; `ref` check restricts to `refs/heads/main`).
-  - `publish`: `contents: write` (`environment: release`).
-  - `verify`: `contents: read`, `issues: write` (**only** job with `issues: write`).
+### Tag rulesets and reserved tags
 
-### 2.3 Tag rulesets
+Never use tag `ci-artifacts` or `update-metadata`. If a tag protection ruleset is added, it must allow the release workflow's controlled tag creation for `v*` release tags while preventing arbitrary tag mutation.
 
-`sagnis-dev` currently has a `main` branch ruleset and no tag rulesets, so `GITHUB_TOKEN` with job-level `contents: write` can create tag `v<version>` via `gh release create ... --target "$GITHUB_SHA"`. **If tag protection rulesets are added later, their bypass rules must allow GitHub Actions** (or a tag-creation bypass actor for this repo), otherwise draft creation fails with tag permission errors.
+### Website GitHub Actions PR permission and optional dispatch token
 
-### 2.4 `sagnis/website` GitHub Actions PR permission (and fallback)
+Organization policy may block GitHub Actions from creating PRs (`409 Conflict`). Until an org admin enables **Organization → Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** (plus repository setting if needed), `sagnis/website` `update-release-links.yml` still pushes its dedicated branch and prints a manual compare URL in the job summary without failing.
 
-`update-release-links.yml` in `sagnis/website` declares job-level `permissions: contents: write, pull-requests: write` to push branch `chore/release-<version>-links` and open a PR with `gh pr create`.
+Optional secret `SAGNIS_WEBSITE_ACTIONS_TOKEN` on `sagnis-dev` enables automatic `workflow_dispatch` to `sagnis/website` after verification. Use a narrow fine-grained PAT or GitHub App token scoped **only to `sagnis/website`** with **Actions: Read and write** (plus Metadata read). If absent or dispatch fails, the run prints the exact manual command in `$GITHUB_STEP_SUMMARY`.
 
-At setup time (`2026-12`), attempting:
+## 3. Pre-release checklist
+
+1. Foundation tickets **#103–#105** are closed for the first Alpha (and equivalent #105 branch setup remains valid for later channels).
+2. Target gate milestone (`MVP`, `alpha.2`, `alpha.3`, or `beta.1`) has **zero open issues** by counter and direct query.
+3. Source branch (`alpha`, `beta`, or `stable`) contains the release-prep commit merged via approved PR and has green `package.yml` on its tip.
+4. `version` input is the exact base `SAGNIS_VERSION` on that branch and `docs/releases/<base>.md` exists and is non-empty.
+5. Release notes match real merged scope and policy:
+   - first Alpha: manual verified channel ZIP/checksum links, upstream wp.org core replacement blocked, Sagnis auto-updates off, zero plugins bundled;
+   - localization: core language packs restored (not a new innovation), `sagnis` and `sagnis-admin` domains, scoped brand tokens on `gettext` translations, normal English source fallback when a Sagnis catalog is absent;
+   - roadmap items (#48, #49, #28, #6 until shipped) labeled roadmap, never claimed shipped; no stock-feature bragging and branding described as side-effect/choice.
+6. Run localization smoke on the built package: switch to a locale with an official WordPress pack and verify core UI translates while Sagnis branding and domain fallbacks behave as documented.
+7. Release ticket (`#67` for first Alpha) is open with `release` label and `milestone: none`; #2 is not passed as `release_issue`.
+
+## 4. Safe pipeline dry runs
+
+Dry runs never create a tag, Draft release, published release, issue comment, or issue close. They upload the ZIP and `.sha256` as workflow artifacts for 14 days.
+
+First Alpha branch dry run (use on `alpha` once #105 promotes it):
 
 ```bash
-gh api -X PUT repos/sagnis/website/actions/permissions/workflow \
-  -f default_workflow_permissions=read \
-  -F can_approve_pull_request_reviews=true
+gh workflow run release.yml --repo sagnis/sagnis-dev --ref alpha \
+  -f version=1.0.0 \
+  -f release_issue=67 \
+  -f dry_run=true \
+  -f check_milestone=MVP
 ```
 
-returned **`409 Conflict: The organization does not allow GitHub Actions to create or approve pull requests`** — the block is at the **`sagnis` organization** level (org admin scope required to change by API).
-
-**Manual dashboard toggle to enable automatic PR creation:**
-
-1. GitHub organization `sagnis` → **Settings → Actions → General → Workflow permissions** → enable **"Allow GitHub Actions to create and approve pull requests"** and save.
-2. Repository `sagnis/sagnis-dev` is unaffected; for `sagnis/website` also check **Settings → Actions → General → Workflow permissions** and confirm the same toggle is enabled (and verify `default_workflow_permissions` stays `read`).
-
-Until that org/repo toggle is enabled, `update-release-links.yml` still **pushes the updated branch `chore/release-<version>-links`** safely (`--force-with-lease` on that dedicated branch only) and, when `gh pr create` fails due to permission policy, **prints the manual compare URL and exact `gh pr create` command to the step summary without failing the workflow**. You can also run `gh pr create --repo sagnis/website --base main --head chore/release-<version>-links` locally.
-
-### 2.5 Optional `SAGNIS_WEBSITE_ACTIONS_TOKEN` secret (automatic website dispatch)
-
-`verify` can automatically dispatch `update-release-links.yml` in `sagnis/website` after closing the release ticket:
-
-- On `sagnis/sagnis-dev` → **Settings → Secrets and variables → Actions**, add repository secret **`SAGNIS_WEBSITE_ACTIONS_TOKEN`**: a narrow fine-grained PAT or GitHub App token scoped **only to `sagnis/website`** with **Actions: Read and write** (plus **Metadata: Read**, which GitHub includes automatically).
-- If the secret is present, `verify` POSTs `actions/workflows/update-release-links.yml/dispatches` with `ref: main` and `inputs: { version, tag: "v..." }` (non-blocking — a dispatch failure logs a warning and prints the manual command).
-- If absent, `verify` does **not** fail: it writes the exact one-line manual trigger command to `$GITHUB_STEP_SUMMARY` and the job log.
-
----
-
-## 3. Pre-release checklist (non-`dry_run` runs)
-
-Before triggering a real release for `<version>`:
-
-1. **Canonical release ticket:** one open issue labeled `release` (e.g. **#67**) exists with **`milestone: none`** and contains the pre-release and post-release checklists. Note its number for `release_issue`.
-2. **Gate milestone empty:** milestone `MVP` (or `beta.1`, etc., passed as `check_milestone`) has `open_issues == 0` and **zero open issues** when queried directly (`gh api 'repos/sagnis/sagnis-dev/issues?milestone=<num>&state=open&per_page=100'`). Confirm no remaining gate items are open (for `alpha.1`, confirm all MVP l10n tasks such as #74/#75/#79 and any other MVP issues — including #73 itself once shipped — are closed). Gate issue **#2**'s alpha.1 checkboxes remain checked; #2 itself is not required to be closed by `release.yml` and is never closed by it.
-3. **Release notes merged:** `docs/releases/<version>.md` is merged on `main`, non-empty, and reviewed. Verify:
-   - Version, compatibility baseline (`7.2.0` / `$wp_version` `'7.2'`), and alpha honesty are accurate.
-   - **Localization wording matches the actual build** — for `alpha.1`, official core language packs, UI localization, and installer language choice are restored (framed as restoring a paused stock capability, not a Sagnis feature), and `sagnis`-domain strings follow normal gettext fallback to English source strings where no Sagnis catalog exists; Sagnis-authored catalogs are placed in `beta.1` scope.
-   - **Pre-release localization smoke check on the build:** on a fresh test install of the packaged ZIP (e.g. in Playground), switch site language to an official WordPress locale pack and confirm (a) official core UI strings localize via the downloaded language pack, and (b) Sagnis branding on branded strings stays **Sagnis** and never reverts to `WordPress` branding. Note any Sagnis-domain strings without a catalog rendering their standard gettext English source fallback.
-   - Multisite (#48) and multilingual content (#49) are labeled `1.0` roadmap, not shipped. Branding described as side-effect/choice. No hardcoded SHA-256 hex.
-4. **Version constants match:** `SAGNIS_VERSION` in `src/wp-includes/sagnis/brand.php` equals `<version>` (and `tools/sagnis/package.sh` semver guard will reject mismatches).
-5. **`main` HEAD and CI green:** target commit is current remote `main` tip and `package.yml` (`Test installable package`) concluded `success` on that exact commit SHA.
-6. **One-time settings verified:** `release` environment has required reviewer and `main` branch policy; tag rulesets (if any) allow GitHub Actions.
-
----
-
-## 4. Validating the pipeline safely with `dry_run: true`
-
-`dry_run: true` runs the complete build/test/package/smoke half on `main` with **zero GitHub Releases, tag, or issue mutations** — safe to run before all `MVP` gate issues have merged:
+Main development dry run (allowed on `main`):
 
 ```bash
 gh workflow run release.yml --repo sagnis/sagnis-dev --ref main \
-  -f version=1.0.0-alpha.1 \
+  -f version=1.0.0 \
   -f release_issue=67 \
-  -f prerelease=true \
-  -f dry_run=true
+  -f dry_run=true \
+  -f check_milestone=none
 ```
 
-What `dry_run: true` does:
+Later planning-gate example (run from `alpha` after prep allocates the new base):
 
-- Enforces `github.ref == 'refs/heads/main'`, semver format of `version`, `version == SAGNIS_VERSION`, `HEAD == remote main tip`, and green `package.yml` on that commit.
-- Treats **milestone non-empty** (`check_milestone` default `MVP`) and **missing/empty release notes** gate-only checks as non-blocking `::warning::` annotations instead of failing, so pipeline validation works while other MVP items are still open. (`check_milestone=none` also disables the milestone check on any run.)
-- Runs `npm ci` (npm `11.16.0` satisfying `devEngines`), `npm run test:sagnis` (all PHP suites, brand assets, patch verify, release workflow regression tests), pristine WordPress `7.2.0` clone asserted at commit `790d8bafc313b3d151e7bb8f0e87749a56c2038e` + `patches.sh check-apply --exact`, Gutenberg-locked `npm run build`, `package.sh <version>`, archive/checksum/version/zero-plugin checks, Playwright Chromium install, and **`node tests/release/smoke.mjs dist/sagnis-<version>.zip`**.
-- Uploads the ZIP and `.sha256` as **workflow artifacts** (`sagnis-release-<version>-<run_id>`, 14-day retention) so the built archive can be inspected or downloaded from the run summary.
-- **Skips all GitHub Release steps** (`if: ${{ !inputs.dry_run }}`), and `publish` and `verify` jobs are skipped (`needs` + `if: ${{ success() && !inputs.dry_run }}`). No draft is created, no tag is pushed, and no issue is commented on or closed.
+```bash
+gh workflow run release.yml --repo sagnis/sagnis-dev --ref alpha \
+  -f version=<allocated-base> \
+  -f release_issue=100 \
+  -f dry_run=true \
+  -f check_milestone=alpha.2
+```
 
-To watch a run from CLI:
+Watch a run:
 
 ```bash
 gh run list --repo sagnis/sagnis-dev --workflow release.yml --limit 5
 gh run watch <run-id> --repo sagnis/sagnis-dev --exit-status --interval 15
 ```
 
----
+## 5. Real release run (explicit maintainer approval only)
 
-## 5. Cutting a release (normal workflow)
-
-Once the pre-release checklist passes (including `MVP` open count = 0):
+For first Alpha (`#67`), after MVP is empty and `alpha` branch contains release-prep:
 
 ```bash
-gh workflow run release.yml --repo sagnis/sagnis-dev --ref main \
-  -f version=1.0.0-alpha.1 \
+gh workflow run release.yml --repo sagnis/sagnis-dev --ref alpha \
+  -f version=1.0.0 \
   -f release_issue=67 \
-  -f prerelease=true
+  -f dry_run=false \
+  -f check_milestone=MVP
 ```
 
-What happens:
-
-1. **`build` job:**
-   - Enforces all strict gates (`version` semver & == `SAGNIS_VERSION`, `docs/releases/${version}.md` non-empty, `check_milestone` milestone 0 open issues, HEAD == `main` tip, `package.yml` success on commit).
-   - Runs tests, pristine `check-apply --exact` at `790d8bafc313b3d151e7bb8f0e87749a56c2038e`, build, `package.sh`, archive checks, and `tests/release/smoke.mjs` on the ZIP. Uploads a workflow artifact of the package.
-   - **Draft creation & verification:** creates `v${version}` as **draft** (`--draft`, `--prerelease` when `prerelease=true`) targeting `$GITHUB_SHA` with notes from `docs/releases/${version}.md` plus appended verified checksum block, and exactly the two expected assets. Then downloads them back via `gh release download` into an empty directory and verifies exactly 2 files, `sha256sum -c` / `shasum -a 256 -c`, byte-for-byte `cmp` against `dist/` output, `isDraft == true`, `isPrerelease` match, and tag ref commit (annotated tags peeled via `git/ref/tags` + `git/tags` until `object.type == commit`) equals `$GITHUB_SHA`.
-2. **Human approval gate (`release` environment):**
-   - Open the Draft release URL on GitHub and review notes and assets. **You may edit the release notes directly on the Draft page before approving** — `publish` does not overwrite notes.
-   - In the GitHub Actions run page, click **Review deployments** → approve the `release` environment for the `publish` job. Only users listed in environment reviewers (`ideag`) can approve; deployments from non-`main` refs are rejected by branch policy.
-3. **`publish` job:**
-   - Re-verifies Draft still exists, `isDraft == true`, tag peeled commit equals `needs.build.outputs.commit`, and the two asset names are unchanged.
-   - Runs `gh release edit "v${VERSION}" --draft=false --prerelease="${PRERELEASE_BOOL}"` and confirms `isDraft == false` and `isPrerelease` after publishing.
-4. **`verify` job:**
-   - Downloads ZIP and `.sha256` via **unauthenticated** `curl -fsSL` (no auth headers, `GH_TOKEN` unset), verifies checksum, `unzip -tq`, and hex digest == build output; verifies public release `draft: false` and tag commit via unauthenticated API.
-   - Fetches unauthenticated `https://api.github.com/repos/sagnis/sagnis-dev/releases?per_page=10` and runs `php tests/release/verify-discovery.php` which calls `sagnis_find_latest_sagnis_release( $releases, true )` and asserts version, GitHub `zip_url`, `checksum_url`, and that `ci-artifacts` and drafts never win.
-   - Checks `inputs.release_issue` has the `release` label (and is not a PR or issue #2), posts the verification comment, and **closes `release_issue` only**.
-   - Dispatches `sagnis/website` `update-release-links.yml` if `SAGNIS_WEBSITE_ACTIONS_TOKEN` is set, or writes the manual command to the job summary.
-
----
-
-## 6. Safe recovery from failed runs (idempotency)
-
-Concurrency group is `release-${{ inputs.version }}` with `cancel-in-progress: false`, so runs for the same version never cancel each other mid-publish. **Never manually cancel an in-progress run between `publish` starting and `verify` finishing** — let it finish or inspect the release state first.
-
-### Never touch non-draft releases or `ci-artifacts`
-
-- `release.yml` **refuses** to run if tag `v<version>` already exists as a **non-draft** (`isDraft: false`) release. Published releases are never modified by automation. To fix a broken published release, follow maintainer-led incident procedure (never run `release.yml` to overwrite it).
-- `release.yml` only ever deletes a draft after verifying `isDraft == true` and (for automatic re-runs) same target commit. It never touches `ci-artifacts`.
-
-### Failure before Draft creation
-
-No GitHub Release or tag was created. Fix the cause in a normal PR into `main`, merge it, and dispatch `release.yml` again from `main`. (Direct re-run of the old run's failed job reuses the same commit SHA; `HEAD == main` gate requires `main` still points at that commit.)
-
-### Draft already exists from a failed run on the **same** commit
-
-Automatic draft reuse is built in: on re-run, if `v<version>` is a **draft** and its peeled tag commit equals `GITHUB_SHA`, `build` runs `gh release delete "v${VERSION}" --yes` (**deletes only the draft release object; keeps the tag**) and recreates it cleanly with fresh assets and notes, then re-verifies download-back. Just **re-run the failed `build` job** (or re-dispatch from `main` if HEAD is unchanged).
-
-### Draft exists on a **different** commit (e.g. new commits merged to `main`)
-
-`build` fails safely with instructions rather than deleting a draft pointing at an unexpected commit. Verify first, then delete **only the draft** and re-dispatch on the new `main` HEAD:
+Later Alpha example with release ticket #100 and planning gate `alpha.2` (replace `<base>` with allocated base on `alpha`):
 
 ```bash
-# 1. Confirm it is still a draft and inspect its commit/URL:
-gh release view v1.0.0-alpha.1 --repo sagnis/sagnis-dev --json isDraft,tagName,targetCommitish,url
-
-# 2. Delete ONLY the draft (no --cleanup-tag: keeps the git tag for inspection if needed):
-gh release delete v1.0.0-alpha.1 --repo sagnis/sagnis-dev --yes
+gh workflow run release.yml --repo sagnis/sagnis-dev --ref alpha \
+  -f version=<base> \
+  -f release_issue=100 \
+  -f check_milestone=alpha.2
 ```
 
-If the tag itself also points to an abandoned commit and must move to a newer commit, only after confirming no published release uses it, delete the remote tag and let `gh release create` recreate it:
+First Beta build (stage `beta` default, or `rc` for an RC promotion) uses branch `beta`, ticket #102 and gate `beta.1`:
 
 ```bash
-git ls-remote https://github.com/sagnis/sagnis-dev refs/tags/v1.0.0-alpha.1
-# Only when you have confirmed above is a leftover draft-only tag you want removed:
-git push https://github.com/sagnis/sagnis-dev :refs/tags/v1.0.0-alpha.1
+gh workflow run release.yml --repo sagnis/sagnis-dev --ref beta \
+  -f version=<base-on-beta> \
+  -f release_issue=102 \
+  -f stage=beta \
+  -f check_milestone=beta.1
 ```
 
-Never run `git push` deleting tags on published versions or on `ci-artifacts`.
+Then:
 
-### Throwaway test tag cleanup (never for real releases)
+1. Review the Draft release on GitHub (`isDraft: true`, exact full build tag for prerelease, exact asset names, build identity block, and checksum). You may edit Draft notes before approval; `publish` does not overwrite them.
+2. In the Actions run page, click **Review deployments** and approve `release` (only reviewer `ideag`). Do not cancel between `publish` and `verify`.
+3. `publish` publishes the release and `verify` checks public assets/discovery and closes only `release_issue`.
+4. Trigger/review the website update. `release.yml` passes full tag, base version, and channel.
 
-If a maintainer ever performs an explicitly authorized draft-mode experiment on a throwaway tag like `v0.0.0-workflow-test`, remove both draft and test tag immediately afterwards:
+## 6. Website channel feeds and links
+
+Pre-#6 clients read **unsigned manual download feeds** (distinct from future signed #6 pointers):
+
+- `https://sagnis.org/updates/manual/alpha.json`
+- `https://sagnis.org/updates/manual/beta.json`
+- `https://sagnis.org/updates/manual/stable.json`
+
+These feeds contain only public release facts (channel, base version, artifact version, Build ID, tag, ZIP/checksum/notes URLs, SHA-256, WP lock metadata). Website updater refuses draft releases and requires exact full-artifact ZIP and `.zip.sha256` assets, then verifies the resulting Playground sandbox in a real browser before pushing a website PR.
+
+Manual command (always use the **exact full published tag** and **channel**; `version` is the base):
 
 ```bash
-gh release delete v0.0.0-workflow-test --repo sagnis/sagnis-dev --yes
-git push https://github.com/sagnis/sagnis-dev :refs/tags/v0.0.0-workflow-test
+gh workflow run update-release-links.yml --repo sagnis/website \
+  -f version=<base> \
+  -f tag=<full-tag> \
+  -f channel=<alpha|beta|stable>
 ```
 
-Never apply those commands to `v1.0.0-alpha.1` once published (or any published tag) and never run them without explicit maintainer authorization. Note `dry_run: true` never creates tags or drafts at all and is the preferred validation mechanism.
-
-### Failure in `publish` or `verify` after publish
-
-- If `publish` succeeded (`isDraft == false`) but `verify` failed (e.g. transient CDN/API timeout): **do not delete the published release** and do not re-run `publish` (it correctly refuses non-drafts). Fix transient cause and **re-run only the failed `verify` job** in the GitHub Actions UI (`gh run rerun <run-id> --repo sagnis/sagnis-dev --failed` also re-runs failed jobs; `publish` is already `success` so it is skipped). `verify` is idempotent: public download checks re-run cleanly, and `gh issue comment` + `gh issue close` are safe to repeat (if already closed, it closes again harmlessly — to avoid duplicate comments when manually re-running a partially completed `verify`, check whether the verification comment was already posted first).
-
----
-
-## 7. Fallback manual runbook (disaster recovery only)
-
-Use only if GitHub Actions is unavailable and a release must still ship. Keep human review, draft-first publishing, and public verification.
+Example for an Alpha build whose full tag is `v1.0.0-build.20261223142500`:
 
 ```bash
-VERSION="1.0.0-alpha.1"   # no leading v
-REPO="sagnis/sagnis-dev"
-TAG="v${VERSION}"
-COMMIT="$(gh api repos/${REPO}/branches/main --jq .commit.sha)"
-
-# 1. Clean isolated worktree at exact main commit (not a dirty checkout):
-git clone https://github.com/${REPO}.git /tmp/sagnis-release-manual
-cd /tmp/sagnis-release-manual
-git checkout --detach "${COMMIT}"
-
-# 2. Use npm >= 11.16.0 (package.json devEngines requires it).
-npm install --global npm@11.16.0
-npm --version
-npm ci
-
-# 3. Full Sagnis tests + pristine forward-apply check:
-npm run test:sagnis
-git clone --depth 1 --branch 7.2.0 --filter=blob:none --sparse https://github.com/WordPress/wordpress-develop.git /tmp/wp-develop-720
-git -C /tmp/wp-develop-720 sparse-checkout set src
-test "$(git -C /tmp/wp-develop-720 rev-parse HEAD)" = "790d8bafc313b3d151e7bb8f0e87749a56c2038e"
-bash tools/sagnis/patches.sh check-apply /tmp/wp-develop-720 --exact
-
-# 4. Build and package (semver guard checks SAGNIS_VERSION == VERSION):
-npm run build
-bash tools/sagnis/package.sh "${VERSION}"
-
-# 5. Archive checks and pre-publish Playground smoke:
-(cd dist && sha256sum -c "sagnis-${VERSION}.zip.sha256") || (cd dist && shasum -a 256 -c "sagnis-${VERSION}.zip.sha256")
-unzip -tq "dist/sagnis-${VERSION}.zip"
-npx playwright install --with-deps chromium
-node tests/release/smoke.mjs "dist/sagnis-${VERSION}.zip"
-
-# 6. Create DRAFT + prerelease (exact 2 assets):
-gh release create "${TAG}" \
-  "dist/sagnis-${VERSION}.zip" "dist/sagnis-${VERSION}.zip.sha256" \
-  --repo "${REPO}" --target "${COMMIT}" --draft --prerelease \
-  --title "Sagnis ${VERSION}" --notes-file "docs/releases/${VERSION}.md"
-
-# 7. Download back into an empty directory and verify byte-for-byte:
-mkdir /tmp/sagnis-manual-verify && gh release download "${TAG}" --repo "${REPO}" --dir /tmp/sagnis-manual-verify
-(cd /tmp/sagnis-manual-verify && sha256sum -c "sagnis-${VERSION}.zip.sha256")
-cmp "/tmp/sagnis-manual-verify/sagnis-${VERSION}.zip" "dist/sagnis-${VERSION}.zip"
-gh release view "${TAG}" --repo "${REPO}" --json isDraft,isPrerelease,url
-
-# 8. Human maintainer review on GitHub, THEN publish manually:
-gh release edit "${TAG}" --repo "${REPO}" --draft=false --prerelease=true
-
-# 9. Public unauthenticated verification (no GH_TOKEN):
-DL="$(mktemp -d)"
-curl -fsSL -o "${DL}/sagnis-${VERSION}.zip" "https://github.com/${REPO}/releases/download/${TAG}/sagnis-${VERSION}.zip"
-curl -fsSL -o "${DL}/sagnis-${VERSION}.zip.sha256" "https://github.com/${REPO}/releases/download/${TAG}/sagnis-${VERSION}.zip.sha256"
-(cd "${DL}" && sha256sum -c "sagnis-${VERSION}.zip.sha256") || (cd "${DL}" && shasum -a 256 -c "sagnis-${VERSION}.zip.sha256")
-unzip -tq "${DL}/sagnis-${VERSION}.zip"
-curl -fsSL "https://api.github.com/repos/${REPO}/releases?per_page=10" -o "${DL}/releases.json"
-php tests/release/verify-discovery.php "${DL}/releases.json" "${VERSION}" "${REPO}"
-
-# 10. Only after every check passes, manually comment on and close the release ticket
-#     (verify it has the `release` label first — NEVER close #2):
-gh issue view 67 --repo "${REPO}" --json labels
-gh issue comment 67 --repo "${REPO}" --body "Sagnis ${TAG} shipped and manually verified: https://github.com/${REPO}/releases/tag/${TAG} (commit ${COMMIT})"
-gh issue close 67 --repo "${REPO}"
+gh workflow run update-release-links.yml --repo sagnis/website \
+  -f version=1.0.0 -f tag=v1.0.0-build.20261223142500 -f channel=alpha
 ```
 
----
+Website update rules:
 
-## 8. Post-release website update and live `https://sagnis.org` verification
+- Alpha/Beta updates update only their own channel feed and do not overwrite a Stable default hero CTA. Beta may update a non-stable default prerelease hero when it is a newer build.
+- Stable updates update the Stable feed and default hero `release.json` CTA.
+- Historical entries remain in bounded `builds` arrays for manual rollback references.
+- A maintainer reviews and merges the website PR; `pages.yml` deploys `dist/`, which includes `updates/manual/*.json`.
 
-Release ticket closure happens when the **GitHub Release** itself ships and passes verification. Updating `https://sagnis.org` is the immediate follow-up step.
+In #6 (#93/#94), signed build manifests and exact-channel pointers move to `/updates/builds/` and `/updates/channels/` and replace unsigned offers. Never change these manual feed formats in place to signed envelopes, or old clients would misparse them.
 
-### Trigger website update
+## 7. Failure recovery (idempotency)
 
-If `SAGNIS_WEBSITE_ACTIONS_TOKEN` is not configured (or auto-dispatch warned), run manually:
+Concurrency group `release-<source-branch>-<version>` has `cancel-in-progress: false`. Never manually cancel while `publish` or `verify` is running.
+
+### Non-draft releases are never modified or deleted by workflow
+
+`release.yml` refuses to alter or delete a non-draft release or any published tag. If a published release has a defect, follow an explicit maintainer incident decision (yank policy or new fixed release); do not overwrite its ZIP.
+
+### Failure before Draft
+
+No tag or Draft exists. Merge the fix via PR (if code/workflow changed) and run again from current branch tip. Note re-running an old failed `build` job keeps its original commit and fails the branch-tip check once branch `HEAD` advances.
+
+### Draft exists on the same commit
+
+For pre-stable releases each run normally has a new UTC Build ID, so tag collision is rare. For stable `v<base>`, if a Draft exists on the exact same commit after a failed run, `build` verifies `isDraft` and tag commit and deletes **only the Draft entry** (keeps tag), then recreates cleanly. Re-run the failed build job.
+
+### Draft exists on a different commit
+
+The workflow fails safely and refuses to delete it. Inspect it:
 
 ```bash
-gh workflow run update-release-links.yml --repo sagnis/website -f version=1.0.0-alpha.1 -f tag=v1.0.0-alpha.1
+gh release view <full-tag> --repo sagnis/sagnis-dev --json isDraft,tagName,targetCommitish,url
 ```
 
-`update-release-links.yml` in `sagnis/website`:
+Only after confirming it is a Draft from an abandoned run and with explicit maintainer authorization, delete just the Draft (`gh release delete <full-tag> --yes`, without tag deletion). Leave published tags and `ci-artifacts` untouched.
 
-1. Fetches `https://api.github.com/repos/sagnis/sagnis-dev/releases/tags/v1.0.0-alpha.1` unauthenticated and **fails unless `draft: false`**.
-2. Downloads `.zip.sha256` and writes `release.json` (`version`, `tag`, `released: true`, `zip_url`, `sha256`, `checksum_url`, `notes_url`, `sandbox_url`).
-3. Rewrites only the marked release blocks in `index.html` (`<!-- release-cta:start -->` … `<!-- release-cta:end -->` and `<!-- release-status:start -->` … `<!-- release-status:end -->`): hero **Download Sagnis 1.0.0-alpha.1** button linking directly to `sagnis-1.0.0-alpha.1.zip`, **Try in Playground** sandbox link, **Release notes** and **SHA-256 checksum** links, and updated `#alpha-status` panel.
-   - Playground sandbox URL uses a CORS-safe Blueprint: `preferredVersions: { wp: "7.2", php: "8.3" }`, `login: true`, `landingPage: "/wp-admin/about.php"`, and an `unzip` step with `zipFile: { resource: "url", url: "<zip_url>" }` and `extractToPath: "/"` (ZIP root `wordpress/` lands in Playground's `/wordpress` docroot).
-4. Runs `npm ci`, `npm test` (which checks both pre-release and simulated released layouts), and a real Playwright run against `https://playground.wordpress.net` (up to ~180s timeout) verifying the sandbox boots Sagnis `1.0.0-alpha.1` (`About Sagnis` screen showing `1.0.0-alpha.1`) **before** opening any PR.
-5. Pushes branch `chore/release-1.0.0-alpha.1-links` (force-push with lease only on that dedicated branch) and opens/updates a PR (or prints the manual compare URL fallback if org policy blocks Actions PR creation — see §2.4).
+### `publish` succeeded but `verify` failed
 
-### Merge and verify live `https://sagnis.org`
+Do **not** delete the release or re-run `publish` (which refuses non-drafts). Fix any transient network cause and re-run failed jobs (`gh run rerun <run-id> --repo sagnis/sagnis-dev --failed`); successful `build`/`publish` remain skipped. Public checks are repeatable. Before manually repeating comment/close, check whether the verification comment was already posted.
 
-1. Review and merge the website PR. Existing `pages.yml` deploys `main` to `https://sagnis.org` via GitHub Pages.
-2. Verify the live site with a **browser User-Agent** (Cloudflare proxy in front of `sagnis.org` may return `403` to default `Python-urllib` or non-browser user agents):
+## 8. Disaster-recovery manual fallback
 
-```bash
-UA="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-ZIP_URL="https://github.com/sagnis/sagnis-dev/releases/download/v1.0.0-alpha.1/sagnis-1.0.0-alpha.1.zip"
-SUM_URL="${ZIP_URL}.sha256"
-
-# Fetch live homepage HTML with browser UA:
-curl -fsSL -A "${UA}" https://sagnis.org/ -o /tmp/sagnis-home.html
-
-# Confirm direct download, checksum, notes, and Playground sandbox hrefs are present:
-grep -F "${ZIP_URL}" /tmp/sagnis-home.html
-grep -F "${SUM_URL}" /tmp/sagnis-home.html
-grep -F "https://github.com/sagnis/sagnis-dev/releases/tag/v1.0.0-alpha.1" /tmp/sagnis-home.html
-grep -F "https://playground.wordpress.net/#" /tmp/sagnis-home.html
-
-# Confirm hero download link and checksum URLs resolve HTTP 200 and SHA-256 matches:
-curl -fsSL -A "${UA}" "${ZIP_URL}" -o /tmp/sagnis-live.zip
-curl -fsSL -A "${UA}" "${SUM_URL}" -o /tmp/sagnis-live.zip.sha256
-(cd /tmp && shasum -a 256 -c /tmp/sagnis-live.zip.sha256 2>/dev/null || shasum -a 256 /tmp/sagnis-live.zip)
-# Or run sha256sum -c on a directory containing the exact filenames downloaded.
-```
-
-Also verify in a browser:
-
-- Hero **Download Sagnis 1.0.0-alpha.1** downloads the ZIP and `.sha256` checksum matches.
-- Release notes and `.zip.sha256` links open HTTP 200 pages.
-- **Try in Playground** link boots Playground to `About Sagnis` showing `1.0.0-alpha.1`.
-- Canonical logo traces unchanged, dark mode still correct, and zero horizontal overflow at mobile width (360px) — these are also checked automatically on the website PR by `pages.yml` (`npm test`).
-
-Finally, post a follow-up comment on the release ticket (#67, even though it is already closed by the workflow — or on #67's thread) confirming live `sagnis.org` verification. Do **not** close or edit issue #2.
+Use only if GitHub Actions itself is unavailable, and only with explicit maintainer approval. Preserve Draft-first review, exact release-ticket label checks, public checksum verification, and immutable published assets. Never use this path for routine releases. Run build from a clean isolated worktree of the exact release branch commit with npm `>=11.16.0`, set `SAGNIS_BUILD_ID` to UTC `YYYYMMDDHHMMSS` and `SAGNIS_BUILD_CHANNEL` to `alpha` or `beta` (empty/stable behavior on stable), package `<base>-build.<UTC>` (or `<base>` on stable), create the Draft with only those two assets, verify download-back and tag commit, then obtain human review before publishing. Never edit `main` or protected release branches directly for this fallback.

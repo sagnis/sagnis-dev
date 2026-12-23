@@ -157,7 +157,10 @@ $GLOBALS['t53_count']      = 0;
 $GLOBALS['options']        = array( 'blogname' => 'Acme Site Blog', 'site_icon' => 0, 'sagnis_update_channel' => 'alpha' );
 $GLOBALS['enqueued']       = array();
 $GLOBALS['http_calls']     = 0;
-$GLOBALS['transients']     = array( 'sagnis_github_core_releases' => array( 'ok' => false, 'latest' => null, 'sha256' => null, 'http_code' => 404, 'checked_at' => 1700000000 ) );
+$GLOBALS['transients']     = array(
+	'sagnis_github_core_releases' => array( 'ok' => false, 'latest' => null, 'sha256' => null, 'http_code' => 404, 'checked_at' => 1700000000 ),
+	'sagnis_manual_release_feed_alpha' => array( 'ok' => false, 'channel' => 'alpha', 'latest' => null, 'sha256' => null, 'http_code' => 404, 'checked_at' => 1700000000 ),
+);
 
 function t53_assert( $cond, $msg ) {
 	if ( ! $cond ) {
