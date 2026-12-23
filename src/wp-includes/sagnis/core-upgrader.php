@@ -1613,14 +1613,16 @@ function sagnis_register_wp_cli_commands() {
 }
 
 if ( function_exists( 'add_action' ) ) {
-	add_action( 'load-update-core.php', 'sagnis_maybe_handle_core_upgrade_request', 5 );
-	add_action( 'admin_post_sagnis_rollback_core', 'sagnis_handle_rollback_post' );
-	add_action( 'admin_post_sagnis_auto_core_updates', 'sagnis_handle_auto_updates_post' );
-	add_action( 'admin_notices', 'sagnis_render_core_upgrade_admin_notices', 12 );
-	add_action( 'admin_init', 'sagnis_auto_core_updates_admin_init_sync' );
-	add_action( SAGNIS_AUTO_CORE_UPDATES_CRON_HOOK, 'sagnis_handle_signed_core_update_cron' );
-	add_action( 'wp_install', 'sagnis_record_build_metadata_on_wp_install', 99 );
-	add_action( 'plugins_loaded', 'sagnis_register_wp_cli_commands', 20 );
+	// accepted_args = 0 ensures zero-arg do_action() hooks never pass an empty string
+	// into optional $perform_redirect boolean parameters.
+	add_action( 'load-update-core.php', 'sagnis_maybe_handle_core_upgrade_request', 5, 0 );
+	add_action( 'admin_post_sagnis_rollback_core', 'sagnis_handle_rollback_post', 10, 0 );
+	add_action( 'admin_post_sagnis_auto_core_updates', 'sagnis_handle_auto_updates_post', 10, 0 );
+	add_action( 'admin_notices', 'sagnis_render_core_upgrade_admin_notices', 12, 0 );
+	add_action( 'admin_init', 'sagnis_auto_core_updates_admin_init_sync', 10, 0 );
+	add_action( SAGNIS_AUTO_CORE_UPDATES_CRON_HOOK, 'sagnis_handle_signed_core_update_cron', 10, 0 );
+	add_action( 'wp_install', 'sagnis_record_build_metadata_on_wp_install', 99, 0 );
+	add_action( 'plugins_loaded', 'sagnis_register_wp_cli_commands', 20, 0 );
 }
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	sagnis_register_wp_cli_commands();

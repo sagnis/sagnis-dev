@@ -1180,6 +1180,22 @@ $pkg_yml = (string) file_get_contents( $repo_root . '/.github/workflows/package.
 t6d_assert( false !== strpos( $pkg_yml, 'php tests/sagnis/issue6d-tests.php' ), 'package.yml runs issue6d-tests.php' );
 t6d_assert( strpos( $pkg_yml, 'npm run test:sagnis' ) < strpos( $pkg_yml, 'php tests/sagnis/issue6d-tests.php' ), 'issue6d test step runs after npm run test:sagnis step' );
 
+// Zero-arg hook registrations must use accepted_args=0 so optional $perform_redirect defaults are preserved.
+$action_reg_checks = array(
+	'load-update-core.php',
+	'admin_post_sagnis_rollback_core',
+	'admin_post_sagnis_auto_core_updates',
+	SAGNIS_AUTO_CORE_UPDATES_CRON_HOOK,
+	'wp_install',
+);
+foreach ( $action_reg_checks as $hook_tag ) {
+	$found_a0 = false;
+	foreach ( $GLOBALS['actions'][ $hook_tag ] ?? array() as $reg ) {
+		if ( 0 === (int) $reg['a'] ) { $found_a0 = true; }
+	}
+	t6d_assert( $found_a0, "hook {$hook_tag} registered with accepted_args=0 so perform_redirect=true is preserved under do_action" );
+}
+
 t6d_assert( 0 === count_staging_dirs(), 'no leftover sagnis-staging-* temp directories after all tests' );
 
 echo 'Sagnis #95 (6D) core-upgrader tests passed (' . $GLOBALS['tests_run'] . ' assertions).' . "\n";
