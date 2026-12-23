@@ -1,5 +1,7 @@
 # Contributing to Sagnis
 
+By participating in the Sagnis project (issues, pull requests, reviews, and community spaces), you agree to follow our [Code of Conduct](CODE_OF_CONDUCT.md).
+
 Thank you for your interest in Sagnis! Sagnis is an independent, open-source enhancement layer on top of WordPress Core, packaged as a complete WordPress-compatible release under the GNU GPL, version 2 or later (GPL-2.0-or-later).
 
 Sagnis development happens **here on GitHub** (`sagnis/sagnis-dev`), not on WordPress Trac. Issues, pull requests, and merges are handled directly in this repository.
@@ -15,7 +17,7 @@ Sagnis development happens **here on GitHub** (`sagnis/sagnis-dev`), not on Word
 Report vulnerabilities privately via **GitHub Security Advisories**:
 <https://github.com/sagnis/sagnis-dev/security/advisories/new>
 
-See [SECURITY.md](SECURITY.md) for supported versions, response-time goals, coordinated disclosure, and how Sagnis coordinates with upstream WordPress/Gutenberg security teams.
+See [SECURITY.md](SECURITY.md) for supported versions, response-time goals, coordinated disclosure, and how Sagnis coordinates with upstream WordPress/Gutenberg security teams. Suspected vulnerabilities in build-time npm dependencies are also reported privately via Security Advisories — see [docs/dependency-security.md](docs/dependency-security.md) for how build-time dependencies are triaged.
 
 ---
 
@@ -35,6 +37,8 @@ Use our GitHub issue forms so maintainers get the details needed to triage:
   - Impact on plugin/theme/block compatibility, privacy/calls-home behavior, and upstream alignment.
 
 ### Ground rules for issues
+
+All issue and review discussions are covered by our [Code of Conduct](CODE_OF_CONDUCT.md). Community conduct concerns are reported privately as described there, never by naming individuals in public issues.
 
 1. **Search before opening** to avoid duplicates. Add reproduction details to an existing open issue when it matches.
 2. **Keep discussions technical and respectful.** Bug reports need reproduction steps and evidence; +1 reactions on GitHub help signal demand without noisy "me too" comments.
