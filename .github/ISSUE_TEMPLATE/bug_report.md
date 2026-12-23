@@ -17,7 +17,8 @@ Before submitting, please search open and closed issues to check for duplicates.
 
 ## Environment
 
-- **Sagnis version / Build ID:** <!-- e.g. 1.0.0-alpha.1, or test package commit SHA; also shown in Site Health -->
+- **Sagnis version / Build ID:** <!-- e.g. base 1.0.0, Build ID 20261223142500 (artifact 1.0.0-build.20261223142500), or test package commit SHA — shown in Site Health -->
+- **Channel:** <!-- alpha / beta / stable, or not sure / test build (shown in Site Health and admin footer) -->
 - **WordPress compatibility version:** <!-- e.g. 7.2 ($wp_version / wp_get_wp_version()) -->
 - **Install source:** <!-- Official release ZIP / CI artifact / npm run build + package:test / Playground preview -->
 - **Installation type:** <!-- Fresh install / upgraded from another build; single-site or multisite -->
