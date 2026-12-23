@@ -1,0 +1,99 @@
+name: Backfill signed release manifest
+
+# Manual-only retroactive signing of an EXISTING published official release ZIP.
+# Uploads ONLY <artifact_version>.json to the reserved `update-metadata` prerelease mirror.
+# Never rebuilds or replaces a product ZIP, never edits/uploads assets on official releases.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing published full product tag (e.g. v1.0.0-build.20261223202905)'
+        required: true
+        type: string
+      expected_sha256:
+        description: 'Optional expected SHA-256 of the published ZIP for extra cross-checking'
+        required: false
+        default: ''
+        type: string
+
+concurrency:
+  group: backfill-release-manifest-${{ inputs.tag }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  backfill:
+    name: Sign published ZIP and upload immutable manifest mirror
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: release
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout reviewed release tooling from main
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Sign published ZIP manifest and mirror to update-metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SAGNIS_SIGNING_SECRET: ${{ secrets.SAGNIS_RELEASE_SIGNING_KEY }}
+          INPUT_TAG: ${{ inputs.tag }}
+          EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+        run: |
+          set -euo pipefail
+          if ! [[ "${INPUT_TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-build\.[0-9]{14})?$ ]]; then
+            echo "::error::tag must be an existing full product tag v<base> or v<base>-build.<UTC> (got '${INPUT_TAG}')." >&2
+            exit 1
+          fi
+          if [[ "${INPUT_TAG}" == "update-metadata" || "${INPUT_TAG}" == "ci-artifacts" ]]; then
+            echo "::error::Reserved tag refused." >&2
+            exit 1
+          fi
+          if [[ -z "${SAGNIS_SIGNING_SECRET}" ]]; then
+            echo "::error::SAGNIS_RELEASE_SIGNING_KEY is not configured in release environment." >&2
+            exit 1
+          fi
+
+          BACKFILL_DIR="$(mktemp -d "${RUNNER_TEMP}/sagnis-backfill-work.XXXXXX")"
+          KEY_FILE="${BACKFILL_DIR}/signing-key.b64"
+          cleanup_key() {
+            rm -rf "${BACKFILL_DIR}"
+          }
+          trap cleanup_key EXIT
+          umask 077
+          printf '%s' "${SAGNIS_SIGNING_SECRET}" > "${KEY_FILE}"
+          unset SAGNIS_SIGNING_SECRET
+          chmod 0600 "${KEY_FILE}"
+          [[ "$(stat -c '%a' "${KEY_FILE}")" == "600" ]]
+
+          ARTIFACT="${INPUT_TAG#v}"
+          EXTRA_ARGS=()
+          if [[ -n "${EXPECTED_SHA256}" ]]; then
+            EXTRA_ARGS+=(--expected-sha256="${EXPECTED_SHA256}")
+          fi
+
+          # Tooling only READS official release metadata/assets and uploads <artifact_version>.json
+          # to the update-metadata prerelease mirror (never to product tags, never --clobber).
+          php tools/release/backfill-release-manifest.php \
+            --tag="${INPUT_TAG}" \
+            --key="${KEY_FILE}" \
+            --repo="${GITHUB_REPOSITORY}" \
+            --out-dir="${BACKFILL_DIR}/out" \
+            "${EXTRA_ARGS[@]}"
+
+          test -f "${BACKFILL_DIR}/out/${ARTIFACT}.json"
+          php tools/release/verify-envelope.php \
+            --file="${BACKFILL_DIR}/out/${ARTIFACT}.json" \
+            --expect-type=release_manifest \
+            --expect-artifact="${ARTIFACT}"
+          echo "### Signed manifest mirrored" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Artifact: \`${ARTIFACT}\`" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Mirror asset: \`https://github.com/${GITHUB_REPOSITORY}/releases/download/update-metadata/${ARTIFACT}.json\`" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Official release \`${INPUT_TAG}\` assets were left untouched." >> "${GITHUB_STEP_SUMMARY}"

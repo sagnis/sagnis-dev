@@ -2,19 +2,20 @@
 /**
  * Verifies exact-channel manual discovery for one published release payload.
  *
- * Usage: php tests/release/verify-discovery.php <release.json> <checksum.txt> <base> <artifact_version> <channel> [<repo-slug>]
+ * Usage: php tests/release/verify-discovery.php <release.json> <checksum.txt> <base> <artifact_version> <channel> [<repo-slug>] [expect_signed]
  */
 
 if ( $argc < 6 ) {
-	fwrite( STDERR, "Usage: verify-discovery.php <release.json> <checksum.txt> <base> <artifact_version> <channel> [<repo-slug>]\n" );
+	fwrite( STDERR, "Usage: verify-discovery.php <release.json> <checksum.txt> <base> <artifact_version> <channel> [<repo-slug>] [expect_signed]\n" );
 	exit( 2 );
 }
-$release_file = $argv[1];
-$sum_file     = $argv[2];
-$base         = $argv[3];
-$artifact     = $argv[4];
-$channel      = $argv[5];
-$repo_slug    = isset( $argv[6] ) ? $argv[6] : 'sagnis/sagnis-dev';
+$release_file  = $argv[1];
+$sum_file      = $argv[2];
+$base          = $argv[3];
+$artifact      = $argv[4];
+$channel       = $argv[5];
+$repo_slug     = isset( $argv[6] ) ? $argv[6] : 'sagnis/sagnis-dev';
+$expect_signed = isset( $argv[7] ) && '1' === (string) $argv[7];
 
 if ( ! is_file( $release_file ) || ! is_file( $sum_file ) ) {
 	fwrite( STDERR, "Release metadata or checksum file missing.\n" );
@@ -54,14 +55,34 @@ if ( ( $payload['draft'] ?? true ) !== false ) { $fail( 'release is still draft'
 if ( (bool) ( $payload['prerelease'] ?? false ) !== $prerelease_expected ) { $fail( 'prerelease flag does not match channel' ); }
 if ( ( $payload['tag_name'] ?? '' ) !== $expected_tag ) { $fail( 'tag_name mismatch' ); }
 
-$zip_url = null;
-$sum_url = null;
+$zip_url      = null;
+$sum_url      = null;
+$manifest_url = null;
+$pointer_url  = null;
+$asset_names  = array();
 foreach ( is_array( $payload['assets'] ?? null ) ? $payload['assets'] : array() as $asset ) {
 	$name = $asset['name'] ?? '';
+	$asset_names[] = $name;
 	if ( $name === 'sagnis-' . $artifact . '.zip' ) { $zip_url = $asset['browser_download_url'] ?? null; }
 	if ( $name === 'sagnis-' . $artifact . '.zip.sha256' ) { $sum_url = $asset['browser_download_url'] ?? null; }
+	if ( $name === 'manifest.json' ) { $manifest_url = $asset['browser_download_url'] ?? null; }
+	if ( $name === 'channel-pointer.json' ) { $pointer_url = $asset['browser_download_url'] ?? null; }
 }
 if ( $zip_url !== $expected_zip || $sum_url !== $expected_sum ) { $fail( 'required release asset URLs mismatch' ); }
+
+if ( $expect_signed ) {
+	$expected_manifest_url = "https://github.com/{$repo_slug}/releases/download/{$expected_tag}/manifest.json";
+	$expected_pointer_url  = "https://github.com/{$repo_slug}/releases/download/{$expected_tag}/channel-pointer.json";
+	if ( $manifest_url !== $expected_manifest_url || $pointer_url !== $expected_pointer_url ) {
+		$fail( 'signed manifest.json / channel-pointer.json asset URLs mismatch' );
+	}
+	$expected_names = array( $zip_name = 'sagnis-' . $artifact . '.zip', $zip_name . '.sha256', 'manifest.json', 'channel-pointer.json' );
+	sort( $expected_names );
+	sort( $asset_names );
+	if ( $asset_names !== $expected_names ) {
+		$fail( 'published release asset set is not exactly the 4 expected files' );
+	}
+}
 
 $build_id = '';
 if ( preg_match( '/-build\.(\d{14})$/D', $artifact, $m ) ) {
@@ -97,4 +118,4 @@ if ( null !== sagnis_find_latest_manual_release( $feed, 'stable' === $channel ? 
 	$fail( 'entry leaked into a different channel subscription' );
 }
 
-echo "Exact-channel manual discovery verified for {$artifact} on {$channel}.\n";
+echo "Exact-channel manual discovery verified for {$artifact} on {$channel}" . ( $expect_signed ? ' (4 signed release assets confirmed)' : '' ) . ".\n";

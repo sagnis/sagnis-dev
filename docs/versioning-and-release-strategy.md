@@ -324,16 +324,24 @@ Automation may prepare branches, PRs, artifacts, and verification evidence. It n
 Recommended website layout:
 
 ```text
-/updates/builds/<full-artifact-version>.json   immutable signed build manifest
-/updates/channels/alpha.json                   signed Alpha pointer
-/updates/channels/beta.json                    signed Beta pointer
-/updates/channels/stable.json                  signed current Stable pointer
+/updates/builds/<full-artifact-version>.json   immutable signed build manifest (verbatim manifest.json bytes)
+/updates/channels/alpha.json                   signed Alpha pointer (verbatim channel-pointer.json bytes)
+/updates/channels/beta.json                    signed Beta pointer (verbatim channel-pointer.json bytes)
+/updates/channels/stable.json                  signed current Stable pointer (verbatim channel-pointer.json bytes)
 /updates/channels/stable-X.Y.json              signed supported-line Stable pointer
+/updates/manual/<channel>.json                 legacy unsigned manual feed (never overwritten with signed envelopes)
 /updates/index.json                            unsigned convenience index only
 /updates/latest.json                           website/default-download alias only
 ```
 
-Installed clients use only their selected channel/line pointer. They never use `latest.json` as a cross-channel update authority.
+Official published product releases carry exactly four assets: `sagnis-<artifact_version>.zip`, `sagnis-<artifact_version>.zip.sha256`, `manifest.json` (signed `release_manifest`), and `channel-pointer.json` (signed `channel_pointer`). Website publication copies the exact raw bytes of `manifest.json` and `channel-pointer.json` from the published release — it never signs, parses-and-reserializes, or otherwise re-encodes signed envelopes. Immutable build manifest files are never overwritten with different bytes.
+
+Reserved non-product metadata mirror (fallback + renewal storage only, never product releases and never ZIPs) is the GitHub prerelease tagged `update-metadata` on `sagnis/sagnis-dev` (never `ci-artifacts`), publicly downloadable without authentication:
+
+- Build manifest mirrors: `https://github.com/sagnis/sagnis-dev/releases/download/update-metadata/<artifact_version>.json` (exact signed manifest bytes; immutable — never overwritten with different bytes).
+- Current pointer mirrors: `https://github.com/sagnis/sagnis-dev/releases/download/update-metadata/<pointer-key>-latest.json` where `<pointer-key>` is `alpha`, `beta`, `stable`, or `stable-<line>`.
+
+Official release discovery ignores tags `update-metadata` and `ci-artifacts` and only considers official `v*` product tags. Installed clients use only their selected channel/line pointer. They never use `latest.json` as a cross-channel update authority. Default website CTA selection keeps Strict Stable > Beta > Alpha priority (and never regresses to an older build on another or the same channel), independently of signed pointers.
 
 ### 6.2 Immutable build manifest
 
@@ -391,11 +399,14 @@ Yanking never rewrites a signed build manifest or changes a published ZIP. It pu
 
 The maintainer-selected 14-day pointer expiry requires renewal even when no product release occurs:
 
-- Re-sign every active channel pointer at least every 7 days with the same target build, a higher per-channel sequence, fresh `issued_at`, and `expires_at = issued_at + 14 days`.
-- Pointer renewal does not rebuild the ZIP, create a product tag, or close a product release ticket.
-- Signing remains behind the protected release environment and maintainer approval.
-- Renewed pointers must have a fresh public mirror as well as website publication; an expired GitHub Release asset alone is not an adequate fallback.
+- Re-sign every active channel pointer at least every 7 days (cadence ≤7 days) with the same target build (`version`, `artifact_version`, `build_id`, `manifest_url`), a higher per-channel `sequence = max(time(), prev_sequence + 1)`, fresh `issued_at`, `expires_at = issued_at + 14 days`, and carried-forward policy (`yanked_builds` union across verified prior pointers and `minimum_safe_*` never silently cleared).
+- `tools/release/refresh-channel-pointers.php` and `.github/workflows/refresh-channel-pointers.yml` implement renewal. Pointer renewal does not rebuild the ZIP, create a product tag/release, or close a product release ticket, and official published release assets are never modified.
+- Signing remains behind the protected `release` environment and maintainer approval, with `SAGNIS_RELEASE_SIGNING_KEY` written to a `0600` temp file cleaned by `trap` and never exposed on argv.
+- Renewed pointers are published first to the `update-metadata` mirror as `<pointer-key>-latest.json` (never `ci-artifacts`) and then synced verbatim to website `/updates/channels/<pointer-key>.json` via website `update-release-links.yml` `mode: refresh` (or `mode: sync`), which reads public mirror URLs without needing a cross-repo read secret. An expired GitHub Release asset alone is not an adequate fallback.
+- When renewing an expired prior pointer, tooling verifies its pinned-key signature and full schema (ignoring only elapsed `expires_at` on the *old* pointer via the explicit rollover helper) before carrying sequence and yanks; the runtime verifier's expired-pointer rejection for clients is unchanged. If a fetched prior pointer fails signature verification, renewal aborts rather than resetting yanks or sequence.
 - An expired pointer produces a clear unavailable/stale status and manual-release fallback, never acceptance of an unsigned offer or an automatic downgrade.
+
+Pre-signing official builds (specifically `v1.0.0-build.20261223202905`) are signed retroactively from their **existing immutable ZIP** via `tools/release/backfill-release-manifest.php` and `backfill-release-manifest.yml` (`environment: release` approval), uploading only `<artifact_version>.json` to `update-metadata` and never modifying official release assets. Website `update-release-links.yml` `mode: backfill` then copies that signed manifest verbatim to `/updates/builds/<artifact_version>.json` without changing `latest.json`, default hero CTA, channel pointers, or manual feeds.
 
 ### 6.6 Channel switching
 
