@@ -110,6 +110,7 @@ $check( false !== strpos( $verify_runs, 'verify-discovery.php' ) && false !== st
 $check( false !== strpos( $yaml_raw, 'inputs[channel]' ) && false !== strpos( $yaml_raw, 'inputs[tag]' ) && false !== strpos( $yaml_raw, 'inputs[version]' ), 'website dispatch passes channel, full tag and base version' );
 $check( false !== strpos( $yaml_raw, 'baseline.php commit' ) && false !== strpos( $yaml_raw, 'baseline.php version' ), 'release workflow uses canonical baseline metadata' );
 $check( false !== strpos( $yaml_raw, 'build-info.php' ) && false !== strpos( $yaml_raw, 'docs/releases/${VERSION}.md' ), 'package verifies build-info and uses base notes file' );
+$check( false === strpos( $yaml_raw, 'grep -Eq "^\\$wp_version' ) && false !== strpos( $yaml_raw, 'version_php' ) || false !== strpos( $yaml_raw, 'VERSION_PHP_TMP' ), 'release archive wp_version check uses PHP parser instead of broken shell dollar escaping' );
 
 $pkg_yml = (string) file_get_contents( $root . '/.github/workflows/package.yml' );
 foreach ( array( 'main', 'alpha', 'beta', 'stable' ) as $branch ) {
