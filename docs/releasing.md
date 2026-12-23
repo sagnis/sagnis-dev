@@ -2,6 +2,8 @@
 
 This runbook describes how official Sagnis releases are cut with `.github/workflows/release.yml`, and how to recover safely if a run fails. It is designed for **`v1.0.0-alpha.1`** first and reusable for later versions.
 
+> **Release-model migration warning (2026-12-23):** Do not run the legacy suffix-based workflow below to cut a new public release. The canonical rollout-branch model is [`versioning-and-release-strategy.md`](versioning-and-release-strategy.md). The first Alpha build is released from protected branch `alpha` using base product version + Build ID after foundation tickets **#103, #104, and #105** land and `MVP` returns to zero open issues. Sections below describe the pre-migration workflow and are updated by #104/#105.
+
 Official releases are never cut from local manual ZIPs except as a disaster-recovery fallback. Do not push release tags manually and do not create releases from branches other than `main`.
 
 ---

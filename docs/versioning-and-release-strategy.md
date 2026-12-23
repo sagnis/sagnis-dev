@@ -1,0 +1,525 @@
+# Sagnis versioning, rollout channels, and upstream release strategy
+
+**Status:** Approved direction; implementation and ticket migration in progress  
+**Date:** 2026-12-23  
+**Scope:** Sagnis product versioning, Alpha/Beta/Stable rollout branches, build identity, WordPress/Gutenberg integration, signed update discovery, release automation, and website publication.
+
+This document is the canonical target architecture. The GitHub issue and milestone model was aligned to it on 2026-12-23; repository code and automation migrate to it in sequenced implementation tickets. Where current code differs, this document is authoritative and legacy release paths must not be used to cut new public releases.
+
+## 1. Executive summary
+
+Sagnis has two independent sources of change:
+
+1. **Sagnis feature development**, which graduates through rollout rings:
+   `main → Alpha → Beta/RC → Stable`.
+2. **WordPress Core and Gutenberg updates**, which arrive independently and are integrated separately into every supported branch, then released to all channels in a coordinated operation.
+
+A channel is therefore **not part of the product version**. It is a subscription that controls which branch's verified build a site receives.
+
+Three identifiers are kept separate:
+
+- **Product version:** SemVer, such as `1.2.1`.
+- **Build ID:** an immutable artifact identifier, such as `20261223142500` plus source commit metadata.
+- **Channel:** `alpha`, `beta`, or `stable`, held in signed channel-pointer metadata rather than in the product version.
+
+The same product version and, ideally, the exact same commit and ZIP artifact graduate between channels. Upstream updates do not wait for that graduation: the verified upstream delta is applied independently to every supported branch, with each branch receiving the appropriate major/minor/patch bump.
+
+Sites follow their selected channel's signed pointer. Versions are compared within a channel's lineage, not as one global cross-channel ordering.
+
+## 2. Goals and non-goals
+
+### Goals
+
+- Let users choose how quickly they receive new Sagnis features.
+- Deliver upstream security and maintenance updates promptly on every supported channel.
+- Keep SemVer meaningful: a patch never contains an upstream minor or major change.
+- Preserve each branch's Sagnis feature set when integrating upstream changes.
+- Promote the exact tested artifact through rollout rings whenever possible.
+- Keep WordPress and Gutenberg provenance explicit and independently auditable.
+- Keep published artifacts immutable and support verified rollback.
+- Retain human approval for every official publication; upstream automation never auto-tags or auto-publishes.
+
+### Non-goals
+
+- Encoding `alpha`, `beta`, `rc`, or `stable` in `SAGNIS_VERSION`.
+- Treating a numerically higher release on another channel as an automatic upgrade.
+- Creating an LTS program or promising indefinite old-branch maintenance.
+- Allowing WordPress.org core packages to overwrite Sagnis.
+- Automatically merging upstream changes without review and branch-specific verification.
+
+## 3. Core model
+
+### 3.1 Branches and channels
+
+| Branch | Audience | Publication rule |
+| --- | --- | --- |
+| `main` | Developers and CI | Development builds only; never an official site update offer |
+| `alpha` | Alpha subscribers | Frequent verified builds; every head intended to be testable |
+| `beta` | Beta subscribers | Builds that passed Alpha verification; includes RC state |
+| `stable` | Stable subscribers | Only fully verified builds; every publication has a unique stable tag |
+| `maint/X.Y` | Previous stable-minor users during support window | Critical maintenance/security changes only |
+
+RC is a **state on the Beta branch**, not a fourth subscription channel. A signed Beta pointer can identify a build as `beta` or `rc` before that artifact graduates to Stable.
+
+Channel subscriptions are exact:
+
+- Alpha sites follow the Alpha pointer.
+- Beta sites follow the Beta pointer, including its RC state.
+- Stable sites follow the Stable pointer for their supported line.
+- Moving between channels is an explicit administrator decision, not a side effect of an ordinary update.
+
+### 3.2 Product version, build ID, and channel
+
+A running installation exposes all three separately:
+
+```text
+Product version: 1.2.1
+Build ID:        20261223142500
+Source commit:   ea65f6d92429ea89cd0e348554345b89b60ada4a
+Channel:         alpha
+WordPress:       7.2.1 / source tag and full commit
+Gutenberg:       full source commit and verified artifact digest
+```
+
+Recommended full prerelease artifact syntax:
+
+```text
+1.2.1-build.20261223142500
+```
+
+This is valid SemVer prerelease syntax, does not encode a channel, and permits multiple immutable builds of one prospective product version. The runtime product version remains `1.2.1`; Build ID is separate metadata. An alternative using `+build.<id>` is possible but is not recommended because SemVer ignores build metadata for precedence and `+` complicates URLs and tags.
+
+Stable publication uses the plain, unique version:
+
+```text
+v1.2.1
+```
+
+A stable version has exactly one official artifact. Prerelease versions and Build IDs are never reused.
+
+### 3.3 UI rendering and compact presentation
+
+The canonical artifact version retains the full UTC build timestamp:
+
+```text
+1.2.1-build.20261223142500
+```
+
+Long-form versions are valuable in tags, assets, manifests, support, and diagnostics. They do not need to dominate ordinary UI. Rendering is derived from structured version metadata, never from arbitrary character truncation:
+
+| Location | Recommended rendering |
+| --- | --- |
+| Updates card | `Sagnis 1.2.1` with an `Alpha`, `Beta`, or `RC` badge; build details available in an expandable section |
+| About page | `1.2.1` plus channel/stage badge and optionally a short commit SHA |
+| Admin footer | `Release 1.2.1 · Alpha`, `Release 1.2.1 · Beta`, `Release 1.2.1 · Beta · RC`, or `Release 1.2.1 · Stable`, followed by the existing WordPress compatibility information |
+| Stable installation | `Sagnis 1.2.1`; no build badge required |
+| Website hero/download CTA | `Download Sagnis 1.2.1` with the current channel/stage shown separately |
+| Rollback/build selector | Base version plus a human-readable build date/time or short SHA; full artifact version available in the details |
+| Site Health, diagnostics, support export, WP-CLI verbose output | Full artifact version, Build ID, source commit, UTC build time, and WordPress/Gutenberg locks |
+| GitHub tags, release assets, signed manifests, checksum instructions | Full canonical artifact version |
+
+Implementation rules:
+
+- The admin footer always denotes the effective update channel, including `Stable`. For example: `Release 1.2.1 · Alpha · WordPress 7.2.1 compatibility`.
+- If the channel that supplied the installed build differs from the site's current update subscription, distinguish them rather than displaying a misleading single label: `Release 1.2.1 · Alpha build · Stable updates`. Record the installed build's originating channel in verified installation metadata; do not infer it from the product version.
+- Footer channel and stage labels use the `sagnis-admin` text domain and remain present in Sagnis, stock, and custom branding modes because they report functional update state rather than promotional branding.
+- Keep `version`, `build_id`, `built_at`, `source_commit`, `channel`, and `stage` as structured fields.
+- Use central formatters for base, contextual, and full rendering; do not scatter `substr()` calls through templates.
+- Do not shorten by removing significant digits from the timestamp. Use the base version or a deliberately formatted date instead.
+- Do not hide information needed to distinguish two builds behind a hover-only tooltip. Use visible secondary text or an accessible `<details>` disclosure.
+- Localize human-readable dates and labels through the appropriate Sagnis text domain; the canonical artifact version itself remains ASCII and UTC-based.
+- Full diagnostic strings must wrap safely without causing horizontal overflow at mobile widths, including 360px and RTL layouts.
+- Stable promotion may omit the build badge in ordinary UI while retaining the same full Build ID and provenance in diagnostics and manifests.
+
+### 3.4 Normal Sagnis feature graduation
+
+Example before a normal graduation:
+
+| Branch | Current state |
+| --- | --- |
+| `main` | `1.4.0` development |
+| `alpha` | `1.3.0-build.20261220…` |
+| `beta` | `1.2.0-build.20261218…` |
+| `stable` | `1.1.0` |
+
+After each ring accepts its next candidate:
+
+| Branch | New state | Source |
+| --- | --- | --- |
+| `main` | Starts the next appropriately bumped development version | New development |
+| `alpha` | `1.4.0-build.<new>` | Previous `main` |
+| `beta` | `1.3.0-build.<same-or-promoted>` | Previous Alpha |
+| `stable` | `1.2.0` | Previous Beta, tagged `v1.2.0` |
+
+Rules:
+
+- A version does not change merely because it moves between channels.
+- Normal promotion uses the exact same commit and, wherever practical, byte-identical ZIP and SHA-256.
+- `main` never merges directly into Stable.
+- Beta/RC changes are limited to stabilization and required fixes.
+- A hotfix introduced on any branch is merged forward/back into every other relevant branch so fixes are not lost during later promotions.
+- If an emergency train overtakes a prerelease candidate, that candidate may be superseded and rebased into a new build/version. Published prerelease artifacts remain immutable; stable versions are permanent promises.
+
+## 4. Version-bump contract
+
+### 4.1 Required bump
+
+Each branch computes the largest bump required by all changes in that release:
+
+```text
+release bump = max(
+  Sagnis change bump,
+  WordPress change bump,
+  Gutenberg change bump
+)
+```
+
+| Change | Sagnis bump on every affected branch |
+| --- | --- |
+| Sagnis-only backward-compatible bug/security fix | Patch |
+| Sagnis backward-compatible feature | Minor |
+| Sagnis public compatibility break | Major |
+| WordPress/Gutenberg patch-level maintenance or security release | Patch |
+| WordPress/Gutenberg minor/feature release | Minor |
+| WordPress/Gutenberg major or compatibility-breaking release | Major |
+
+Consequences:
+
+- An upstream patch may appear in a Sagnis patch.
+- An upstream minor never appears in a Sagnis patch.
+- An upstream major never appears in a Sagnis patch or minor.
+- A Sagnis patch may include an upstream patch, so it does not necessarily mean the WordPress source tag is unchanged.
+- The release notes and signed manifest always show the exact upstream transition, regardless of numeric bump.
+- If upstream's marketing version and actual compatibility impact differ, maintainers classify the release conservatively and record the decision.
+
+### 4.2 Upstream patch example
+
+Before WordPress `7.2.0 → 7.2.1`:
+
+| Branch | Before |
+| --- | --- |
+| `main` | `1.3.0` development |
+| `alpha` | `1.2.0-build.A` |
+| `beta` | `1.1.0-build.B` |
+| `stable` | `1.0.3` |
+
+After the coordinated upstream patch release:
+
+| Branch | After | Sagnis feature lineage preserved |
+| --- | --- | --- |
+| `main` | `1.3.0` development with WP `7.2.1` | Yes; already on a new minor, so no extra bump required |
+| `alpha` | `1.2.1-build.C` | Yes |
+| `beta` | `1.1.1-build.D` | Yes |
+| `stable` | `1.0.4` | Yes |
+
+All four artifacts use WordPress `7.2.1` and its verified matching Gutenberg lock, but they do not contain identical Sagnis feature sets.
+
+### 4.3 Upstream minor example
+
+For WordPress `7.2 → 7.3`, versions move to the next coordinated minor generation:
+
+| Branch | After |
+| --- | --- |
+| `main` | `1.4.0` development |
+| `alpha` | `1.3.0-build.<new>` |
+| `beta` | `1.2.0-build.<new>` |
+| `stable` | `1.1.0` |
+
+### 4.4 Upstream major example
+
+For a compatibility-breaking upstream generation, the complete active matrix moves to a new major generation while preserving feature-line offsets:
+
+| Branch | After |
+| --- | --- |
+| `main` | `2.3.0` development |
+| `alpha` | `2.2.0-build.<new>` |
+| `beta` | `2.1.0-build.<new>` |
+| `stable` | `2.0.0` |
+
+Version allocation is coordinated globally so a unique stable version never refers to two different feature sets. If a tentative prerelease version collides with a newly required stable generation, the prerelease line receives a new build/version before continuing; old artifacts are not renamed or overwritten.
+
+## 5. Upstream integration pipeline
+
+### 5.1 Detection
+
+The #28 automation should:
+
+- Poll authoritative upstream release tags at least every 30 minutes and support manual dispatch.
+- Ignore upstream RC/beta tags unless a maintainer explicitly requests an experimental integration.
+- Record the full immutable source tag and commit.
+- Resolve the Gutenberg source commit and artifact digest associated with the target WordPress release.
+- Deduplicate by upstream tag, target branch, and existing candidate PR.
+- Classify the upstream change as patch, minor, or major for version planning.
+
+Internal targets, not an initial public SLA:
+
+- Detection within one hour.
+- Clean maintenance/security candidate PRs within two hours.
+- Urgent maintainer review and coordinated release as soon as verification permits.
+
+### 5.2 Fan-out, not feature graduation
+
+For every new upstream release, automation creates a candidate for each supported branch:
+
+```text
+upstream tag/commit
+       ├── main integration PR
+       ├── alpha integration PR
+       ├── beta integration PR
+       ├── stable integration PR
+       └── maint/X.Y integration PRs during their support windows
+```
+
+“Cherry-pick onto every branch” means applying the **complete verified upstream release delta independently to each branch**. It does not mean blindly cherry-picking one Sagnis integration commit everywhere:
+
+- The source WordPress tag/commit and Gutenberg lock must be identical across the coordinated release.
+- Sagnis-owned feature code remains branch-specific.
+- Numbered Sagnis core patches are regenerated and reviewed against the new pristine baseline on each branch.
+- A clean `git apply` is not sufficient evidence that a patch retains its intended behavior.
+- Upstream deletions, additions, and direct-edit conflicts are reviewed explicitly.
+
+A three-way tree merge should use:
+
+- old pristine upstream baseline as the base,
+- the Sagnis branch as ours,
+- the new pristine upstream tag as theirs.
+
+Public branches are never rebased destructively.
+
+### 5.3 Verification matrix
+
+Every branch candidate must pass independently:
+
+- Locked dependency installation and clean build.
+- `patches.sh verify`.
+- Forward patch application to the new pristine baseline with `--exact` comparison.
+- Brand and scoped localization/token tests.
+- All PHP suites and JavaScript/site checks applicable to the branch.
+- Gutenberg source commit and artifact digest verification.
+- ZIP integrity, version, Build ID, and zero-bundled-plugin checks.
+- Fresh-install smoke.
+- Upgrade smoke from that channel's currently published build.
+- WordPress database-upgrade checks when `wp_db_version` changes.
+- Preservation of `wp-config.php`, uploads, plugins, themes, and `wp-content/sagnis/branding/` custom themes.
+- Confirmation that upstream WordPress.org core replacement remains blocked.
+
+If a branch conflicts, automation stops short of merging and reports the exact files and failed checks. Maintainers resolve that branch explicitly. A coordinated release should advance all active channel pointers together after the required matrix passes; any emergency exception to atomic publication must be an explicit maintainer decision with the delayed channel documented.
+
+### 5.4 Publication
+
+A coordinated upstream release has:
+
+- One parent integration/verification ticket describing the upstream transition.
+- One canonical `release`-labeled, milestone-less ticket per published branch artifact, preserving the existing release-ticket rule.
+- Separate immutable artifacts and signed build manifests for each branch/version/build.
+- One coordinated website change that advances all active channel pointers together and updates documentation/download links.
+- Human approval through the protected release environment before signing or publication.
+
+Automation may prepare branches, PRs, artifacts, and verification evidence. It never auto-tags or publishes official releases.
+
+## 6. Update discovery and site behavior
+
+### 6.1 Signed artifacts and pointers
+
+Recommended website layout:
+
+```text
+/updates/builds/<full-artifact-version>.json   immutable signed build manifest
+/updates/channels/alpha.json                   signed Alpha pointer
+/updates/channels/beta.json                    signed Beta/RC pointer
+/updates/channels/stable.json                  signed current Stable pointer
+/updates/channels/stable-X.Y.json              signed supported-line Stable pointer
+/updates/index.json                            unsigned convenience index only
+/updates/latest.json                           website/default-download alias only
+```
+
+Installed clients use only their selected channel/line pointer. They never use `latest.json` as a cross-channel update authority.
+
+### 6.2 Immutable build manifest
+
+Each signed build manifest contains at least:
+
+- `schema_version` and envelope `type`.
+- Product `version` and unique `build_id`.
+- Full source commit and artifact version.
+- WordPress version, source repository, source tag, and full source commit.
+- Gutenberg source commit and verified artifact digest.
+- WordPress database schema version and minimum PHP/database requirements.
+- Package URL, SHA-256, and byte size.
+- Release-notes URL and artifact issuance time.
+- Change classification for Sagnis, WordPress, and Gutenberg.
+
+It does **not** permanently encode `alpha`, `beta`, or `stable`, because the same artifact may graduate between channels.
+
+### 6.3 Signed channel pointer
+
+Each channel pointer contains:
+
+- `channel`: `alpha`, `beta`, or `stable`.
+- `stage`: `alpha`, `beta`, `rc`, or `stable` for UI and verification context.
+- Target build's immutable `manifest_url`, `version`, and `build_id`.
+- Per-channel monotonic `sequence`.
+- `issued_at` and `expires_at`.
+- Supported-line information where applicable.
+- Anti-replay and revocation policy.
+
+Client rules:
+
+- Verify pointer signature and type, then verify the referenced build manifest.
+- Require the pointer's version and Build ID to match the manifest exactly.
+- Accept updates only from the selected channel pointer or an explicitly authorized channel migration.
+- Require a newer per-channel sequence and a different, newer Build ID; equal product versions may still have a newer build.
+- Never use publication timestamp alone to select an update.
+- Never regress a channel pointer's target build/version during an ordinary release.
+- Re-verify signatures on cached envelopes at read time.
+- Enforce PHP and database requirements before offering installation.
+- Preserve the explicit `wp_db_version` rollback guard.
+
+### 6.4 Yanks and minimum-safe policy
+
+A single global `minimum_safe_version` is insufficient when several feature lineages and builds coexist.
+
+Use:
+
+- `yanked_builds`: immutable full artifact/build identifiers.
+- Per-channel `minimum_safe_sequence` or equivalent minimum-safe build marker.
+- `minimum_safe_version` only where a single stable lineage makes its meaning unambiguous.
+
+Yanking never rewrites a signed build manifest or changes a published ZIP. It publishes fresher signed channel policy so clients refuse that build for both update and rollback.
+
+### 6.5 Fourteen-day pointer freshness
+
+The maintainer-selected 14-day pointer expiry requires renewal even when no product release occurs:
+
+- Re-sign every active channel pointer at least every 7 days with the same target build, a higher per-channel sequence, fresh `issued_at`, and `expires_at = issued_at + 14 days`.
+- Pointer renewal does not rebuild the ZIP, create a product tag, or close a product release ticket.
+- Signing remains behind the protected release environment and maintainer approval.
+- Renewed pointers must have a fresh public mirror as well as website publication; an expired GitHub Release asset alone is not an adequate fallback.
+- An expired pointer produces a clear unavailable/stale status and manual-release fallback, never acceptance of an unsigned offer or an automatic downgrade.
+
+### 6.6 Channel switching
+
+Changing channels is an explicit migration:
+
+- Show the current channel, target channel, target build, Sagnis feature differences, and WordPress baseline.
+- Require capability checks and a nonce.
+- Verify the target channel pointer and build manifest independently.
+- Apply downgrade and database-schema safety checks.
+- Never silently rewrite the saved channel preference during an ordinary update.
+- `SAGNIS_UPDATE_CHANNEL` may override the stored option for managed hosting.
+- Until a channel has been explicitly selected or overridden by constant/filter, the Updates card prompts the administrator to choose a channel and makes no update offer. This avoids silently deriving a channel from a build's origin after promotions or manual ZIP installs. A persistent selection is never recomputed from the installed version on later requests.
+
+Because versions from different channels are not assumed to form one feature ordering, channel switching must not rely on `version_compare()` alone.
+
+## 7. Automatic updates
+
+Auto-updates remain opt-in and **off by default**.
+
+- Automation never changes the selected channel.
+- Alpha/Beta opt-in automation may install newer verified builds from that same channel.
+- Stable opt-in automation is patch-only on the installed stable minor line.
+- Stable minor and major feature-line upgrades require explicit confirmation.
+- Since upstream patches map to Sagnis patches and upstream minors/majors map to Sagnis minors/majors, the stable patch-only rule is SemVer-coherent and does not hide upstream feature updates in a patch.
+- Hash/signature, PHP, database, yank, and sequence checks apply equally to manual and automatic updates.
+
+## 8. Stable support window
+
+The maintainer-selected support policy is:
+
+- Current stable minor: full maintenance and upstream integration.
+- Previous stable minor: critical security/maintenance support for 90 days after the next stable minor ships.
+- Prerelease branches: only the current active candidate is supported; historical builds remain downloadable but are not maintained.
+- No LTS promise.
+
+Previous-stable maintenance receives applicable upstream patch/security releases as Sagnis patches. Upstream minor/major feature generations are not backported into that old Sagnis minor; users must move to the current stable line for those. If upstream does not provide a required security fix for the previous line's baseline, the limitation must be disclosed and migration to the supported current line recommended.
+
+Stable line-specific pointers ensure a `1.0.x` site can receive `1.0.4` without being forced onto `1.1.0`, while the UI may separately offer the explicit `1.1.x` feature upgrade.
+
+## 9. Website and documentation rules
+
+The website distinguishes:
+
+- **Default public download:** latest stable once one exists; until then, the explicitly selected recommended prerelease.
+- **Channel builds:** Alpha, Beta/RC, Stable, and supported maintenance lines.
+- **Build archive:** every published immutable artifact, with product version, Build ID, upstream versions, checksum, notes, and verification instructions.
+
+The existing `release.json` may continue to drive the hero CTA, but it must gain channel/build/upstream metadata and must not be treated as the installed-client update protocol.
+
+Every release/promotion prep includes:
+
+- `SAGNIS.md` and versioning documentation updates.
+- `docs/releasing.md` and the update/threat-model runbook.
+- Accurate shared `docs/releases/<version>.md` notes, frozen for stable publication.
+- Website download, checksum, sandbox, channel, and build-manifest updates.
+- Verification that no link points to an unpublished artifact.
+
+Positioning remains unchanged: roadmap items are never described as shipped, restored stock WordPress functionality is not presented as innovation, and upstream version numbers are reported accurately.
+
+## 10. Compatibility with current tickets and release plans
+
+No public release has been cut, so adopting this model now avoids a public version migration. It does, however, require changes **before the first Alpha artifact**.
+
+### 10.1 Immediate release chain
+
+The current names `1.0.0-alpha.1`, `alpha.2`, `alpha.3`, and `1.0.0-beta.1` do not implement this model.
+
+Proposed mapping:
+
+- Current `MVP` scope → first Alpha build of product version `1.0.0`.
+- Current #6 scope → a subsequent appropriately bumped Alpha build.
+- Current updater-target/hardening scope → another Alpha build.
+- Current localization milestone → first Beta promotion/build.
+- Stable `v1.0.0` → promotion only after the complete `1.0` feature and verification scope passes.
+
+The milestone names themselves may remain as planning labels, but their version-bump instructions and release-ticket inputs must be rewritten.
+
+### 10.2 Existing tickets
+
+Ticket text and milestone descriptions were aligned on 2026-12-23:
+
+- **#103, #104, #105 (new, in `MVP`):** sequenced versioning-foundation gates—identity/UI/baseline metadata, branch-aware release pipeline/manual channel feeds, and protected-branch/environment/dry-run proof. They intentionally block the first Alpha until landed and verified.
+- **#67, #100, #101, and #102:** rewritten in place as milestone-less canonical release tickets for first Alpha, next Alpha, following Alpha, and first Beta channel builds. Titles name rollout channel/planning gate rather than a fixed product version.
+- **#92 (6A):** replace channel-in-version assumptions and global version-only policy with product version + Build ID verification, artifact types, exact pointer/manifest matching, per-channel sequence, and per-build yanks.
+- **#93 (6B):** sign channel-independent build manifests; publish per-channel pointers; support coordinated multi-branch releases and 14-day pointer renewal.
+- **#94 (6C):** replace stability-ceiling/global-latest behavior with exact channel/line subscriptions, persistent channel selection, explicit migration, Build ID comparison, and supported-line Stable pointers.
+- **#95 (6D):** permit a newer Build ID with the same product version, reject cross-channel packages, and retain signature-before-unpack, DB-upgrade, preservation, and rollback requirements.
+- **#96 (6E):** rewrite copy/release-prep duties around versions, builds, channels, upstream transitions, and this design document.
+- **#97:** rewrite cross-release verification to cover both feature graduation and coordinated upstream fan-out on real published artifacts.
+- **#98/#99:** replace fixed `alpha.3`/`beta.1` version-bump instructions with build/promotion preparation and website/docs requirements.
+- **#28:** expand from a `main`-only rebase spike into the branch-matrix detector/integrator described above.
+
+### 10.3 Current code/workflow assumptions to replace
+
+- `release.yml` currently releases only from `main`, derives no channel/build identity, and requires the version to match a suffix-based `SAGNIS_VERSION`.
+- It hardcodes WordPress `7.2` and pristine commit `790d8baf…` in release verification; `package.yml` also hardcodes the pristine commit. These must move to reviewed machine-readable baseline metadata.
+- Current discovery verification assumes the release being cut is the highest overall release and requires prerelease discovery even for a future stable version. That is incompatible with concurrent channels and stable publication.
+- `release-check.php` currently infers prerelease inclusion from `-alpha`/`-beta`/`-rc` in the installed version and selects a global highest version. It needs channel/build-aware behavior before the first suffix-free prerelease.
+- `package.sh`, release notes naming, asset checks, smoke fixtures, and website scripts must accept Build IDs and channel metadata.
+- The website currently has one undifferentiated latest-release record and hardcoded alpha/WordPress copy; it needs channel-aware data and dynamic upstream version display.
+
+## 11. Recommended implementation sequence
+
+1. **Land this design document** in the repository, linked from `SAGNIS.md` and `docs/releasing.md` (issue model and milestone descriptions already aligned).
+2. **Implement and merge #103, then #104** in isolated worktree PRs with maintainer merge approval: product version + Build ID + channel metadata, UI/baseline metadata, generalized release workflow, manual channel feeds, and manual release checker.
+3. **Complete #105:** protected `alpha`/`beta`/`stable` branches, `release` environment deployment rules for release branches, promotion PRs, and successful dry-run proof on `alpha` with zero public release mutations.
+4. **Confirm `MVP` is empty and run final gate checks** before requesting explicit maintainer go-ahead for the first real Alpha release from branch `alpha` using release ticket **#67**.
+5. **Cut the first suffix-free Alpha build** only with explicit maintainer approval, then promote and verify it.
+6. **Implement the signed updater (#6)** against Build IDs and exact channel pointers.
+7. **Implement upstream fan-out (#28)** and test a synthetic upstream patch/minor/major across every active branch before relying on it for a real security release.
+8. **Exercise feature graduation and upstream servicing independently** on real artifacts, including rollback, yank, channel migration, stable maintenance-line, and pointer-renewal tests.
+
+## 12. Acceptance scenarios
+
+The design is functioning correctly when all of these hold:
+
+1. **Feature graduation:** a build moves Alpha → Beta/RC → Stable without changing product version or ZIP hash, and Stable receives one plain unique tag.
+2. **Upstream patch:** the same WordPress patch baseline reaches Alpha, Beta, Stable, and supported maintenance lines together; each branch increments only its patch number and preserves its Sagnis features.
+3. **Upstream minor:** every branch moves to its coordinated next minor; no patch artifact contains it.
+4. **Upstream major:** every branch moves to its coordinated next major generation; no stable version is reused for another feature set.
+5. **Channel preference:** an Alpha site never receives a Beta/Stable pointer merely because its version is numerically higher; changing channels requires explicit migration.
+6. **Same-version builds:** two Alpha builds of one product version are distinguished by Build ID and sequence, and only the newer verified build is offered.
+7. **Stable support:** a previous-minor site receives its line's patch while the current stable line receives its own patch.
+8. **Yank/rollback:** a yanked build is refused for update and rollback without modifying its immutable manifest or ZIP; DB-unsafe rollback is blocked.
+9. **Pointer renewal:** no-release renewal keeps update discovery fresh within the 14-day expiry without creating a product release.
+10. **Supply chain:** no upstream automation can tag or publish without protected human approval, and all artifacts remain reproducible from pinned source/dependency metadata.
+11. **UI presentation:** compact views derive the base version and channel/stage from structured metadata, the admin footer always shows the effective update channel (and distinguishes a differing build-origin channel), full build identity remains accessible in details/diagnostics, and no long version string causes horizontal overflow at 360px or in RTL layouts.
