@@ -1,0 +1,97 @@
+name: Refresh signed channel pointers
+
+# Renews active signed channel pointers (14-day expiry maintenance; run at most 7 days apart).
+# Re-signs unchanged targets with higher sequence and fresh +14d expiry without rebuilding
+# ZIPs or creating product tags/releases. Uploads only pointer JSON to update-metadata mirror,
+# then can trigger a website sync PR (copied verbatim from public mirror URLs).
+
+on:
+  workflow_dispatch:
+    inputs:
+      channels:
+        description: 'Comma-separated pointer keys (alpha,beta,stable or stable-X.Y); inactive channels are skipped'
+        required: false
+        default: 'alpha,beta,stable'
+        type: string
+  schedule:
+    # Twice weekly cadence (well inside the 14-day expiry and <=7 day renewal rule).
+    # Environment approval on `release` is still required before any signing happens.
+    - cron: '23 5 * * 1,4'
+
+concurrency:
+  group: refresh-channel-pointers
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  refresh:
+    name: Renew and mirror channel pointers
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout reviewed release tooling from main
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Renew channel pointers and upload pointer mirrors only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SAGNIS_SIGNING_SECRET: ${{ secrets.SAGNIS_RELEASE_SIGNING_KEY }}
+          INPUT_CHANNELS: ${{ github.event_name == 'workflow_dispatch' && inputs.channels || 'alpha,beta,stable' }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${SAGNIS_SIGNING_SECRET}" ]]; then
+            echo "::error::SAGNIS_RELEASE_SIGNING_KEY is not configured in release environment." >&2
+            exit 1
+          fi
+          REFRESH_DIR="$(mktemp -d "${RUNNER_TEMP}/sagnis-refresh-work.XXXXXX")"
+          KEY_FILE="${REFRESH_DIR}/signing-key.b64"
+          cleanup_key() {
+            rm -rf "${REFRESH_DIR}"
+          }
+          trap cleanup_key EXIT
+          umask 077
+          printf '%s' "${SAGNIS_SIGNING_SECRET}" > "${KEY_FILE}"
+          unset SAGNIS_SIGNING_SECRET
+          chmod 0600 "${KEY_FILE}"
+          [[ "$(stat -c '%a' "${KEY_FILE}")" == "600" ]]
+
+          php tools/release/refresh-channel-pointers.php \
+            --key="${KEY_FILE}" \
+            --channels="${INPUT_CHANNELS}" \
+            --repo="${GITHUB_REPOSITORY}" \
+            --out-dir="${REFRESH_DIR}/out"
+
+      - name: Trigger website metadata refresh sync (non-blocking)
+        env:
+          INPUT_CHANNELS: ${{ github.event_name == 'workflow_dispatch' && inputs.channels || 'alpha,beta,stable' }}
+          SAGNIS_WEBSITE_ACTIONS_TOKEN: ${{ secrets.SAGNIS_WEBSITE_ACTIONS_TOKEN }}
+        run: |
+          set -euo pipefail
+          MANUAL_CMD="gh workflow run update-release-links.yml --repo sagnis/website -f mode=refresh -f channels=${INPUT_CHANNELS}"
+          if [[ -n "${SAGNIS_WEBSITE_ACTIONS_TOKEN}" ]]; then
+            if env -u GH_TOKEN -u GITHUB_TOKEN GH_TOKEN="${SAGNIS_WEBSITE_ACTIONS_TOKEN}" \
+              gh api -X POST repos/sagnis/website/actions/workflows/update-release-links.yml/dispatches \
+              -f ref=main \
+              -f "inputs[mode]=refresh" \
+              -f "inputs[channels]=${INPUT_CHANNELS}"; then
+              echo "Website refresh sync dispatched."
+              exit 0
+            else
+              echo "::warning::Automatic website refresh dispatch failed; use manual command below."
+            fi
+          fi
+          {
+            echo "### Manual website refresh sync required"
+            echo '```bash'
+            echo "${MANUAL_CMD}"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"

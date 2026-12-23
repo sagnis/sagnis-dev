@@ -33,6 +33,7 @@ $check( ! array_key_exists( 'prerelease', $inputs ), 'legacy prerelease input re
 $check( false === ( $inputs['dry_run']['default'] ?? null ) && 'boolean' === $inputs['dry_run']['type'], 'dry_run boolean default false' );
 $check( 'MVP' === ( $inputs['check_milestone']['default'] ?? '' ), 'check_milestone defaults MVP' );
 $check( 'auto' === ( $inputs['stage']['default'] ?? '' ), 'stage defaults auto' );
+$check( array( 'auto', 'beta' ) === ( $inputs['stage']['options'] ?? array() ) && false === strpos( $yaml_raw, '- rc' ) && false === strpos( $yaml_raw, '"${STAGE}" != "rc"' ), 'rc stage option and logic removed from release.yml (stages alpha/beta/stable only)' );
 $check( array() === $wf['permissions'], 'top-level permissions empty' );
 $check( false === $wf['concurrency']['cancel-in-progress'], 'release runs never cancel in progress' );
 
@@ -132,6 +133,45 @@ $edit_pos = strpos( $publish_run, 'gh release edit' );
 $tag_ref_pos = strpos( $publish_run, 'git/ref/tags' );
 $check( false !== $edit_pos && false !== $tag_ref_pos && $edit_pos < $tag_ref_pos, 'publish peels tag ref only after publishing Draft' );
 
+// #93 signing, 4-asset contract, and signing-secret isolation.
+$build_json_str   = json_encode( $jobs['build'] );
+$verify_json_str  = json_encode( $jobs['verify'] );
+$mirror_json_str  = json_encode( $jobs['mirror-metadata'] ?? array() );
+$publish_json_str = json_encode( $jobs['publish'] );
+$check( false === strpos( (string) $build_json_str, 'SAGNIS_RELEASE_SIGNING_KEY' ), 'signing secret absent from build job' );
+$check( false === strpos( (string) $verify_json_str, 'SAGNIS_RELEASE_SIGNING_KEY' ), 'signing secret absent from verify job' );
+$check( false === strpos( (string) $mirror_json_str, 'SAGNIS_RELEASE_SIGNING_KEY' ), 'signing secret absent from mirror-metadata job' );
+$check( false === strpos( $yaml_raw, '--trusted-keys' ), 'release.yml never overrides pinned trusted public keys' );
+
+$signing_secret_steps = 0;
+foreach ( $jobs as $jname => $job ) {
+	foreach ( ( $job['steps'] ?? array() ) as $step ) {
+		$sjson = json_encode( $step );
+		if ( false !== strpos( (string) $sjson, 'SAGNIS_RELEASE_SIGNING_KEY' ) ) {
+			++$signing_secret_steps;
+			$check( 'publish' === $jname, 'SAGNIS_RELEASE_SIGNING_KEY referenced only inside publish job' );
+			$step_run = (string) ( $step['run'] ?? '' );
+			$check( false !== strpos( $step_run, 'umask 077' ) && false !== strpos( $step_run, 'chmod 0600' ) && false !== strpos( $step_run, 'trap cleanup_key EXIT' ), 'signing step enforces 0600 key file and EXIT trap cleanup' );
+			$check( false !== strpos( $step_run, '--key="${KEY_FILE}"' ) && false === strpos( $step_run, 'set -x' ), 'key passed by 0600 file path and shell xtrace disabled' );
+		}
+	}
+}
+$check( 1 === $signing_secret_steps, 'exactly one step in release.yml handles SAGNIS_RELEASE_SIGNING_KEY' );
+$check( 'release' === ( $jobs['publish']['environment'] ?? '' ) && ! isset( $jobs['mirror-metadata']['environment'] ), 'only publish requires protected release environment approval among signing/mirror jobs' );
+
+$upload_pos = strpos( $publish_run, 'gh release upload' );
+$check( false !== $upload_pos && false !== $edit_pos && $upload_pos < $edit_pos, 'signed manifest and pointer uploaded to Draft before publish flips draft=false' );
+$check( false !== strpos( $publish_run, '"channel-pointer.json"' ) && false !== strpos( $publish_run, '"manifest.json"' ) && false !== strpos( $publish_run, 'Expected 4 downloaded draft assets' ), 'publish verifies exact 4-asset Draft and download-back byte equality (cmp)' );
+$check( false !== strpos( $publish_run, 'sign-manifest.php' ) && false !== strpos( $publish_run, '--prior-url="https://sagnis.org/updates/channels/${CHANNEL}.json"' ) && false !== strpos( $publish_run, 'update-metadata/${CHANNEL}-latest.json' ), 'publish fetches prior signed pointers from website and mirror for verified sequence/yank carry-over' );
+$check( false !== strpos( $publish_run, 'sign-manifest.php' ) && false !== strpos( $publish_run, '--prior-url' ), 'publish prior pointers verified by PHP helper with pinned public keys' );
+
+$verify_full_runs = implode( "\n", array_map( static fn( $s ) => $s['run'] ?? '', $jobs['verify']['steps'] ) );
+$check( false !== strpos( $verify_full_runs, '"manifest.json"' ) && false !== strpos( $verify_full_runs, '"channel-pointer.json"' ), 'verify anonymously downloads manifest.json and channel-pointer.json' );
+$check( substr_count( $verify_full_runs, 'verify-envelope.php' ) >= 2, 'verify runs verify-envelope.php for both manifest and pointer' );
+$check( false !== strpos( $verify_full_runs, 'verify-discovery.php' ) && false !== strpos( $verify_full_runs, '"1"' ), 'verify runs discovery helper with expect_signed=1' );
+$mirror_runs = implode( "\n", array_map( static fn( $s ) => $s['run'] ?? '', $jobs['mirror-metadata']['steps'] ?? array() ) );
+$check( false !== strpos( $mirror_runs, 'update-metadata-mirror.php' ) && false !== strpos( $mirror_runs, 'gh release download "${TAG}"' ) && false === strpos( $mirror_runs, 'gh release upload "${TAG}"' ), 'mirror-metadata copies from published official release and never modifies official product assets' );
+
 // Every bash block passes bash -n, and embedded Python heredocs compile.
 $tmp_bash = tempnam( sys_get_temp_dir(), 'sagnis-wf104-bash-' );
 foreach ( $all_runs as $idx => $run ) {
@@ -156,6 +196,64 @@ exec( 'node --check tests/release/smoke.mjs 2>&1', $sc, $src );
 $check( 0 === $src, 'smoke.mjs syntax OK' );
 exec( 'php -l tests/release/verify-discovery.php 2>&1', $pc, $prc );
 $check( 0 === $prc, 'verify-discovery.php syntax OK' );
+
+// #93 companion signing/backfill/refresh workflows: parse YAML, pin actions, check secret scope and bash -n.
+$parse_extra_wf = static function ( $file ) use ( $check, $root, $ruby_script ) {
+	$path = $root . '/.github/workflows/' . $file;
+	$check( is_file( $path ), "{$file} exists" );
+	exec( 'ruby -ryaml -rjson -e ' . escapeshellarg( $ruby_script ) . ' ' . escapeshellarg( $path ) . ' 2>&1', $out, $rc );
+	$parsed = json_decode( implode( "\n", $out ), true );
+	$check( 0 === $rc && is_array( $parsed ), "{$file} parses with Ruby Psych" );
+	$on_k = array_key_exists( 'on', $parsed ) ? 'on' : true;
+	$check( isset( $parsed[ $on_k ]['workflow_dispatch'] ), "{$file} is manually dispatchable" );
+	$runs = array();
+	$secret_steps = 0;
+	foreach ( ( $parsed['jobs'] ?? array() ) as $jname => $job ) {
+		foreach ( ( $job['steps'] ?? array() ) as $step ) {
+			if ( isset( $step['uses'] ) ) {
+				$check( 1 === preg_match( '/^actions\/[A-Za-z0-9_.-]+@[0-9a-f]{40}$/', (string) $step['uses'] ), "{$file} action SHA pinned in {$jname}" );
+			}
+			if ( isset( $step['run'] ) ) { $runs[] = (string) $step['run']; }
+			if ( false !== strpos( (string) json_encode( $step ), 'SAGNIS_RELEASE_SIGNING_KEY' ) ) {
+				++$secret_steps;
+				$check( 'release' === ( $job['environment'] ?? '' ), "{$file} signing secret only in release-environment job {$jname}" );
+				$sr = (string) $step['run'];
+				$check( false !== strpos( $sr, 'umask 077' ) && false !== strpos( $sr, 'chmod 0600' ) && false !== strpos( $sr, 'trap cleanup_key EXIT' ), "{$file} 0600 key handling with EXIT trap" );
+			}
+		}
+	}
+	return array( $parsed, $runs, $secret_steps );
+};
+
+list( $bf_wf, $bf_runs_list, $bf_secret_steps ) = $parse_extra_wf( 'backfill-release-manifest.yml' );
+$bf_on = array_key_exists( 'on', $bf_wf ) ? 'on' : true;
+$check( true === ( $bf_wf[ $bf_on ]['workflow_dispatch']['inputs']['tag']['required'] ?? false ), 'backfill workflow requires tag input' );
+$check( 1 === $bf_secret_steps && 'release' === ( $bf_wf['jobs']['backfill']['environment'] ?? '' ), 'backfill signing secret confined to protected release environment job' );
+$bf_runs_all = implode( "\n", $bf_runs_list );
+$check( false !== strpos( $bf_runs_all, 'backfill-release-manifest.php' ) && false !== strpos( $bf_runs_all, 'verify-envelope.php' ), 'backfill workflow runs backfill script and post-verify with pinned keys' );
+$check( false === strpos( $bf_runs_all, 'gh release upload' ) && false === strpos( $bf_runs_all, 'gh release edit' ) && false === strpos( $bf_runs_all, 'gh release delete' ), 'backfill workflow shell never directly mutates official releases (mirror handled by immutable PHP uploader)' );
+
+list( $rf_wf, $rf_runs_list, $rf_secret_steps ) = $parse_extra_wf( 'refresh-channel-pointers.yml' );
+$rf_on = array_key_exists( 'on', $rf_wf ) ? 'on' : true;
+$check( isset( $rf_wf[ $rf_on ]['schedule'] ), 'refresh workflow has optional schedule capability' );
+$check( 1 === $rf_secret_steps && 'release' === ( $rf_wf['jobs']['refresh']['environment'] ?? '' ), 'refresh signing secret confined to protected release environment job' );
+$rf_runs_all = implode( "\n", $rf_runs_list );
+$check( false !== strpos( $rf_runs_all, 'refresh-channel-pointers.php' ) && false === strpos( $rf_runs_all, 'gh release create' ) && false === strpos( $rf_runs_all, 'gh release upload' ), 'refresh workflow shell creates no product releases and delegates mirror uploads to mirror uploader' );
+$check( false !== strpos( $rf_runs_all, 'inputs[mode]=refresh' ) && false !== strpos( $rf_runs_all, '-f mode=refresh' ), 'refresh workflow dispatches website refresh mode' );
+
+$tmp_extra_bash = tempnam( sys_get_temp_dir(), 'sagnis-wf93-bash-' );
+foreach ( array_merge( $bf_runs_list, $rf_runs_list ) as $idx => $run ) {
+	file_put_contents( $tmp_extra_bash, $run );
+	exec( 'bash -n ' . escapeshellarg( $tmp_extra_bash ) . ' 2>&1', $err, $rc );
+	$check( 0 === $rc, "companion workflow bash block {$idx} syntax OK " . implode( ' ', $err ) );
+}
+unlink( $tmp_extra_bash );
+
+// Unit/behavioral tests for signing, verify CLI, mirror rules, backfill, and refresh with throwaway keys.
+$tool_test_out = array();
+exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $root . '/tests/release/signed-metadata-tools-tests.php' ) . ' 2>&1', $tool_test_out, $tool_test_rc );
+$check( 0 === $tool_test_rc, 'signed-metadata-tools-tests.php passed: ' . implode( "\n", $tool_test_out ) );
+echo implode( "\n", $tool_test_out ) . "\n";
 
 // package.sh behavioral tests on isolated fixture with base brand version.
 $pkg_sh = (string) file_get_contents( $root . '/tools/sagnis/package.sh' );
@@ -205,8 +303,12 @@ foreach ( $it as $entry ) { $entry->isDir() ? rmdir( $entry->getPathname() ) : u
 rmdir( $fixture );
 
 $releasing_doc = (string) file_get_contents( $root . '/docs/releasing.md' );
-foreach ( array( 'release_issue', 'dry_run', 'SAGNIS_WEBSITE_ACTIONS_TOKEN', 'sagnis.org', 'update-release-links.yml', '790d8bafc313b3d151e7bb8f0e87749a56c2038e', 'gettext', 'check_milestone=alpha.2' ) as $needle ) {
+foreach ( array( 'release_issue', 'dry_run', 'SAGNIS_WEBSITE_ACTIONS_TOKEN', 'sagnis.org', 'update-release-links.yml', '790d8bafc313b3d151e7bb8f0e87749a56c2038e', 'gettext', 'check_milestone=alpha.2', 'manifest.json', 'channel-pointer.json', 'update-metadata', 'backfill-release-manifest.yml', 'refresh-channel-pointers.yml', 'v1.0.0-build.20261223202905', 'sagnis-primary-2026', 'stable-<line>' ) as $needle ) {
 	$check( false !== strpos( $releasing_doc, $needle ), "releasing doc mentions {$needle}" );
+}
+$strategy_doc = (string) file_get_contents( $root . '/docs/versioning-and-release-strategy.md' );
+foreach ( array( 'update-metadata', '<pointer-key>-latest.json', 'channel-pointer.json', 'backfill-release-manifest.yml', 'refresh-channel-pointers.yml', 'manifest.json' ) as $needle ) {
+	$check( false !== strpos( $strategy_doc, $needle ), "strategy doc mentions {$needle}" );
 }
 $notes_doc = (string) file_get_contents( $root . '/docs/releases/1.0.0.md' );
 $check( '' !== $notes_doc && ! is_file( $root . '/docs/releases/1.0.0-alpha.1.md' ), 'base 1.0.0 release notes exist and legacy alpha.1 draft removed' );

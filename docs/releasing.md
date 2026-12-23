@@ -11,13 +11,14 @@ Official Sagnis releases use `.github/workflows/release.yml` and follow the cano
 | Source branch | Channel | GitHub `prerelease` | Tag and ZIP asset version | Stage |
 | --- | --- | --- | --- | --- |
 | `alpha` | `alpha` | `true` (derived) | `<base>-build.<UTC>` | `alpha` |
-| `beta` | `beta` | `true` (derived) | `<base>-build.<UTC>` | `beta` or `rc` (from `stage` input) |
+| `beta` | `beta` | `true` (derived) | `<base>-build.<UTC>` | `beta` (strictly no `rc` stage) |
 | `stable` | `stable` | `false` (derived) | `<base>` (plain, unique) | `stable` |
 | `main` | Development | No official release allowed | CI/test builds only | N/A |
 
+- Sagnis has **no RC channel and no RC stage**: `release.yml` `stage` choices are `auto` or `beta`, and signed pointers always have `stage` equal to `channel` (`alpha`, `beta`, or `stable`).
 - Input `version` is the **base product SemVer** `X.Y.Z` (no leading `v`, no `-alpha`/`-beta` suffix, no `+build`). It must equal `SAGNIS_VERSION` in `src/wp-includes/sagnis/brand.php`.
 - Build ID is a UTC timestamp (`YYYYMMDDHHMMSS`) generated at build time. Pre-stable artifact version is `<base>-build.<UTC>`, so two Alpha builds of base `1.0.0` are immutable distinct artifacts.
-- Stable uses tag `v<base>` exactly once with assets `sagnis-<base>.zip` and `.zip.sha256`. Pre-stable assets are `sagnis-<base>-build.<UTC>.zip` and `.zip.sha256`.
+- Official published product releases carry **exactly 4 assets**: `sagnis-<artifact_version>.zip`, `sagnis-<artifact_version>.zip.sha256`, `manifest.json` (signed `release_manifest`), and `channel-pointer.json` (signed `channel_pointer`). Stable uses plain artifact `<base>` (tag `v<base>`); pre-stable uses `<base>-build.<UTC>` (tag `v<base>-build.<UTC>`).
 - `package.sh` also embeds `wp-includes/sagnis/build-info.php` in the ZIP staging copy. It records base version, Build ID, artifact version, build time, source commit, channel origin, and WordPress/Gutenberg locks without editing tracked `src/`.
 - WordPress source commit, tag, and compatibility version come from **`wordpress-baseline.json`** (via `tools/sagnis/baseline.php`), not hardcoded workflow strings. The initial pristine commit is `790d8bafc313b3d151e7bb8f0e87749a56c2038e` (tag `7.2.0`, compatibility `7.2`). Gutenberg `sha` and `digest` remain locked in `package.json` and verified by build tooling.
 
@@ -49,9 +50,12 @@ Official Sagnis releases use `.github/workflows/release.yml` and follow the cano
 - Gate milestone (`check_milestone`) has both `open_issues == 0` and an empty direct open non-PR issue query for non-dry runs. In `dry_run=true`, non-empty milestone and missing notes are warnings only.
 - Checked-out commit equals `GITHUB_SHA`, remote tip of the source branch, and a commit with a successful `package.yml` (`Test installable package`) run **on that branch**. `package.yml` runs on pushes and PRs to `main`, `alpha`, `beta`, and `stable`.
 - `test:sagnis`, pristine patch forward-application against canonical baseline, immutable Gutenberg digest check, ZIP integrity, base and build-info checks, zero-bundled-plugin check, and `tests/release/smoke.mjs` must all pass.
-- Draft release is created with `prerelease` derived from branch and **exactly two expected assets**. Assets are downloaded back and verified byte-for-byte (`cmp`) and by checksum; tag ref is peeled to the exact build commit.
-- Maintainer approval is required on GitHub `release` environment before `publish` flips the Draft to non-draft. `publish` re-verifies Draft state, tag commit, and exact two-asset set.
-- `verify` downloads assets and release metadata with **unauthenticated** `curl` (`GH_TOKEN`/`GITHUB_TOKEN` unset), verifies SHA-256, ZIP integrity, tag commit, `draft: false`, expected `prerelease` flag, and exact-channel discovery rules via `tests/release/verify-discovery.php`.
+- `build` creates a Draft with `prerelease` derived from branch and **exactly two assets** (ZIP and `.zip.sha256`), downloads them back, and verifies byte-for-byte equality (`cmp`) and checksum. `build` never has `SAGNIS_RELEASE_SIGNING_KEY` and never signs manifests.
+- Maintainer approval is required on GitHub `release` environment before `publish` runs. `publish` is the **only job** referencing `secrets.SAGNIS_RELEASE_SIGNING_KEY`. It re-verifies the Draft (`isDraft: true`, `targetCommitish` equal to the build commit, exact 2 initial assets) and downloads the Draft ZIP/checksum.
+- Inside `publish`, the signing key is written to a temporary file under `umask 077`, `chmod 0600` (verified with `stat`), cleaned by an `EXIT` trap, and read by `tools/release/sign-manifest.php` via `--key=<path>` — never on argv or in logs. `publish` also verifies `build-info.php` `source_commit` matches the build commit and fetches previous signed pointers unauthenticated from `https://sagnis.org/updates/channels/<channel>.json` and `https://github.com/sagnis/sagnis-dev/releases/download/update-metadata/<channel>-latest.json` to carry monotonic sequence and `yanked_builds` after verifying their signatures with pinned public keys (never trusting unsigned sequence/yanks).
+- `sign-manifest.php` signs `manifest.json` (`release_manifest`) and `channel-pointer.json` (`channel_pointer`) with canonical JSON (`sagnis_update_canonical_json()`) and Ed25519 (`sodium_crypto_sign_detached()`), and immediately verifies both written files with `sagnis_update_verify_release_manifest` / `sagnis_update_verify_channel_pointer` against pinned public keys before reporting success.
+- Still in `publish` while the release is **Draft**, both signed files are uploaded and all 4 Draft assets are downloaded back, checked for exact 4-file count and `cmp` byte equality, and signature-verified with pinned public keys via `tools/release/verify-envelope.php`. Only then does `gh release edit --draft=false` publish it. Tag ref `git/ref/tags/<tag>` is peeled **after** publish and checked against the build commit (preserving the untagged-Draft `targetCommitish` rule).
+- `verify` downloads all 4 files and release metadata with **unauthenticated** `curl` (`GH_TOKEN`/`GITHUB_TOKEN` unset), verifies SHA-256, byte size, ZIP integrity, tag commit, `draft: false`, expected `prerelease` flag, both Ed25519 signatures and ID/channel/manifest consistency with pinned public keys (`verify-envelope.php`), and exact-channel manual discovery plus exact 4-asset URLs via `tests/release/verify-discovery.php` (`expect_signed=1`).
 - Top-level `permissions: {}`. `issues: write` is restricted to `verify`, which closes only the validated release ticket. Actions are pinned by full 40-character commit SHA.
 
 ### `release` GitHub Environment
@@ -81,7 +85,7 @@ The separate `main` ruleset (`30244165`) is unchanged. Do not push directly to r
 
 ### Tag rulesets and reserved tags
 
-Never use tag `ci-artifacts` or `update-metadata`. If a tag protection ruleset is added, it must allow the release workflow's controlled tag creation for `v*` release tags while preventing arbitrary tag mutation.
+Never use tag `ci-artifacts` or `update-metadata` for product releases. `update-metadata` is a **reserved non-product prerelease tag** owned exclusively by the signed-metadata mirror workflows/tools (`backfill-release-manifest.yml`, `refresh-channel-pointers.yml`, and the `mirror-metadata` job of `release.yml`). It holds only JSON files — never ZIPs — and must be excluded from official release discovery (clients and discovery scripts only inspect `v*` product tags). Never reuse `ci-artifacts` for signed manifests or pointers. If a tag protection ruleset is added, it must allow the release workflow's controlled tag creation for `v*` release tags and the reserved `update-metadata` prerelease tag while preventing arbitrary tag mutation.
 
 ### Website GitHub Actions PR permission and optional dispatch token
 
@@ -164,7 +168,7 @@ gh workflow run release.yml --repo sagnis/sagnis-dev --ref alpha \
   -f check_milestone=alpha.2
 ```
 
-First Beta build (stage `beta` default, or `rc` for an RC promotion) uses branch `beta`, ticket #102 and gate `beta.1`:
+First Beta build (stage `beta`, strict `auto` or `beta` only) uses branch `beta`, ticket #102 and gate `beta.1`:
 
 ```bash
 gh workflow run release.yml --repo sagnis/sagnis-dev --ref beta \
@@ -176,10 +180,10 @@ gh workflow run release.yml --repo sagnis/sagnis-dev --ref beta \
 
 Then:
 
-1. Review the Draft release on GitHub (`isDraft: true`, exact full build tag for prerelease, exact asset names, build identity block, and checksum). You may edit Draft notes before approval; `publish` does not overwrite them.
-2. In the Actions run page, click **Review deployments** and approve `release` (only reviewer `ideag`). Do not cancel between `publish` and `verify`.
-3. `publish` publishes the release and `verify` checks public assets/discovery and closes only `release_issue`.
-4. Trigger/review the website update. `release.yml` passes full tag, base version, and channel.
+1. Review the Draft release on GitHub before approving: it starts with only ZIP and `.zip.sha256` (`isDraft: true`, exact full build tag for prerelease, build identity block, and checksum). You may edit Draft notes before approval; `publish` does not overwrite them. Do **not** manually upload `manifest.json` or `channel-pointer.json` to the Draft — `publish` fails closed if initial Draft assets are not exactly the two build files.
+2. In the Actions run page, click **Review deployments** and approve `release` (only reviewer `ideag`). `publish` signs both envelopes, verifies them on the 4-asset Draft before publishing, publishes, and verifies the tag commit. Do not cancel between `publish` and `verify`.
+3. `verify` checks public 4-asset downloads, pinned-key signatures, discovery, and closes only `release_issue`; `mirror-metadata` independently mirrors the signed JSON files to `update-metadata` (and never modifies official release assets).
+4. Trigger/review the website update. `release.yml` passes full tag, base version, and channel (`version`, `tag`, `channel` inputs to `update-release-links.yml`, which defaults to `mode=release`).
 
 ## 6. Website channel feeds and links
 
@@ -214,7 +218,7 @@ Website update rules:
 - Historical entries remain in bounded `builds` arrays for manual rollback references.
 - A maintainer reviews and merges the website PR; `pages.yml` deploys `dist/`, which includes `updates/manual/*.json`.
 
-In #6 (#93/#94), signed build manifests and exact-channel pointers move to `/updates/builds/` and `/updates/channels/` and replace unsigned offers. Never change these manual feed formats in place to signed envelopes, or old clients would misparse them.
+In #6 (#93/#94), signed build manifests and exact-channel pointers live alongside these feeds at `/updates/builds/` and `/updates/channels/` and power signed offers. Never change these manual feed formats in place to signed envelopes, or old clients would misparse them.
 
 ## 7. Failure recovery (idempotency)
 
@@ -249,3 +253,119 @@ Do **not** delete the release or re-run `publish` (which refuses non-drafts). Fi
 ## 8. Disaster-recovery manual fallback
 
 Use only if GitHub Actions itself is unavailable, and only with explicit maintainer approval. Preserve Draft-first review, exact release-ticket label checks, public checksum verification, and immutable published assets. Never use this path for routine releases. Run build from a clean isolated worktree of the exact release branch commit with npm `>=11.16.0`, set `SAGNIS_BUILD_ID` to UTC `YYYYMMDDHHMMSS` and `SAGNIS_BUILD_CHANNEL` to `alpha` or `beta` (empty/stable behavior on stable), package `<base>-build.<UTC>` (or `<base>` on stable), create the Draft with only those two assets, verify download-back and tag commit, then obtain human review before publishing. Never edit `main` or protected release branches directly for this fallback.
+
+## 9. Signed manifests, channel pointers, and URL conventions
+
+### 9.1 `release_manifest` (`manifest.json`) fields and facts
+
+Every new official release signs a `release_manifest` envelope (`schema_version: 1`, `key_id: sagnis-primary-2026`, `payload`, `signature` over `sagnis_update_canonical_json(payload)`):
+
+- `type: "release_manifest"`, `version` (base `SAGNIS_VERSION`, e.g. `1.0.0`), `artifact_version` (`1.0.0-build.<UTC>` or plain `<base>` on Stable), `build_id` (14-digit Build ID) — cross-checked against `wordpress/wp-includes/sagnis/build-info.php` inside the exact built ZIP.
+- `sequence`: positive integer Unix issuance timestamp (defaults to current Unix time at signing; monotonic issuance via `sequence` input where needed).
+- `issued_at`: UTC ISO `Y-m-d\TH:i:s\Z`. Immutable manifests **never** carry `expires_at` (or only null).
+- `source_commit`: the release build commit SHA (40 lowercase hex, matching `build-info.php` and the tag commit).
+- `wp_compat` (and `wp_version` equal to `wp_compat`) from `wordpress-baseline.json` (`php tools/sagnis/baseline.php version`), cross-checked with built `version.php` `$wp_version` (stripped of `-src`).
+- `wp_source_tag`, `wp_source_commit` from `build-info.php` / `wordpress-baseline.json` (cross-checked equal).
+- `gutenberg_commit`, `gutenberg_digest` (`sha256:<64 hex>`) from `build-info.php` / `package.json` lock (cross-checked equal).
+- `wp_db_version` (positive int from `$wp_db_version` in built `version.php`) and `requires_php` (`$required_php_version` from built `version.php`, fallback baseline-verified value).
+- `change`: object `{ "sagnis": ..., "wordpress": ..., "gutenberg": ... }` each `none|patch|minor|major`. Computed conservatively from the previous verified build manifest on the same channel lineage (base SemVer delta for `sagnis`; numeric `wp_source_tag` delta for `wordpress` — **upstream minor/major is never labeled patch**, and CLI overrides for `wordpress`/`gutenberg` can only raise, never lower, the computed bump). With no prior manifest (first release/backfill baseline) default is `patch` for each; explicit `WordPress change: minor` (or `Sagnis change: ...`, `Gutenberg change: ...`) directive lines in release notes can raise classification conservatively.
+- `package_url`: exact canonical `https://github.com/sagnis/sagnis-dev/releases/download/<full-tag>/sagnis-<artifact_version>.zip`.
+- `sha256`: lowercase 64-hex SHA-256 of the exact built ZIP (verified equal to `.zip.sha256` contents).
+- `size`: exact ZIP byte size (integer > 0).
+- `notes_url`: canonical GitHub release tag URL `https://github.com/sagnis/sagnis-dev/releases/tag/<full-tag>`.
+
+Manifests are **channel-independent** (they never encode `channel` so an artifact can graduate Alpha → Beta → Stable).
+
+### 9.2 `channel_pointer` (`channel-pointer.json`) fields and anti-replay policy
+
+- `type: "channel_pointer"`, `channel` (`alpha`, `beta`, or `stable`) and `stage` equal to `channel` (strictly no `rc`).
+- `version`, `artifact_version`, `build_id` identical to the signed `manifest.json` on the release.
+- `manifest_url`: canonical `https://sagnis.org/updates/builds/<artifact_version>.json`.
+- `sequence`: `max(time(), previous_verified_sequence + 1)` — strictly greater than any previously seen sequence for that channel pointer. Previous sequence and policy are read ONLY from **signature-verified** pointers fetched unauthenticated from website `/updates/channels/<pointer-key>.json` and/or the `update-metadata` mirror `<pointer-key>-latest.json` (never from unsigned JSON or `/updates/manual/`). A fetched HTTP-200 pointer with an invalid signature or schema **aborts signing** (no silent reset).
+- `issued_at` now UTC and `expires_at = issued_at + 14 days`.
+- `minimum_safe_sequence` (default 0, carried forward at least as high as prior), `yanked_builds` (union carried forward across all verified prior pointers for that channel so yanks are never silently cleared), and optional `minimum_safe_version` when present on prior pointers.
+- Maintenance lines (when enabled) add `line: "X.Y"` on `stable` pointers; pointer key becomes `stable-<line>` instead of `stable`.
+
+### 9.3 Website verbatim publication and fallback mirror URLs
+
+Signed bytes are never re-encoded or pretty-printed after signing. Website workflows copy the **raw response bytes verbatim**:
+
+- Release asset `manifest.json` → `https://sagnis.org/updates/builds/<artifact_version>.json` (immutable: if a file with different bytes already exists, the website updater **fails** and never overwrites it).
+- Release asset `channel-pointer.json` → `https://sagnis.org/updates/channels/<channel>.json` (or `updates/channels/stable-<line>.json` for maintenance line pointers), written only when incoming sequence is `>=` existing sequence and target build/version does not regress on an ordinary release update.
+- Unsigned manual feeds stay at `/updates/manual/{alpha,beta,stable}.json` for older clients. Default hero `release.json` CTA priority stays **Stable > Beta > Alpha**, then newest base version/build (`prerelease` derived from channel: `true` for alpha/beta, `false` for stable — matching GitHub's `prerelease` flag on those releases).
+
+Public non-product mirror URLs (fallback + refresh, all on reserved prerelease tag `update-metadata`):
+
+- Immutable build manifest mirrors: `https://github.com/sagnis/sagnis-dev/releases/download/update-metadata/<artifact_version>.json` — byte-identical to official release asset `manifest.json` when mirrored, or signed backfill output for pre-signing builds. Never overwritten with different bytes (uploader never passes `--clobber` for build manifests).
+- Current pointer mirrors: `https://github.com/sagnis/sagnis-dev/releases/download/update-metadata/<pointer-key>-latest.json` where `<pointer-key>` is `alpha`, `beta`, `stable`, or `stable-<line>` (files are `alpha-latest.json`, `beta-latest.json`, `stable-latest.json`, etc.). Updated with `--clobber` **only** after verifying both the existing mirror pointer's signature/schema (rollover allows elapsed expiry for verification only) and that incoming verified sequence is strictly higher.
+
+### 9.4 Pointer rollover policy for expired prior pointers
+
+Client runtime verification (`sagnis_update_verify_channel_pointer`) always rejects expired pointers. Signing and refresh tools relax **only** the wall-clock expiry check when loading a *prior* pointer for renewal (`sagnis_release_verify_envelope(..., ['allow_expired' => true])`, and `verify-envelope.php --allow-expired` for local inspection): signature, pinned `key_id`, payload type, schema, `expires_at > issued_at`, positive sequence, channel/stage, and yank fields are still fully verified. A renewed pointer is then always verified with the strict non-expired runtime check before upload.
+
+## 10. Backfill and pointer-refresh runbooks (maintainer execution only)
+
+Neither workflow below is run during development or PR CI. Both require explicit maintainer approval on the protected `release` environment and use `SAGNIS_RELEASE_SIGNING_KEY` only inside that protected signing step.
+
+### 10.1 Backfill the first published Alpha build
+
+First published Alpha `v1.0.0-build.20261223202905` (base `1.0.0`, Build ID `20261223202905`, ZIP SHA-256 `fbb0d5d191bed1941e0dac6f69d49668bd256117fae5c45be162bcfb365d8960`) predates signing. After merging the #93 PRs:
+
+1. Run the protected backfill workflow (explicit approval on `release` required). It downloads the **existing published ZIP** and `.zip.sha256` read-only, verifies SHA-256 against checksum and GitHub asset digest, reads authentic facts from ZIP `build-info.php` and `version.php`, signs a `release_manifest` (no rebuild, no expiry), verifies the signature with pinned public keys, and uploads **only** `1.0.0-build.20261223202905.json` to the `update-metadata` prerelease mirror (creating that reserved prerelease tag only if absent; never touching official release assets; refusing any different-byte overwrite):
+
+   ```bash
+   gh workflow run backfill-release-manifest.yml --repo sagnis/sagnis-dev \
+     --ref main \
+     -f tag=v1.0.0-build.20261223202905 \
+     -f expected_sha256=fbb0d5d191bed1941e0dac6f69d49668bd256117fae5c45be162bcfb365d8960
+   ```
+
+   Or run locally with a `0600` key file (never pass the private key on argv or env):
+
+   With the maintainer placing the real base64 primary secret key into a local `0600` file first (`chmod 0600`), the equivalent local CLI is:
+
+   ```bash
+   php tools/release/backfill-release-manifest.php \
+     --tag=v1.0.0-build.20261223202905 \
+     --expected-sha256=fbb0d5d191bed1941e0dac6f69d49668bd256117fae5c45be162bcfb365d8960 \
+     --key=/secure/path/primary-secret.b64 \
+     --out-dir=/tmp/sagnis-backfill
+   ```
+
+2. Sync the backfilled manifest verbatim to `sagnis.org/updates/builds/1.0.0-build.20261223202905.json` via the website workflow (`mode: backfill`). This copies mirror bytes verbatim to `/updates/builds/` and does **not** modify `release.json` hero CTA, `latest.json`, current signed channel pointers, or `/updates/manual/`:
+
+   ```bash
+   gh workflow run update-release-links.yml --repo sagnis/website \
+     -f mode=backfill \
+     -f artifact_version=1.0.0-build.20261223202905
+   ```
+
+3. Review and merge the resulting website PR. Client rollback for that build then resolves its canonical allowlisted URL `https://sagnis.org/updates/builds/1.0.0-build.20261223202905.json` (with mirror fallback `.../releases/download/update-metadata/1.0.0-build.20261223202905.json`).
+
+Local dry-run / script pre-check for backfill (still requires the real signing key to produce a verifiable envelope, performs **zero** GitHub writes with `--dry-run=1`):
+
+```bash
+php tools/release/backfill-release-manifest.php --tag=<full-tag> --key=/secure/path/key.b64 --out-dir=/tmp/bf-check --dry-run=1
+```
+
+### 10.2 Refresh channel pointers (14-day expiry maintenance)
+
+Pointers expire after 14 days. Run pointer refresh **at most 7 days apart** (the workflow also has a twice-weekly Mon/Thu cron schedule, which still pauses for `release` environment approval before signing). Renewal rebuilds no ZIPs, creates **no product tags or releases**, leaves official release assets untouched, and uploads only `<pointer-key>-latest.json` pointer files to `update-metadata`:
+
+1. Run refresh (defaults to `alpha,beta,stable`, skipping channels that have no signed pointer yet):
+
+   ```bash
+   gh workflow run refresh-channel-pointers.yml --repo sagnis/sagnis-dev \
+     --ref main \
+     -f channels=alpha,beta,stable
+   ```
+
+   Approve `release` on the run page. The workflow attempts to dispatch website `mode=refresh` automatically when `SAGNIS_WEBSITE_ACTIONS_TOKEN` is set; otherwise (or to run manually) run:
+
+   ```bash
+   gh workflow run update-release-links.yml --repo sagnis/website \
+     -f mode=refresh \
+     -f channels=alpha,beta,stable
+   ```
+
+   (`mode: sync` on the website script is an alias of `refresh`.) Refresh mode fetches public `https://github.com/sagnis/sagnis-dev/releases/download/update-metadata/<pointer-key>-latest.json` URLs unauthenticated (no cross-repo secret needed for reads), verifies structure and non-regression against existing website pointers, writes raw bytes verbatim into `updates/channels/<pointer-key>.json`, and opens a website PR. Also available in refresh mode: `manifests=<artifact1>,<artifact2>` to mirror immutable backfilled build manifests into `updates/builds/` verbatim (still never touching hero CTA or manual feeds).
