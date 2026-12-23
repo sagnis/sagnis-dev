@@ -11,7 +11,7 @@ This document is the canonical target architecture. The GitHub issue and milesto
 Sagnis has two independent sources of change:
 
 1. **Sagnis feature development**, which graduates through rollout rings:
-   `main → Alpha → Beta/RC → Stable`.
+   `main → Alpha → Beta → Stable`.
 2. **WordPress Core and Gutenberg updates**, which arrive independently and are integrated separately into every supported branch, then released to all channels in a coordinated operation.
 
 A channel is therefore **not part of the product version**. It is a subscription that controls which branch's verified build a site receives.
@@ -41,7 +41,7 @@ Sites follow their selected channel's signed pointer. Versions are compared with
 
 ### Non-goals
 
-- Encoding `alpha`, `beta`, `rc`, or `stable` in `SAGNIS_VERSION`.
+- Encoding `alpha`, `beta`, or `stable` in `SAGNIS_VERSION`.
 - Treating a numerically higher release on another channel as an automatic upgrade.
 - Creating an LTS program or promising indefinite old-branch maintenance.
 - Allowing WordPress.org core packages to overwrite Sagnis.
@@ -55,16 +55,16 @@ Sites follow their selected channel's signed pointer. Versions are compared with
 | --- | --- | --- |
 | `main` | Developers and CI | Development builds only; never an official site update offer |
 | `alpha` | Alpha subscribers | Frequent verified builds; every head intended to be testable |
-| `beta` | Beta subscribers | Builds that passed Alpha verification; includes RC state |
+| `beta` | Beta subscribers | Builds that passed Alpha verification |
 | `stable` | Stable subscribers | Only fully verified builds; every publication has a unique stable tag |
 | `maint/X.Y` | Previous stable-minor users during support window | Critical maintenance/security changes only |
 
-RC is a **state on the Beta branch**, not a fourth subscription channel. A signed Beta pointer can identify a build as `beta` or `rc` before that artifact graduates to Stable.
+Sagnis has **no RC channel and no RC stage**. Channels and build stages are strictly `alpha`, `beta`, or `stable` (upstream WordPress's own RC tags remain ignored during upstream integration).
 
 Channel subscriptions are exact:
 
 - Alpha sites follow the Alpha pointer.
-- Beta sites follow the Beta pointer, including its RC state.
+- Beta sites follow the Beta pointer.
 - Stable sites follow the Stable pointer for their supported line.
 - Moving between channels is an explicit administrator decision, not a side effect of an ordinary update.
 
@@ -109,9 +109,9 @@ Long-form versions are valuable in tags, assets, manifests, support, and diagnos
 
 | Location | Recommended rendering |
 | --- | --- |
-| Updates card | `Sagnis 1.2.1` with an `Alpha`, `Beta`, or `RC` badge; build details available in an expandable section |
-| About page | `1.2.1` plus channel/stage badge and optionally a short commit SHA |
-| Admin footer | `Release 1.2.1 · Alpha`, `Release 1.2.1 · Beta`, `Release 1.2.1 · Beta · RC`, or `Release 1.2.1 · Stable`, followed by the existing WordPress compatibility information |
+| Updates card | `Sagnis 1.2.1` with an `Alpha`, `Beta`, or `Stable` badge; build details available in an expandable section |
+| About page | `1.2.1` plus channel badge and optionally a short commit SHA |
+| Admin footer | `Release 1.2.1 · Alpha`, `Release 1.2.1 · Beta`, or `Release 1.2.1 · Stable`, followed by the existing WordPress compatibility information |
 | Stable installation | `Sagnis 1.2.1`; no build badge required |
 | Website hero/download CTA | `Download Sagnis 1.2.1` with the current channel/stage shown separately |
 | Rollback/build selector | Base version plus a human-readable build date/time or short SHA; full artifact version available in the details |
@@ -156,7 +156,7 @@ Rules:
 - A version does not change merely because it moves between channels.
 - Normal promotion uses the exact same commit and, wherever practical, byte-identical ZIP and SHA-256.
 - `main` never merges directly into Stable.
-- Beta/RC changes are limited to stabilization and required fixes.
+- Beta changes are limited to stabilization and required fixes.
 - A hotfix introduced on any branch is merged forward/back into every other relevant branch so fixes are not lost during later promotions.
 - If an emergency train overtakes a prerelease candidate, that candidate may be superseded and rebased into a new build/version. Published prerelease artifacts remain immutable; stable versions are permanent promises.
 
@@ -326,7 +326,7 @@ Recommended website layout:
 ```text
 /updates/builds/<full-artifact-version>.json   immutable signed build manifest
 /updates/channels/alpha.json                   signed Alpha pointer
-/updates/channels/beta.json                    signed Beta/RC pointer
+/updates/channels/beta.json                    signed Beta pointer
 /updates/channels/stable.json                  signed current Stable pointer
 /updates/channels/stable-X.Y.json              signed supported-line Stable pointer
 /updates/index.json                            unsigned convenience index only
@@ -356,7 +356,7 @@ It does **not** permanently encode `alpha`, `beta`, or `stable`, because the sam
 Each channel pointer contains:
 
 - `channel`: `alpha`, `beta`, or `stable`.
-- `stage`: `alpha`, `beta`, `rc`, or `stable` for UI and verification context.
+- `stage`: `alpha`, `beta`, or `stable` for UI and verification context (must match `channel`; there is no `rc` stage).
 - Target build's immutable `manifest_url`, `version`, and `build_id`.
 - Per-channel monotonic `sequence`.
 - `issued_at` and `expires_at`.
@@ -440,7 +440,7 @@ Stable line-specific pointers ensure a `1.0.x` site can receive `1.0.4` without 
 The website distinguishes:
 
 - **Default public download:** latest stable once one exists; until then, the explicitly selected recommended prerelease.
-- **Channel builds:** Alpha, Beta/RC, Stable, and supported maintenance lines.
+- **Channel builds:** Alpha, Beta, Stable, and supported maintenance lines.
 - **Build archive:** every published immutable artifact, with product version, Build ID, upstream versions, checksum, notes, and verification instructions.
 
 The existing `release.json` may continue to drive the hero CTA, but it must gain channel/build/upstream metadata and must not be treated as the installed-client update protocol.
@@ -512,7 +512,7 @@ Ticket text and milestone descriptions were aligned on 2026-12-23:
 
 The design is functioning correctly when all of these hold:
 
-1. **Feature graduation:** a build moves Alpha → Beta/RC → Stable without changing product version or ZIP hash, and Stable receives one plain unique tag.
+1. **Feature graduation:** a build moves Alpha → Beta → Stable without changing product version or ZIP hash, and Stable receives one plain unique tag.
 2. **Upstream patch:** the same WordPress patch baseline reaches Alpha, Beta, Stable, and supported maintenance lines together; each branch increments only its patch number and preserves its Sagnis features.
 3. **Upstream minor:** every branch moves to its coordinated next minor; no patch artifact contains it.
 4. **Upstream major:** every branch moves to its coordinated next major generation; no stable version is reused for another feature set.

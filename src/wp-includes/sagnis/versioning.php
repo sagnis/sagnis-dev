@@ -148,7 +148,7 @@ function sagnis_build_info() {
 	$info['artifact_version'] = $artifact;
 	$info['build_id']         = $bid;
 	foreach ( array( 'channel_origin', 'stage' ) as $key ) {
-		if ( ! in_array( $info[ $key ], array( 'alpha', 'beta', 'rc', 'stable' ), true ) ) {
+		if ( ! in_array( $info[ $key ], array( 'alpha', 'beta', 'stable' ), true ) ) {
 			$info[ $key ] = '';
 		}
 	}
@@ -275,11 +275,6 @@ function sagnis_channel_display_label() {
 			sagnis_channel_label( $origin ),
 			sagnis_channel_label( $channel )
 		);
-	}
-	$info  = sagnis_build_info();
-	$stage = ! empty( $info['stage'] ) ? (string) $info['stage'] : $origin;
-	if ( 'beta' === $channel && 'rc' === $stage ) {
-		return sprintf( '%s · RC', sagnis_channel_label( 'beta' ) );
 	}
 	return sagnis_channel_label( $channel );
 }

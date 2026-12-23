@@ -44,7 +44,7 @@ msgstr ""
 msgid "Alpha"
 msgstr ""
 
-#: src/wp-includes/sagnis/versioning.php:359
+#: src/wp-includes/sagnis/versioning.php:354
 msgid "Artifact version"
 msgstr ""
 
@@ -56,7 +56,7 @@ msgstr ""
 msgid "Back up your database and wp-content/ directory first."
 msgstr ""
 
-#: src/wp-includes/sagnis/versioning.php:358
+#: src/wp-includes/sagnis/versioning.php:353
 msgid "Base product version"
 msgstr ""
 
@@ -64,19 +64,19 @@ msgstr ""
 msgid "Beta"
 msgstr ""
 
-#: src/wp-includes/sagnis/versioning.php:360
+#: src/wp-includes/sagnis/versioning.php:355
 msgid "Build ID"
 msgstr ""
 
-#: src/wp-includes/sagnis/versioning.php:356
+#: src/wp-includes/sagnis/versioning.php:351
 msgid "Build and channel details"
 msgstr ""
 
-#: src/wp-includes/sagnis/versioning.php:363
+#: src/wp-includes/sagnis/versioning.php:358
 msgid "Build channel origin"
 msgstr ""
 
-#: src/wp-includes/sagnis/versioning.php:361
+#: src/wp-includes/sagnis/versioning.php:356
 msgid "Build time (UTC)"
 msgstr ""
 
@@ -88,7 +88,7 @@ msgstr ""
 msgid "Channel release checks are disabled by site configuration."
 msgstr ""
 
-#: src/wp-includes/sagnis/versioning.php:323
+#: src/wp-includes/sagnis/versioning.php:318
 msgid "Choose how quickly you want new Sagnis features."
 msgstr ""
 
@@ -116,11 +116,11 @@ msgstr ""
 msgid "Download the channel build ZIP and its .sha256 file, then verify SHA-256 before uploading."
 msgstr ""
 
-#: src/wp-includes/sagnis/versioning.php:366
+#: src/wp-includes/sagnis/versioning.php:361
 msgid "Gutenberg commit"
 msgstr ""
 
-#: src/wp-includes/sagnis/versioning.php:367
+#: src/wp-includes/sagnis/versioning.php:362
 msgid "Gutenberg digest"
 msgstr ""
 
@@ -188,7 +188,7 @@ msgstr ""
 msgid "Sagnis %1$s · %2$s (WordPress %3$s compatibility)"
 msgstr ""
 
-#: src/wp-includes/sagnis/release-check.php:485 src/wp-includes/sagnis/versioning.php:385
+#: src/wp-includes/sagnis/release-check.php:485 src/wp-includes/sagnis/versioning.php:380
 msgid "Sagnis Core Updates"
 msgstr ""
 
@@ -221,15 +221,15 @@ msgstr ""
 msgid "Sagnis is an enhancement layer on top of WordPress Core: it keeps familiar publishing tools while removing dashboard clutter and unnecessary background requests. Core updates are manual in this alpha, and plugin and theme updates work normally. Learn what changes and why on the <a href=\"https://example.test/wp-admin/about.php\">About Sagnis</a> screen (or click the &#8220;Help&#8221; tab above for screen-specific help)."
 msgstr ""
 
-#: src/wp-includes/sagnis/versioning.php:345
+#: src/wp-includes/sagnis/versioning.php:340
 msgid "Save channel"
 msgstr ""
 
-#: src/wp-includes/sagnis/versioning.php:324
+#: src/wp-includes/sagnis/versioning.php:319
 msgid "Select an update channel to receive build offers. Until you choose, Sagnis will not show a core update offer."
 msgstr ""
 
-#: src/wp-includes/sagnis/versioning.php:362
+#: src/wp-includes/sagnis/versioning.php:357
 msgid "Source commit"
 msgstr ""
 
@@ -245,7 +245,7 @@ msgstr ""
 msgid "The left-hand navigation menu provides links to all administration screens, with submenu items displayed on hover. You can minimize this menu to a narrow icon strip by clicking on the Collapse Menu arrow at the bottom."
 msgstr ""
 
-#: src/wp-includes/sagnis/versioning.php:328
+#: src/wp-includes/sagnis/versioning.php:323
 msgid "The update channel is controlled by the SAGNIS_UPDATE_CHANNEL configuration constant."
 msgstr ""
 
@@ -257,11 +257,11 @@ msgstr ""
 msgid "Unpack and replace core files while keeping wp-config.php and wp-content/ intact. Run the database upgrade if prompted:"
 msgstr ""
 
-#: src/wp-includes/sagnis/versioning.php:338
+#: src/wp-includes/sagnis/versioning.php:333
 msgid "Update channel:"
 msgstr ""
 
-#: src/wp-includes/sagnis/versioning.php:364
+#: src/wp-includes/sagnis/versioning.php:359
 msgid "Update subscription"
 msgstr ""
 
@@ -269,7 +269,7 @@ msgstr ""
 msgid "Welcome to Sagnis, an enhancement layer on top of WordPress Core! You are installing a complete WordPress-compatible release with a quieter dashboard, fewer unnecessary calls home, and manual core updates from verified release ZIPs. This is an early alpha (1.0.0) with standard core language pack support and as a single site by default. Fill in the details below to get started."
 msgstr ""
 
-#: src/wp-includes/sagnis/versioning.php:365
+#: src/wp-includes/sagnis/versioning.php:360
 msgid "WordPress source"
 msgstr ""
 
