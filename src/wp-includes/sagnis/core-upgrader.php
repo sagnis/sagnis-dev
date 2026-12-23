@@ -1303,6 +1303,15 @@ function sagnis_run_signed_core_upgrade( $target_spec, $skin_or_context = array(
 
 		$upgrader_class = apply_filters( 'sagnis.core_upgrader_class', null );
 		if ( ! is_string( $upgrader_class ) || '' === $upgrader_class ) {
+			// Cron, front-end, and WP-CLI contexts do not pre-load admin file/update APIs
+			// (request_filesystem_credentials(), WP_Filesystem(), unzip_file(), wp_version_check()).
+			$admin_includes = array( 'file.php', 'update.php', 'plugin.php' );
+			foreach ( $admin_includes as $inc_file ) {
+				$inc_path = rtrim( ABSPATH, '/' ) . '/wp-admin/includes/' . $inc_file;
+				if ( is_file( $inc_path ) ) {
+					require_once $inc_path;
+				}
+			}
 			sagnis_ensure_core_upgrader_subclass();
 			$upgrader_class = class_exists( 'Sagnis_Core_Upgrader' ) ? 'Sagnis_Core_Upgrader' : 'Core_Upgrader';
 		}

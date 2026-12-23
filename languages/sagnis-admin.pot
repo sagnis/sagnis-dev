@@ -44,7 +44,7 @@ msgstr ""
 msgid "Alpha"
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:1495
+#: src/wp-includes/sagnis/core-upgrader.php:1504
 msgid "An unexpected error interrupted the update; temporary staging files are being cleaned up."
 msgstr ""
 
@@ -144,7 +144,7 @@ msgid "Core updates are performed manually using a verified release ZIP. Automat
 msgstr ""
 
 #. translators: %s: core upgrader error code.
-#: src/wp-includes/sagnis/core-upgrader.php:1374
+#: src/wp-includes/sagnis/core-upgrader.php:1383
 msgid "Core_Upgrader could not apply the verified package (error: %s)."
 msgstr ""
 
@@ -185,7 +185,7 @@ msgstr ""
 msgid "Every selected artifact is downloaded only from canonical signed-manifest URLs, verified with Ed25519, and refused if yanked or if its database schema is older than the current database (WordPress database migrations are not reversed automatically)."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:1428
+#: src/wp-includes/sagnis/core-upgrader.php:1437
 msgid "Files were updated, but the WordPress database upgrade step did not complete cleanly. Run the database upgrader manually from wp-admin/upgrade.php before continuing."
 msgstr ""
 
@@ -226,7 +226,7 @@ msgstr ""
 msgid "Install selected build"
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:1390
+#: src/wp-includes/sagnis/core-upgrader.php:1399
 msgid "Installed build metadata does not match the signed target manifest after file copy."
 msgstr ""
 
@@ -379,7 +379,7 @@ msgid "Sagnis %1$s · %2$s (WordPress %3$s compatibility)"
 msgstr ""
 
 #. translators: %s: installed target base version.
-#: src/wp-includes/sagnis/core-upgrader.php:1473
+#: src/wp-includes/sagnis/core-upgrader.php:1482
 msgid "Sagnis %s has been updated to the verified signed build successfully."
 msgstr ""
 
@@ -400,7 +400,7 @@ msgid "Sagnis artifact version"
 msgstr ""
 
 #. translators: %s: installed target base version.
-#: src/wp-includes/sagnis/core-upgrader.php:1478
+#: src/wp-includes/sagnis/core-upgrader.php:1487
 msgid "Sagnis build %s has been restored/reinstalled from a verified signed manifest."
 msgstr ""
 
