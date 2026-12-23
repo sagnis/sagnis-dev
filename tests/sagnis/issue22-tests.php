@@ -374,6 +374,7 @@ __t_assert( str_contains( $html, '/releases/tag/v1.0.0-alpha.2' ) && str_contain
 __t_assert( str_contains( $html, 'wp-content/' ) && str_contains( $html, 'wp-config.php' ) && str_contains( $html, 'https://site.test/wp-admin/upgrade.php' ), 'Available card provides manual install guidance preserving wp-content and wp-config.' );
 __t_assert( ! str_contains( $html, 'do-core-upgrade' ) && ! str_contains( $html, 'downloads.wordpress.org/release/' ) && ! str_contains( $html, 'api.wordpress.org/core/version-check' ), 'Card never offers a WordPress.org core package or core upgrader form.' );
 __t_assert( ! str_contains( $html, '<ul' ), 'Available card renders version lines without orphan <ul> bullets (#83).' );
+__t_assert( str_contains( $html, '<h2 class="title" style="margin-top:0;' ) && str_contains( $html, 'margin:5px 20px 2px 2px;' ), 'Card heading has zero top margin override and card aligns horizontally with .wrap (#83 top gap fix).' );
 
 // sagnis_core_update_policy_notice delegates to card (no duplicate policy boxes on page).
 ob_start();
