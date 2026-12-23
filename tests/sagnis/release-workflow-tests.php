@@ -170,7 +170,9 @@ $check( false !== strpos( $verify_all_runs, 'env -u GH_TOKEN -u GITHUB_TOKEN cur
 $check( false !== strpos( $verify_all_runs, 'SAGNIS_WEBSITE_ACTIONS_TOKEN' ) && false !== strpos( $verify_all_runs, 'update-release-links.yml' ), 'verify job triggers website workflow optionally via secret with manual fallback' );
 
 $check( false !== strpos( $yaml_raw, 'non-blocking during dry_run' ), 'dry_run treats non-empty milestone as non-blocking warning' );
-$check( false !== strpos( $yaml_raw, '790d8bafc313b3d151e7bb8f0e87749a56c2038e' ), 'pristine upstream commit 790d8baf is asserted' );
+$check( false !== strpos( $yaml_raw, 'baseline.php commit' ) && false !== strpos( $yaml_raw, 'baseline.php tag' ), 'release.yml reads pristine commit and tag from canonical baseline metadata' );
+$pkg_yml_raw = (string) file_get_contents( $root . '/.github/workflows/package.yml' );
+$check( false !== strpos( $pkg_yml_raw, 'baseline.php commit' ) && false === strpos( $pkg_yml_raw, '790d8bafc313b3d151e7bb8f0e87749a56c2038e' ), 'package.yml reads baseline commit dynamically without hardcoded 7.2.0 SHA' );
 $check( false !== strpos( $yaml_raw, 'environment: release' ) && false !== strpos( $yaml_raw, 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ), 'reuses audited checkout SHA' );
 
 // Every bash run block passes bash -n syntax check (and embedded Python heredocs parse).
@@ -236,6 +238,7 @@ $check( false !== strpos( $out_mismatch, 'does not match SAGNIS_VERSION' ), 'mis
 list( $rc_match, $out_match ) = $run_package( '1.0.0-alpha.1' );
 $check( 0 === $rc_match, 'package.sh accepts matching semver version: ' . $out_match );
 $check( is_file( $dist_dir . '/sagnis-1.0.0-alpha.1.zip' ) && is_file( $dist_dir . '/sagnis-1.0.0-alpha.1.zip.sha256' ), 'matching package creates ZIP and .sha256' );
+$check( false !== strpos( (string) shell_exec( 'unzip -p ' . escapeshellarg( $dist_dir . '/sagnis-1.0.0-alpha.1.zip' ) . ' wordpress/wp-includes/sagnis/build-info.php' ), 'artifact_version' ), 'matching package embeds generated build-info.php metadata' );
 
 list( $rc_test_name, $out_test_name ) = $run_package( 'test-61verify' );
 $check( 0 === $rc_test_name, 'package.sh test-* names bypass semver guard (CI compatibility)' );

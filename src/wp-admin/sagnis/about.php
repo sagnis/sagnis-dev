@@ -46,6 +46,7 @@ function sagnis_render_about_body() {
 				<h1><?php echo esc_html__( 'About Sagnis' ); ?></h1>
 			</div>
 			<p class="sagnis-about-tagline"><?php esc_html_e( 'An enhancement layer on top of WordPress Core.' ); ?></p>
+			<p><?php echo sagnis_version_compact_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
 		</div>
 
 		<nav class="about__header-navigation nav-tab-wrapper wp-clearfix" aria-label="<?php esc_attr_e( 'Secondary menu' ); ?>">
@@ -254,6 +255,7 @@ function sagnis_render_stock_about_body( $release_version, $wp_compat ) {
 			<p class="about-text">
 				<?php echo esc_html( sprintf( 'Release version %1$s · WordPress compatibility version %2$s', $release_version, $wp_compat ) ); ?>
 			</p>
+			<p><?php echo sagnis_version_compact_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
 		</div>
 
 		<nav class="about__header-navigation nav-tab-wrapper wp-clearfix" aria-label="<?php esc_attr_e( 'Secondary menu' ); ?>">
@@ -345,6 +347,7 @@ function sagnis_render_custom_about_body( $theme, $release_version, $wp_compat )
 			<?php if ( '' !== $tagline ) : ?>
 				<p class="sagnis-about-tagline"><?php echo esc_html( $tagline ); ?></p>
 			<?php endif; ?>
+			<p><?php echo sagnis_version_compact_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
 		</div>
 
 		<nav class="about__header-navigation nav-tab-wrapper wp-clearfix" aria-label="<?php esc_attr_e( 'Secondary menu' ); ?>">

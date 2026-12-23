@@ -64,6 +64,7 @@ function remove_all_test_filters( $tag = null ) {
 	}
 }
 function __( $text, $domain = null ) { return $text; }
+function esc_html__( $text, $domain = null ) { unset( $domain ); return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' ); }
 function esc_html( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' ); }
 function esc_attr( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' ); }
 function esc_url( $url ) { return htmlspecialchars( (string) $url, ENT_QUOTES, 'UTF-8' ); }
@@ -80,6 +81,9 @@ function current_user_can( $cap ) {
 function admin_url( $path = '' ) { return 'https://site.test/wp-admin/' . ltrim( $path, '/' ); }
 function self_admin_url( $path = '' ) { return admin_url( $path ); }
 function wp_get_wp_version() { return $GLOBALS['wp_version']; }
+
+function get_option( $key, $default = false ) { return array_key_exists( $key, $GLOBALS['options'] ?? array() ) ? $GLOBALS['options'][ $key ] : $default; }
+function update_option( $key, $value, $autoload = null ) { $GLOBALS['options'][ $key ] = $value; return true; }
 
 function get_site_transient( $key ) {
 	return $GLOBALS['transients'][ $key ] ?? false;
@@ -162,6 +166,8 @@ function reset_mocks() {
 	$_GET                      = array();
 }
 
+$GLOBALS['options'] = array( 'sagnis_update_channel' => 'alpha' );
+add_filter( 'sagnis.version', static function () { return '1.0.0-alpha.1'; } );
 require ABSPATH . 'wp-includes/sagnis/bootstrap.php';
 
 $CHECKSUM_HEX = str_repeat( 'ab', 32 ); // 64 hex chars.
@@ -267,6 +273,7 @@ add_filter( 'sagnis.version', static fn() => '1.0.0-alpha.2' );
 __t_assert( 'up-to-date' === sagnis_release_display_state( sagnis_get_release_status(), sagnis_version() ), 'Cached newer release becomes up-to-date after manual version bump without refetching.' );
 __t_assert( count( $GLOBALS['http_calls'] ) === 2, 'Reclassification after manual upgrade used cache only.' );
 remove_all_test_filters( 'sagnis.version' );
+add_filter( 'sagnis.version', static function () { return '1.0.0-alpha.1'; } );
 
 // pre_site_transient_update_core remains empty-offer and reflects Sagnis check timestamp.
 $offers = sagnis_pre_site_transient_update_core( false );

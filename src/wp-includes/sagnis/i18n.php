@@ -90,7 +90,7 @@ function sagnis_i18n_core_registry() {
 		      15 => 'In earlier versions of this platform, all importers were built-in. They are now separate plugins since most people only use them once or infrequently.',
 		      16 => 'Install %s importer now',
 		      17 => 'Core Constants',
-		      18 => 'Welcome to Sagnis, an enhancement layer on top of WordPress Core! You are installing a complete WordPress-compatible release with a quieter dashboard, fewer unnecessary calls home, and manual core updates from verified release ZIPs. This is an early alpha (1.0.0-alpha.1) with standard core language pack support and as a single site by default. Fill in the details below to get started.',
+		      18 => 'Welcome to Sagnis, an enhancement layer on top of WordPress Core! You are installing a complete WordPress-compatible release with a quieter dashboard, fewer unnecessary calls home, and manual core updates from verified release ZIPs. This is an early alpha (1.0.0) with standard core language pack support and as a single site by default. Fill in the details below to get started.',
 		      19 => 'Table prefix (if you want to run more than one site in a single database)',
 		      20 => 'If you want to run multiple installations in a single database, change this.',
 		      21 => 'If this is a local website, you can set the WP_ENVIRONMENT_TYPE environment variable or constant in wp-config.php as %2$s to enable application passwords.',

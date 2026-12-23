@@ -154,7 +154,7 @@ set_error_handler(
 require ABSPATH . 'wp-includes/plugin.php';
 
 $GLOBALS['t53_count']      = 0;
-$GLOBALS['options']        = array( 'blogname' => 'Acme Site Blog', 'site_icon' => 0 );
+$GLOBALS['options']        = array( 'blogname' => 'Acme Site Blog', 'site_icon' => 0, 'sagnis_update_channel' => 'alpha' );
 $GLOBALS['enqueued']       = array();
 $GLOBALS['http_calls']     = 0;
 $GLOBALS['transients']     = array( 'sagnis_github_core_releases' => array( 'ok' => false, 'latest' => null, 'sha256' => null, 'http_code' => 404, 'checked_at' => 1700000000 ) );
@@ -198,7 +198,7 @@ function wp_remote_post( $u, $args = array() ) { $GLOBALS['http_calls']++; retur
 function get_site_transient( $k ) { return $GLOBALS['transients'][ $k ] ?? false; }
 function set_site_transient( $k, $v, $t = 0 ) { $GLOBALS['transients'][ $k ] = $v; return true; }
 function delete_site_transient( $k ) { unset( $GLOBALS['transients'][ $k ] ); return true; }
-function update_option( $k, $v ) { $GLOBALS['options'][ $k ] = $v; return true; }
+function update_option( $k, $v, $autoload = null ) { $GLOBALS['options'][ $k ] = $v; return true; }
 function add_option( $k, $v = '' ) { $GLOBALS['options'][ $k ] = $v; return true; }
 function set_transient( $k, $v, $t = 0 ) { return true; }
 function __return_true() { return true; }
@@ -244,8 +244,8 @@ do_action( 'admin_init' );
 // ---------------------------------------------------------------------------
 // Shared invariants across ALL modes.
 // ---------------------------------------------------------------------------
-t53_assert( '1.0.0-alpha.1' === sagnis_version(), 'sagnis_version() returns true Sagnis version in all modes.' );
-t53_assert( '1.0.0-alpha.1' === SAGNIS_VERSION, 'SAGNIS_VERSION constant unchanged in all modes.' );
+t53_assert( '1.0.0' === sagnis_version(), 'sagnis_version() returns true Sagnis version in all modes.' );
+t53_assert( '1.0.0' === SAGNIS_VERSION, 'SAGNIS_VERSION constant unchanged in all modes.' );
 t53_assert( '7.2' === $GLOBALS['wp_version'] && '7.2' === wp_get_wp_version(), '$wp_version stays 7.2 in all modes.' );
 $uc = sagnis_pre_site_transient_update_core( false );
 t53_assert( is_object( $uc ) && array() === $uc->updates && ! empty( $uc->sagnis_manual_only ), 'Core update offers remain empty in all modes.' );
@@ -332,9 +332,9 @@ if ( sagnis_branding_is_sagnis() ) {
 	sagnis_login_enqueue_scripts();
 	t53_assert( ! isset( $GLOBALS['enqueued']['sagnis-login'] ), 'Stock login does NOT enqueue Sagnis login.css (core login.css logo renders natively).' );
 	t53_assert( ! str_contains( sagnis_filter_admin_footer_text(), 'Sagnis' ) && str_contains( sagnis_filter_admin_footer_text(), 'WordPress' ), 'Stock admin footer text uses normal WP thank-you line.' );
-	t53_assert( str_contains( sagnis_filter_update_footer( '' ), '1.0.0-alpha.1' ) && str_contains( sagnis_filter_update_footer( '' ), '7.2' ), 'Stock update_footer reports both release and WP compatibility versions.' );
+	t53_assert( str_contains( sagnis_filter_update_footer( '' ), '1.0.0' ) && str_contains( sagnis_filter_update_footer( '' ), '7.2' ), 'Stock update_footer reports both release and WP compatibility versions.' );
 	$urn = sagnis_filter_update_right_now_text( '' );
-	t53_assert( str_contains( $urn, '1.0.0-alpha.1' ) && substr_count( $urn, '%1$s' ) === 1 && substr_count( $urn, '%2$s' ) === 1, 'Stock At-a-Glance reports release version and keeps %1$s/%2$s placeholders.' );
+	t53_assert( str_contains( $urn, '1.0.0' ) && substr_count( $urn, '%1$s' ) === 1 && substr_count( $urn, '%2$s' ) === 1, 'Stock At-a-Glance reports release version and keeps %1$s/%2$s placeholders.' );
 	t53_assert( '' === sagnis_filter_the_generator( '', 'html' ) && 'export-keep' === sagnis_filter_the_generator( 'export-keep', 'export' ), 'Stock generator omits tags for HTML and preserves WXR export.' );
 
 	$bar  = new Fake_Admin_Bar();
@@ -353,12 +353,12 @@ if ( sagnis_branding_is_sagnis() ) {
 	t53_assert( ! isset( $GLOBALS['enqueued']['sagnis-admin'] ), 'Stock mode does not enqueue Sagnis admin.css.' );
 
 	ob_start(); sagnis_render_about_body(); $about_html = ob_get_clean();
-	t53_assert( str_contains( $about_html, 'About WordPress' ) && str_contains( $about_html, '1.0.0-alpha.1' ) && str_contains( $about_html, '7.2' ), 'Stock About body looks like WP About and reports both versions.' );
+	t53_assert( str_contains( $about_html, 'About WordPress' ) && str_contains( $about_html, '1.0.0' ) && str_contains( $about_html, '7.2' ), 'Stock About body looks like WP About and reports both versions.' );
 	t53_assert( ! str_contains( $about_html, 'sagnis.org' ) && ! str_contains( $about_html, 'github.com/sagnis' ) && ! str_contains( $about_html, 's.w.org' ) && ! str_contains( $about_html, '<img' ), 'Stock About body has no Sagnis links and zero s.w.org/<img> loads.' );
 
 	$GLOBALS['pagenow'] = 'update-core.php';
 	ob_start(); sagnis_release_render_update_core_notice(); $up_html = ob_get_clean();
-	t53_assert( str_contains( $up_html, '1.0.0-alpha.1' ) && str_contains( $up_html, '7.2' ) && ! str_contains( $up_html, 'sagnis.org' ) && ! str_contains( $up_html, 'github.com/sagnis' ), 'Stock Updates card shows accurate versions with zero Sagnis links.' );
+	t53_assert( str_contains( $up_html, '1.0.0' ) && str_contains( $up_html, '7.2' ) && ! str_contains( $up_html, 'sagnis.org' ) && ! str_contains( $up_html, 'github.com/sagnis' ), 'Stock Updates card shows accurate versions with zero Sagnis links.' );
 	t53_assert( 0 === $GLOBALS['http_calls'], 'Stock Updates render used cached status without HTTP attempts.' );
 } else {
 	// Custom white-label theme checks.
@@ -379,7 +379,7 @@ if ( sagnis_branding_is_sagnis() ) {
 
 	$GLOBALS['pagenow'] = 'update-core.php';
 	ob_start(); sagnis_render_about_body(); $about_html = ob_get_clean();
-	t53_assert( str_contains( $about_html, $expected_brand ) && str_contains( $about_html, '1.0.0-alpha.1' ) && str_contains( $about_html, '7.2' ), 'Custom About shows custom brand and accurate versions.' );
+	t53_assert( str_contains( $about_html, $expected_brand ) && str_contains( $about_html, '1.0.0' ) && str_contains( $about_html, '7.2' ), 'Custom About shows custom brand and accurate versions.' );
 	t53_assert( ! str_contains( $about_html, 'sagnis.org' ) && ! str_contains( $about_html, 'github.com/sagnis' ) && ! str_contains( $about_html, 'sagnis-admin-mark.svg' ) && ! str_contains( $about_html, 's.w.org' ), 'Custom About has zero Sagnis links/logos and zero s.w.org URLs.' );
 
 	ob_start(); sagnis_render_welcome_panel(); $wp_html = ob_get_clean();

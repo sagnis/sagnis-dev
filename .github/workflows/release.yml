@@ -193,11 +193,13 @@ jobs:
           set -euo pipefail
           BASELINE_DIR="${RUNNER_TEMP}/baseline-wordpress"
           rm -rf "${BASELINE_DIR}"
-          git clone --depth 1 --branch 7.2.0 --filter=blob:none --sparse https://github.com/WordPress/wordpress-develop.git "${BASELINE_DIR}"
+          EXPECTED_BASE_SHA="$(php tools/sagnis/baseline.php commit)"
+          BASELINE_TAG="$(php tools/sagnis/baseline.php tag)"
+          git clone --depth 1 --branch "${BASELINE_TAG}" --filter=blob:none --sparse https://github.com/WordPress/wordpress-develop.git "${BASELINE_DIR}"
           git -C "${BASELINE_DIR}" sparse-checkout set src
           BASELINE_SHA="$(git -C "${BASELINE_DIR}" rev-parse HEAD)"
-          if [[ "${BASELINE_SHA}" != "790d8bafc313b3d151e7bb8f0e87749a56c2038e" ]]; then
-            echo "::error::Expected pristine commit 790d8bafc313b3d151e7bb8f0e87749a56c2038e, got ${BASELINE_SHA}." >&2
+          if [[ "${BASELINE_SHA}" != "${EXPECTED_BASE_SHA}" ]]; then
+            echo "::error::Baseline tag ${BASELINE_TAG} resolved to ${BASELINE_SHA}, expected ${EXPECTED_BASE_SHA} from wordpress-baseline.json." >&2
             exit 1
           fi
           bash tools/sagnis/patches.sh check-apply "${BASELINE_DIR}" --exact
@@ -243,7 +245,9 @@ jobs:
           ZIP_BRAND="$(unzip -p "${ARCHIVE}" wordpress/wp-includes/sagnis/brand.php)"
           grep -Eq "define\( *'SAGNIS_VERSION', *'${VERSION}' *\);" <<<"${ZIP_BRAND}" || { echo "::error::ZIP brand.php SAGNIS_VERSION mismatch." >&2; exit 1; }
           ZIP_VERSION_PHP="$(unzip -p "${ARCHIVE}" wordpress/wp-includes/version.php)"
-          grep -Eq "^\$wp_version = '7\.2';" <<<"${ZIP_VERSION_PHP}" || { echo "::error::ZIP \$wp_version is not '7.2'." >&2; exit 1; }
+          EXPECTED_WP_COMPAT="$(php tools/sagnis/baseline.php version)"
+          ESCAPED_WP_COMPAT="${EXPECTED_WP_COMPAT//./\.}"
+          grep -Eq "^\$wp_version = '${ESCAPED_WP_COMPAT}';" <<<"${ZIP_VERSION_PHP}" || { echo "::error::ZIP wp_version does not match baseline metadata version ${EXPECTED_WP_COMPAT}." >&2; exit 1; }
 
           ZIP_PLUGINS="$(unzip -Z1 "${ARCHIVE}" | grep -E '^wordpress/wp-content/plugins/.' || true)"
           if [[ "${ZIP_PLUGINS}" != "wordpress/wp-content/plugins/index.php" ]]; then

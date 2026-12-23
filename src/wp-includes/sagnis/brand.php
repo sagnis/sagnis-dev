@@ -10,10 +10,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 if ( ! defined( 'SAGNIS_VERSION' ) ) {
-	define( 'SAGNIS_VERSION', '1.0.0-alpha.1' );
+	define( 'SAGNIS_VERSION', '1.0.0' );
 }
 
-require_once __DIR__ . '/branding-themes.php';
+if ( ! defined( 'SAGNIS_BUILD_ID' ) ) {
+	define( 'SAGNIS_BUILD_ID', 'dev' );
+}
+
 require_once __DIR__ . '/i18n.php';
 
 /**
@@ -40,6 +43,9 @@ function sagnis_wordpress_compatibility_version() {
 	global $wp_version;
 	return isset( $wp_version ) ? (string) $wp_version : '7.2';
 }
+
+require_once __DIR__ . '/versioning.php';
+require_once __DIR__ . '/branding-themes.php';
 
 /**
  * Returns the canonical Sagnis product URL.
