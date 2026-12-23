@@ -4,14 +4,14 @@ name: Preview - Cleanup
 # prerelease. Never touches any other release or any asset whose name does not
 # match the strict preview asset pattern.
 
-# Use pull_request_target so closed fork PRs also receive a write token for asset
-# deletion. This job never checks out PR code and only calls GitHub APIs to delete
-# strictly named preview assets from ci-artifacts.
+# Runs on schedule and manual dispatch only. Fork pull_request events receive a
+# read-only token (so asset deletion fails with 403), and GitHub blocks
+# pull_request_target by default on public repositories (December 2026 policy).
+# Scheduled/dispatched runs use the base repository's write token and never run
+# untrusted PR code.
 on:
-  pull_request_target:
-    types: [ closed ]
   schedule:
-    - cron: '37 4 * * *'
+    - cron: '37 */4 * * *'
   workflow_dispatch:
 
 # Serialize with Preview - Publish (shared group name).
