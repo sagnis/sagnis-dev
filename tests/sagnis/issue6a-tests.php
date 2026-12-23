@@ -404,5 +404,26 @@ t6a_assert( 0 !== $bk_rc && false === strpos( implode( "\n", $bk_out ), base64_e
 foreach ( glob( $tmp_dir . '/*' ) as $file ) { unlink( $file ); }
 rmdir( $tmp_dir );
 
+// 9. WP-style Sodium capability backend and per-request memoization (added for optional sodium_compat support).
+t6a_assert( 'native' === sagnis_update_classify_sodium_backend( true, true, true ), 'classifier native backend' );
+t6a_assert( 'polyfill' === sagnis_update_classify_sodium_backend( false, true, true ), 'classifier polyfill backend when functions available without native extension' );
+t6a_assert( 'none' === sagnis_update_classify_sodium_backend( true, false, true ), 'classifier none when verify function missing' );
+t6a_assert( 'none' === sagnis_update_classify_sodium_backend( false, true, false ), 'classifier none when base64 function missing' );
+t6a_assert( in_array( sagnis_update_sodium_backend(), array( 'native', 'polyfill' ), true ), 'active runtime Sodium backend is native or supported polyfill' );
+t6a_assert( true === sagnis_update_sodium_available( false ), 'sodium capability available without expensive self-test' );
+t6a_assert( true === sagnis_update_sodium_available( true ) && true === sagnis_update_sodium_available( true ), 'known-answer Sodium self-test passes and caches cleanly' );
+t6a_assert( is_readable( ABSPATH . 'wp-includes/sodium_compat/autoload.php' ), 'WordPress bundled sodium_compat autoload exists for fallback' );
+
+sagnis_update_reset_detached_cache();
+t6a_assert( 0 === count( $GLOBALS['sagnis_update_detached_verify_cache'] ), 'detached cache reset works' );
+$memo_env = t6a_sign( t6a_release_payload( $NOW ), $vector_keys['secret'], 'test-key' );
+$memo_c = sagnis_update_canonical_json( $memo_env['payload'] );
+$memo_s = base64_decode( $memo_env['signature'], true );
+$memo_p = base64_decode( $vector_keys['public_b64'], true );
+t6a_assert( true === sagnis_update_verify_detached_memoized( $memo_s, $memo_c, $memo_p ), 'memoized detached verify true for valid signature' );
+t6a_assert( 1 === count( $GLOBALS['sagnis_update_detached_verify_cache'] ), 'first unique envelope populates one cache entry' );
+t6a_assert( true === sagnis_update_verify_detached_memoized( $memo_s, $memo_c, $memo_p ) && 1 === count( $GLOBALS['sagnis_update_detached_verify_cache'] ), 'repeat verify reuses cache entry (no duplicate work)' );
+t6a_assert( false === sagnis_update_verify_detached_memoized( $memo_s, $memo_c . 'tamper', $memo_p ) && 2 === count( $GLOBALS['sagnis_update_detached_verify_cache'] ), 'tampered message fails and memoizes false result cleanly' );
+
 remove_t6a_filters();
 echo "Sagnis #92 (6A) update-verify tests passed ({$GLOBALS['t6a_count']} assertions).\n";

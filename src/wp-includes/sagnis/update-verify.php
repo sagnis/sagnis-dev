@@ -95,6 +95,106 @@ function sagnis_update_canonical_json( $value ) {
 }
 
 /**
+ * Ensures global Sodium functions exist, loading WordPress's bundled sodium_compat
+ * when native extension is absent. Returns whether verify + base64 functions exist.
+ */
+function sagnis_update_ensure_sodium_functions() {
+	$has_verify = function_exists( 'sodium_crypto_sign_verify_detached' );
+	$has_base64 = function_exists( 'sodium_base642bin' );
+	if ( ( ! $has_verify || ! $has_base64 ) && defined( 'ABSPATH' ) ) {
+		$autoload = rtrim( (string) ABSPATH, '/\\' ) . '/wp-includes/sodium_compat/autoload.php';
+		if ( is_readable( $autoload ) ) {
+			require_once $autoload;
+		}
+	}
+	return function_exists( 'sodium_crypto_sign_verify_detached' )
+		&& function_exists( 'sodium_base642bin' )
+		&& defined( 'SODIUM_BASE64_VARIANT_ORIGINAL' );
+}
+
+/**
+ * Pure classifier used by capability checks, UI, and deterministic tests.
+ *
+ * @param bool $native_loaded Whether native PHP sodium extension is loaded.
+ * @param bool $has_verify    Whether global verify_detached function exists.
+ * @param bool $has_base64    Whether global base642bin function exists.
+ * @return string 'native', 'polyfill', or 'none'.
+ */
+function sagnis_update_classify_sodium_backend( $native_loaded, $has_verify, $has_base64 ) {
+	if ( ! $has_verify || ! $has_base64 ) {
+		return 'none';
+	}
+	return $native_loaded ? 'native' : 'polyfill';
+}
+
+/**
+ * Active Sodium backend after ensuring WP's bundled polyfill is available.
+ */
+function sagnis_update_sodium_backend() {
+	$ok = sagnis_update_ensure_sodium_functions();
+	return sagnis_update_classify_sodium_backend(
+		extension_loaded( 'sodium' ),
+		$ok && function_exists( 'sodium_crypto_sign_verify_detached' ),
+		$ok && function_exists( 'sodium_base642bin' )
+	);
+}
+
+/**
+ * Resets per-request detached verification cache (for tests).
+ */
+function sagnis_update_reset_detached_cache() {
+	$GLOBALS['sagnis_update_detached_verify_cache'] = array();
+}
+
+/**
+ * Per-request memoized detached Ed25519 verification. Native Sodium is used when
+ * present; WordPress's global polyfill is used transparently when native is absent.
+ */
+function sagnis_update_verify_detached_memoized( $signature, $message, $public_key ) {
+	if ( ! is_string( $signature ) || ! is_string( $message ) || ! is_string( $public_key ) ) {
+		return false;
+	}
+	if ( ! isset( $GLOBALS['sagnis_update_detached_verify_cache'] ) || ! is_array( $GLOBALS['sagnis_update_detached_verify_cache'] ) || count( $GLOBALS['sagnis_update_detached_verify_cache'] ) > 64 ) {
+		$GLOBALS['sagnis_update_detached_verify_cache'] = array();
+	}
+	$key = hash( 'sha256', $signature . "\0" . $message . "\0" . $public_key, true );
+	if ( isset( $GLOBALS['sagnis_update_detached_verify_cache'][ $key ] ) ) {
+		return $GLOBALS['sagnis_update_detached_verify_cache'][ $key ];
+	}
+	try {
+		$valid = (bool) sodium_crypto_sign_verify_detached( $signature, $message, $public_key );
+	} catch ( Throwable $e ) {
+		$valid = false;
+	}
+	$GLOBALS['sagnis_update_detached_verify_cache'][ $key ] = $valid;
+	return $valid;
+}
+
+/**
+ * Known-answer Ed25519 self-test on active global backend (cached per request when true).
+ */
+function sagnis_update_sodium_available( $self_test = false ) {
+	if ( 'none' === sagnis_update_sodium_backend() ) {
+		return false;
+	}
+	if ( ! $self_test ) {
+		return true;
+	}
+	static $self_test_ok = null;
+	if ( null !== $self_test_ok ) {
+		return $self_test_ok;
+	}
+	$public = base64_decode( '6kpsY+KcUgq+9VB7Ey7F+ZVHdq6+vnuSQh7qaRRG0iw=', true );
+	$sig    = base64_decode( 'gxmfIG+qrtCuu6x4P527fu7FhehsVWvsKgSw/hP0wrwGrhPjkJC3X5g/MuLKep45eRCT4rLbk4kZBpuX1j6GDw==', true );
+	if ( false === $public || false === $sig ) {
+		$self_test_ok = false;
+		return $self_test_ok;
+	}
+	$self_test_ok = sagnis_update_verify_detached_memoized( $sig, 'sagnis-sodium-self-test-v1', $public );
+	return $self_test_ok;
+}
+
+/**
  * Strict canonical base64 decode using Sodium. Returns WP_Error on malformed data.
  */
 function sagnis_update_base64_decode( $value ) {
@@ -364,8 +464,8 @@ function sagnis_update_validate_channel_pointer_payload( $p, $now_ts ) {
  * @return array|WP_Error Normalized signed payload only after all checks pass.
  */
 function sagnis_update_verify_manifest( $input, $expected_type = 'release_manifest', $now_ts = null ) {
-	if ( ! extension_loaded( 'sodium' ) || ! function_exists( 'sodium_crypto_sign_verify_detached' ) ) {
-		return sagnis_update_error( 'sagnis_update_sodium_missing', 'PHP sodium extension is required for update verification.' );
+	if ( ! sagnis_update_sodium_available( false ) ) {
+		return sagnis_update_error( 'sagnis_update_sodium_missing', 'PHP Sodium signature functions are unavailable (native extension and sodium_compat fallback).' );
 	}
 	if ( ! in_array( $expected_type, array( 'release_manifest', 'channel_pointer' ), true ) ) {
 		return sagnis_update_error( 'sagnis_update_invalid_payload', 'Unsupported expected manifest type.' );
@@ -425,7 +525,7 @@ function sagnis_update_verify_manifest( $input, $expected_type = 'release_manife
 		return sagnis_update_error( 'sagnis_update_invalid_json', 'Payload cannot be canonicalized.' );
 	}
 	try {
-		$valid = sodium_crypto_sign_verify_detached( $signature, $canonical, $public_key );
+		$valid = sagnis_update_verify_detached_memoized( $signature, $canonical, $public_key );
 	} catch ( Throwable $e ) {
 		return sagnis_update_error( 'sagnis_update_bad_signature', 'Signature verification failed.' );
 	}
