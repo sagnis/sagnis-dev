@@ -41,6 +41,9 @@ jobs:
       - name: Verify brand assets and core patches
         run: npm run test:sagnis
 
+      - name: Run issue 29 Site Health visibility tests
+        run: php tests/sagnis/issue29-tests.php
+
       - name: Checkout pristine WordPress 7.2.0 baseline for patch forward-apply check
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
