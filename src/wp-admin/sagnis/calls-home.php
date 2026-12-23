@@ -273,6 +273,8 @@ function sagnis_filter_site_status_test_result( $result ) {
 	return $result;
 }
 
+require_once __DIR__ . '/security-visibility.php';
+
 add_action( 'wp_dashboard_setup', 'sagnis_remove_calls_home_dashboard_widgets', 99 );
 add_filter( 'dashboard_primary_feed', 'sagnis_disable_dashboard_news_feed' );
 add_filter( 'dashboard_secondary_feed', 'sagnis_disable_dashboard_news_feed' );
