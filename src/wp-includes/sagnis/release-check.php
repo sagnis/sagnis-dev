@@ -494,13 +494,11 @@ function sagnis_release_render_update_core_notice() {
 		echo '<a href="' . esc_url( $rel_url ) . '">' . esc_html( 'Open GitHub Releases' ) . '</a>.</p>';
 	}
 
-	echo '<ul style="margin:0.5em 0 0.75em 1.5em; list-style:disc;">';
-	echo '<li>' . esc_html( sprintf( 'Current Sagnis version: %s (WordPress compatibility %s)', $current, $compat ) ) . '</li>';
+	echo '<p style="margin:0.5em 0 0.25em;">' . esc_html( sprintf( 'Current Sagnis version: %s (WordPress compatibility %s)', $current, $compat ) ) . '</p>';
 	if ( $latest ) {
 		$label = 'Latest Sagnis release on GitHub: ' . $latest['version'] . ( ! empty( $latest['prerelease'] ) ? ' (prerelease)' : '' );
-		echo '<li>' . esc_html( $label ) . '</li>';
+		echo '<p style="margin:0.25em 0 0.75em;">' . esc_html( $label ) . '</p>';
 	}
-	echo '</ul>';
 
 	if ( $latest ) {
 		echo '<p>';
@@ -532,9 +530,6 @@ function sagnis_release_render_update_core_notice() {
 		}
 		echo '</li>';
 		echo '</ol>';
-	} elseif ( function_exists( 'sagnis_releases_url' ) ) {
-		// Fallback manual guidance even when the GitHub API check is unavailable.
-		echo '<p><a href="' . esc_url( $rel_url ) . '">' . esc_html( 'Browse Sagnis releases and ZIP downloads on GitHub' ) . '</a></p>';
 	}
 
 	echo '<p style="color:#3D2D22;">';
@@ -577,13 +572,11 @@ function sagnis_release_render_neutral_update_core_notice( $current, $compat, $s
 		echo '<p>' . esc_html( 'Release version check is currently unavailable (or no public releases are published yet). Installed release version: ' . $current . '.' ) . '</p>';
 	}
 
-	echo '<ul style="margin:0.5em 0 0.75em 1.5em; list-style:disc;">';
-	echo '<li>' . esc_html( sprintf( 'Installed release version: %s (WordPress compatibility %s)', $current, $compat ) ) . '</li>';
+	echo '<p style="margin:0.5em 0 0.25em;">' . esc_html( sprintf( 'Installed release version: %s (WordPress compatibility %s)', $current, $compat ) ) . '</p>';
 	if ( $latest ) {
 		$label = 'Latest release version on GitHub: ' . $latest['version'] . ( ! empty( $latest['prerelease'] ) ? ' (prerelease)' : '' );
-		echo '<li>' . esc_html( $label ) . '</li>';
+		echo '<p style="margin:0.25em 0 0.75em;">' . esc_html( $label ) . '</p>';
 	}
-	echo '</ul>';
 
 	if ( $latest ) {
 		echo '<p>';

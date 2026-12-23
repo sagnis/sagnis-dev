@@ -311,6 +311,8 @@ foreach ( array( 'empty_array' => '[]', 'no_zip_asset' => json_encode( array( ma
 	$card = ob_get_clean();
 	__t_assert( str_contains( $card, 'Sagnis version check is currently unavailable (or no public releases are published yet). Showing your installed version: 1.0.0-alpha.1.' ), "Fallback card for {$label} shows exact fallback message and installed Sagnis version." );
 	__t_assert( ! str_contains( $card, 'do-core-upgrade' ) && ! str_contains( $card, 'downloads.wordpress.org' ), 'Fallback card never contains WP.org core upgrade forms or package links.' );
+	__t_assert( ! str_contains( $card, '<ul' ), "Fallback card for {$label} renders no orphan <ul> bullet list (issue #83)." );
+	__t_assert( 1 === substr_count( $card, '<a href="https://github.com/sagnis/sagnis-dev/releases"' ), "Fallback card for {$label} has exactly one link to GitHub Releases URL (no duplicate links, issue #83)." );
 }
 
 // force-check=1 clears transient via load-update-core handler, with capability check.
@@ -371,6 +373,7 @@ __t_assert( str_contains( $html, 'https://github.com/sagnis/sagnis-dev/releases/
 __t_assert( str_contains( $html, '/releases/tag/v1.0.0-alpha.2' ) && str_contains( $html, 'sagnis-1.0.0-alpha.2.zip.sha256' ) && str_contains( $html, $CHECKSUM_HEX ), 'Available card links release notes and checksum asset and shows SHA-256 hex.' );
 __t_assert( str_contains( $html, 'wp-content/' ) && str_contains( $html, 'wp-config.php' ) && str_contains( $html, 'https://site.test/wp-admin/upgrade.php' ), 'Available card provides manual install guidance preserving wp-content and wp-config.' );
 __t_assert( ! str_contains( $html, 'do-core-upgrade' ) && ! str_contains( $html, 'downloads.wordpress.org/release/' ) && ! str_contains( $html, 'api.wordpress.org/core/version-check' ), 'Card never offers a WordPress.org core package or core upgrader form.' );
+__t_assert( ! str_contains( $html, '<ul' ), 'Available card renders version lines without orphan <ul> bullets (#83).' );
 
 // sagnis_core_update_policy_notice delegates to card (no duplicate policy boxes on page).
 ob_start();
@@ -394,6 +397,7 @@ foreach ( $error_cases as $label => $mock ) {
 	$html = render_core_card();
 	__t_assert( str_contains( $html, 'Sagnis version check is currently unavailable (or no public releases are published yet). Showing your installed version: 1.0.0-alpha.1.' ), "Rendered card for {$label} shows exact fallback copy." );
 	__t_assert( str_contains( $html, 'https://github.com/sagnis/sagnis-dev/releases' ) && ! str_contains( $html, 'Current Sagnis version: 7.2' ), "Fallback card for {$label} links GitHub Releases and never labels WP 7.2 as Sagnis version." );
+	__t_assert( ! str_contains( $html, '<ul' ) && 1 === substr_count( $html, '<a href="https://github.com/sagnis/sagnis-dev/releases"' ), "Fallback card for {$label} has no <ul> and exactly one Releases link (#83)." );
 }
 
 // Capability and screen guards.
