@@ -161,7 +161,7 @@ function sagnis_render_about_body() {
 					?>
 				</p>
 				<ul>
-					<li><?php esc_html_e( 'English-only (en_US) admin UI: core WordPress UI language packs are temporarily disabled for MVP.' ); ?></li>
+					<li><?php esc_html_e( 'Default English (en_US) UI with core language packs restored: you can install stock WordPress interface language packs, while Sagnis-specific strings use the sagnis text domain and fall back to English where no Sagnis catalog exists yet.' ); ?></li>
 					<li><?php esc_html_e( 'Single-site installs by default: WordPress multisite is not yet the underlying platform.' ); ?></li>
 					<li><?php esc_html_e( 'Manual core updates: Sagnis core is updated from verified release ZIPs rather than automatic background updates.' ); ?></li>
 				</ul>
@@ -181,7 +181,7 @@ function sagnis_render_about_body() {
 					<li><?php esc_html_e( 'Ongoing security hardening: for example, a planned Site Health check for hidden administrator accounts or filtered plugin lists (#29, targeted for 1.0).' ); ?></li>
 				</ul>
 				<p>
-					<?php esc_html_e( 'Separately, restoring stock WordPress core UI language packs (targeted for beta.1, #7) restores a native WordPress capability we paused for MVP — it is a limitation being removed, not a new Sagnis feature.' ); ?>
+					<?php esc_html_e( 'Restoring stock WordPress core UI language packs (#7, part of #74) restores a native WordPress capability we paused for MVP — it is a limitation being removed, not a new Sagnis feature. Sagnis-authored interface catalogs (#77) are planned for beta.1.' ); ?>
 				</p>
 			</div>
 			<div class="column has-subtle-background-color">

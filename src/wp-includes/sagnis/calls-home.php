@@ -8,8 +8,8 @@
  *   omitting locale, active lists, translations metadata, and update_stats, and
  *   excluding plugins/themes with a non-WordPress.org Update URI.
  * - Blocks narrow, non-essential WordPress.org endpoints (checksums, community events,
- *   Serve Happy, Browse Happy, core translations API and core translation packages,
- *   news feeds). Plugin/theme update checks, info APIs, packages, and downloads are
+ *   Serve Happy, Browse Happy, news feeds). Core language packs (restored in #74),
+ *   plugin/theme update checks, info APIs, packages, and downloads are
  *   never blocked here (core version-check blocking remains in core-updates.php).
  * - Replaces the Serve Happy remote check with a local, documented PHP version policy.
  *
@@ -222,12 +222,18 @@ function sagnis_filter_wporg_http_request_args( $parsed_args, $url ) {
 			$parsed_args['body'] = sagnis_minimize_plugin_update_body( $parsed_args['body'] );
 		} elseif ( str_starts_with( $path, '/themes/update-check/' ) ) {
 			$parsed_args['body'] = sagnis_minimize_theme_update_body( $parsed_args['body'] );
-		} elseif ( preg_match( '#^/translations/(?:plugins|themes)/1\.0/#', $path ) ) {
-			$clean_body = array( 'locale' => 'en_US' );
-			foreach ( array( 'wp_version', 'version', 'slug' ) as $key ) {
+		} elseif ( preg_match( '#^/translations/(?:core|plugins|themes)/1\.0/#', $path ) ) {
+			$is_core_translation = str_starts_with( $path, '/translations/core/' );
+			$clean_body         = array(
+				'locale' => sagnis_minimized_translation_locale( $parsed_args['body']['locale'] ?? '' ),
+			);
+			foreach ( array( 'wp_version', 'version' ) as $key ) {
 				if ( isset( $parsed_args['body'][ $key ] ) && is_scalar( $parsed_args['body'][ $key ] ) ) {
 					$clean_body[ $key ] = (string) $parsed_args['body'][ $key ];
 				}
+			}
+			if ( ! $is_core_translation && isset( $parsed_args['body']['slug'] ) && is_scalar( $parsed_args['body']['slug'] ) ) {
+				$clean_body['slug'] = (string) $parsed_args['body']['slug'];
 			}
 			$parsed_args['body'] = $clean_body;
 		}
@@ -280,8 +286,8 @@ function sagnis_calls_home_is_import_screen_request() {
  *
  * Registered at priority 20 so it never conflicts with core-updates.php (priority 10,
  * which handles /core/version-check). Never blocks /plugins/update-check,
- * /themes/update-check, /plugins/info, /themes/info, or package downloads on
- * downloads.wordpress.org (only /translation/core/ paths are blocked).
+ * /themes/update-check, /plugins/info, /themes/info, translation APIs, or package
+ * downloads on downloads.wordpress.org (core PHP /release/ packages are blocked in core-updates.php).
  *
  * @param false|array|WP_Error $pre         Preemptive HTTP response.
  * @param array                $parsed_args HTTP request arguments.
@@ -320,10 +326,6 @@ function sagnis_block_unnecessary_wporg_http_requests( $pre, $parsed_args, $url 
 			return new WP_Error( 'sagnis_browse_happy_blocked', 'Browse Happy browser checks are disabled on Sagnis.' );
 		}
 
-		if ( str_starts_with( $path, '/translations/core/' ) || '/translations/core' === $path ) {
-			return new WP_Error( 'sagnis_core_translations_blocked', 'Upstream core language packs are disabled on Sagnis.' );
-		}
-
 		if ( ( str_starts_with( $path, '/core/importers/' ) || '/core/importers' === $path ) && ! sagnis_calls_home_is_import_screen_request() ) {
 			return new WP_Error( 'sagnis_importers_api_restricted', 'Core importers are only fetched on the admin Import screen.' );
 		}
@@ -338,38 +340,7 @@ function sagnis_block_unnecessary_wporg_http_requests( $pre, $parsed_args, $url 
 		return new WP_Error( 'sagnis_planet_feed_blocked', 'Planet WordPress feeds are disabled on Sagnis.' );
 	}
 
-	// Core language pack ZIPs only; plugin and theme packages/translations stay enabled.
-	if ( 'downloads.wordpress.org' === $host && str_starts_with( $path, '/translation/core/' ) ) {
-		return new WP_Error( 'sagnis_core_translation_package_blocked', 'Upstream core language pack packages are disabled on Sagnis.' );
-	}
-
 	return $pre;
-}
-
-/**
- * Blocks core language pack package downloads via the upgrader pre-download hook.
- *
- * Narrowly matches downloads.wordpress.org/translation/core/ only; plugin and theme
- * packages (and plugin/theme translation packages) pass through untouched.
- *
- * @param false|mixed $reply    Preemptive download response.
- * @param string      $package  Package URL.
- * @return false|mixed|WP_Error
- */
-function sagnis_block_core_translation_package_download( $reply, $package ) {
-	if ( false !== $reply || ! is_string( $package ) || '' === $package ) {
-		return $reply;
-	}
-
-	$parts = wp_parse_url( $package );
-	$host  = strtolower( isset( $parts['host'] ) ? (string) $parts['host'] : '' );
-	$path  = isset( $parts['path'] ) ? (string) $parts['path'] : '';
-
-	if ( 'downloads.wordpress.org' === $host && str_starts_with( $path, '/translation/core/' ) ) {
-		return new WP_Error( 'sagnis_core_translation_package_blocked', 'Upstream core language pack packages are disabled on Sagnis.' );
-	}
-
-	return $reply;
 }
 
 /**
@@ -413,48 +384,110 @@ function sagnis_local_php_version_policy( $pre = false, $transient = '' ) {
 }
 
 /**
- * Restricts plugin/theme update-check locale filter values to en_US.
+ * Sanitizes a locale value for minimized translation API bodies.
  *
- * @param array $locales Locales list.
- * @return array
+ * Allows standard locale tokens such as en_US, de_DE, de_DE_formal, sr_Latn_RS;
+ * falls back to en_US for empty or malformed values.
+ *
+ * @param mixed $locale Incoming locale value.
+ * @return string
  */
-function sagnis_en_us_update_locales( $locales ) {
-	unset( $locales );
-	return array( 'en_US' );
+function sagnis_minimized_translation_locale( $locale ) {
+	if ( is_string( $locale ) && '' !== $locale ) {
+		$clean = preg_replace( '/[^A-Za-z0-9_-]/', '', $locale );
+		if ( is_string( $clean ) && 1 === preg_match( '/^[A-Za-z]{2,3}(?:_[A-Za-z0-9]+){0,3}$/', $clean ) ) {
+			return $clean;
+		}
+	}
+
+	return 'en_US';
 }
 
 /**
- * Forces en_US locale on plugins_api_args and themes_api_args objects/arrays.
+ * Finds an unsafe file entry in an unpacked core language pack source directory.
  *
- * @param object|array $args API arguments.
- * @return object|array
+ * Official WordPress core language packs contain only root-level .mo, .po, and
+ * translation .json script files. Symlinks and any other file extensions (such as
+ * .php or executables) cause rejection before destination copy. Returns null when
+ * the source is safe or not a local directory accessible to PHP (remote FS method).
+ *
+ * @param string $dir Unpacked package source directory.
+ * @return string|null Path of first unsafe entry found, or null when safe.
  */
-function sagnis_en_us_info_api_args( $args ) {
-	if ( is_object( $args ) ) {
-		$args->locale = 'en_US';
-	} elseif ( is_array( $args ) ) {
-		$args['locale'] = 'en_US';
+function sagnis_core_language_pack_find_unsafe_entry( $dir ) {
+	if ( ! is_string( $dir ) || '' === $dir || ! is_dir( $dir ) ) {
+		return null;
 	}
 
-	return $args;
+	$base_real = realpath( $dir );
+	if ( false === $base_real ) {
+		return $dir;
+	}
+
+	$allowed_exts = (array) apply_filters( 'sagnis.core_language_pack_allowed_extensions', array( 'mo', 'po', 'json' ) );
+	$allowed_exts = array_map( 'strtolower', array_filter( $allowed_exts, 'is_string' ) );
+
+	$iterator = new RecursiveIteratorIterator(
+		new RecursiveDirectoryIterator( $dir, FilesystemIterator::SKIP_DOTS ),
+		RecursiveIteratorIterator::LEAVES_ONLY,
+		RecursiveIteratorIterator::CATCH_GET_CHILD
+	);
+
+	foreach ( $iterator as $file ) {
+		if ( ! $file instanceof SplFileInfo ) {
+			continue;
+		}
+		$path = $file->getPathname();
+		if ( $file->isLink() ) {
+			return $path;
+		}
+		if ( $file->isDir() ) {
+			continue;
+		}
+		$real = realpath( $path );
+		if ( false === $real || ( $real !== $base_real && ! str_starts_with( $real, $base_real . DIRECTORY_SEPARATOR ) ) ) {
+			return $path;
+		}
+		$ext = strtolower( (string) pathinfo( $path, PATHINFO_EXTENSION ) );
+		if ( ! in_array( $ext, $allowed_exts, true ) ) {
+			return $path;
+		}
+	}
+
+	return null;
 }
 
 /**
- * Short-circuits the core translations API lookup while leaving plugins/themes intact.
+ * Guards core language pack source trees before they are copied into wp-content/languages.
  *
- * @param false|array|WP_Error $res  Default false (let core perform HTTP request).
- * @param string               $type Translation type: core, plugins, or themes.
- * @param object               $args Request arguments.
- * @return false|array
+ * Runs on upgrader_source_selection only for Language_Pack_Upgrader hook_extra with
+ * language_update_type === 'core'. Never touches plugin/theme upgrades, plugin/theme
+ * language packs, or core PHP packages (core PHP packages remain blocked separately).
+ *
+ * @param string|WP_Error $source        Unpacked package source path.
+ * @param string          $remote_source Raw unpacked remote source path.
+ * @param WP_Upgrader     $upgrader      Upgrader instance.
+ * @param array           $hook_extra    Extra arguments passed by the upgrader.
+ * @return string|WP_Error
  */
-function sagnis_block_core_translations_api_filter( $res, $type, $args ) {
-	unset( $args );
-
-	if ( 'core' === $type ) {
-		return array( 'translations' => array() );
+function sagnis_filter_core_language_pack_source( $source, $remote_source = '', $upgrader = null, $hook_extra = array() ) {
+	if ( is_wp_error( $source ) || ! is_string( $source ) || ! is_array( $hook_extra ) ) {
+		return $source;
 	}
 
-	return $res;
+	if ( ! isset( $hook_extra['language_update_type'] ) || 'core' !== $hook_extra['language_update_type'] ) {
+		return $source;
+	}
+
+	$unsafe = sagnis_core_language_pack_find_unsafe_entry( $source );
+	if ( null !== $unsafe ) {
+		return new WP_Error(
+			'sagnis_unsafe_core_language_pack',
+			'Core language pack contains disallowed file types or unsafe archive entries; installation aborted.'
+		);
+	}
+
+	return $source;
 }
 
 /**
@@ -548,10 +581,5 @@ add_filter( 'http_response', 'sagnis_normalize_update_check_response', 10, 3 );
 add_filter( 'pre_site_transient_update_plugins', 'sagnis_sanitize_plugins_update_transient' );
 add_filter( 'pre_site_transient_update_themes', 'sagnis_sanitize_themes_update_transient' );
 add_filter( 'pre_http_request', 'sagnis_block_unnecessary_wporg_http_requests', 20, 3 );
-add_filter( 'upgrader_pre_download', 'sagnis_block_core_translation_package_download', 20, 2 );
 add_filter( 'pre_site_transient_php_check_' . md5( PHP_VERSION ), 'sagnis_local_php_version_policy', 10, 2 );
-add_filter( 'plugins_update_check_locales', 'sagnis_en_us_update_locales' );
-add_filter( 'themes_update_check_locales', 'sagnis_en_us_update_locales' );
-add_filter( 'plugins_api_args', 'sagnis_en_us_info_api_args' );
-add_filter( 'themes_api_args', 'sagnis_en_us_info_api_args' );
-add_filter( 'translations_api', 'sagnis_block_core_translations_api_filter', 10, 3 );
+add_filter( 'upgrader_source_selection', 'sagnis_filter_core_language_pack_source', 10, 4 );
