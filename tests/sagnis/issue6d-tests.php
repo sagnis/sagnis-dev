@@ -1206,4 +1206,10 @@ foreach ( $action_reg_checks as $hook_tag ) {
 
 t6d_assert( 0 === count_staging_dirs(), 'no leftover sagnis-staging-* temp directories after all tests' );
 
+$upgrader_src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/src/wp-includes/sagnis/core-upgrader.php' );
+t6d_assert( false === strpos( $upgrader_src, 'Rollback or reinstall an earlier Sagnis build:' ) && false !== strpos( $upgrader_src, 'Roll back or reinstall a Sagnis build:' ), 'rollback label covers both rollback and current-build reinstall' );
+t6d_assert( false === strpos( $upgrader_src, 'Every selected artifact is downloaded only from canonical signed-manifest URLs' ) && false !== strpos( $upgrader_src, 'The package ZIP is downloaded from the signed package URL and verified by size and SHA-256' ), 'rollback description accurately separates manifest Ed25519 verify from ZIP SHA-256 verify' );
+t6d_assert( false !== strpos( $upgrader_src, 'max-width:100%; box-sizing:border-box;' ), 'rollback select constrained to mobile container width' );
+t6d_assert( false !== strpos( $upgrader_src, "(string) \$manifest['artifact_version']" ), 'success messages identify full artifact_version rather than ambiguous base version' );
+
 echo 'Sagnis #95 (6D) core-upgrader tests passed (' . $GLOBALS['tests_run'] . ' assertions).' . "\n";
