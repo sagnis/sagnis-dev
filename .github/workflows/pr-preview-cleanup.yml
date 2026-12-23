@@ -4,8 +4,11 @@ name: Preview - Cleanup
 # prerelease. Never touches any other release or any asset whose name does not
 # match the strict preview asset pattern.
 
+# Use pull_request_target so closed fork PRs also receive a write token for asset
+# deletion. This job never checks out PR code and only calls GitHub APIs to delete
+# strictly named preview assets from ci-artifacts.
 on:
-  pull_request:
+  pull_request_target:
     types: [ closed ]
   schedule:
     - cron: '37 4 * * *'
@@ -58,6 +61,7 @@ jobs:
 
           pr_states = {}
           deleted = 0
+          delete_errors = 0
           for name, created_at in assets:
               m = pattern.match(name or '')
               if not m:
@@ -84,6 +88,9 @@ jobs:
                   deleted += 1
               else:
                   print(f'::warning::Could not delete {name}: {del_run.stderr.strip()}')
+                  delete_errors += 1
 
-          print(f'Cleanup complete. Removed {deleted} preview asset(s).')
+          print(f'Cleanup complete. Removed {deleted} preview asset(s), {delete_errors} failure(s).')
+          if delete_errors:
+              raise SystemExit(1)
           PY
