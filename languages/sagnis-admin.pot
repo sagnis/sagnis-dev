@@ -44,7 +44,7 @@ msgstr ""
 msgid "Alpha"
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:1493
+#: src/wp-includes/sagnis/core-upgrader.php:1495
 msgid "An unexpected error interrupted the update; temporary staging files are being cleaned up."
 msgstr ""
 
@@ -52,19 +52,19 @@ msgstr ""
 msgid "Artifact version"
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:587
+#: src/wp-includes/sagnis/core-upgrader.php:589
 msgid "Automatic Sagnis updates are controlled by the SAGNIS_AUTO_CORE_UPDATES configuration constant."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:490
+#: src/wp-includes/sagnis/core-upgrader.php:492
 msgid "Automatic Sagnis updates are now enabled on your selected channel. WordPress.org core auto-updates remain disabled."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:491
+#: src/wp-includes/sagnis/core-upgrader.php:493
 msgid "Automatic Sagnis updates have been disabled."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:594
+#: src/wp-includes/sagnis/core-upgrader.php:596
 msgid "Automatically install verified Sagnis updates from my selected channel"
 msgstr ""
 
@@ -144,23 +144,23 @@ msgid "Core updates are performed manually using a verified release ZIP. Automat
 msgstr ""
 
 #. translators: %s: core upgrader error code.
-#: src/wp-includes/sagnis/core-upgrader.php:1372
+#: src/wp-includes/sagnis/core-upgrader.php:1374
 msgid "Core_Upgrader could not apply the verified package (error: %s)."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:940
+#: src/wp-includes/sagnis/core-upgrader.php:942
 msgid "Could not create a private staging directory for the update package."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:946
+#: src/wp-includes/sagnis/core-upgrader.php:948
 msgid "Could not create a staging file for the update package."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:762
+#: src/wp-includes/sagnis/core-upgrader.php:764
 msgid "Could not retrieve the signed build manifest from an allowlisted source."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:817
+#: src/wp-includes/sagnis/core-upgrader.php:819
 msgid "Current channel yank policy could not be verified, so rollback is paused for safety. No files were changed."
 msgstr ""
 
@@ -173,24 +173,24 @@ msgstr ""
 msgid "Download verified ZIP"
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:884
+#: src/wp-includes/sagnis/core-upgrader.php:886
 msgid "Downloaded package SHA-256 checksum does not match the signed manifest. Installation aborted before unpacking."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:879
+#: src/wp-includes/sagnis/core-upgrader.php:881
 msgid "Downloaded package size does not match the signed manifest. Installation aborted before unpacking."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:634
+#: src/wp-includes/sagnis/core-upgrader.php:636
 msgid "Every selected artifact is downloaded only from canonical signed-manifest URLs, verified with Ed25519, and refused if yanked or if its database schema is older than the current database (WordPress database migrations are not reversed automatically)."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:1426
+#: src/wp-includes/sagnis/core-upgrader.php:1428
 msgid "Files were updated, but the WordPress database upgrade step did not complete cleanly. Run the database upgrader manually from wp-admin/upgrade.php before continuing."
 msgstr ""
 
 #. translators: %s: verification status reason.
-#: src/wp-includes/sagnis/core-upgrader.php:693
+#: src/wp-includes/sagnis/core-upgrader.php:695
 msgid "Fresh signed release information could not be verified (%s). No files were changed."
 msgstr ""
 
@@ -202,7 +202,7 @@ msgstr ""
 msgid "Gutenberg digest"
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:932
+#: src/wp-includes/sagnis/core-upgrader.php:934
 msgid "HTTP transport is unavailable for package download."
 msgstr ""
 
@@ -222,11 +222,11 @@ msgstr ""
 msgid "Install %s importer now"
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:633
+#: src/wp-includes/sagnis/core-upgrader.php:635
 msgid "Install selected build"
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:1388
+#: src/wp-includes/sagnis/core-upgrader.php:1390
 msgid "Installed build metadata does not match the signed target manifest after file copy."
 msgstr ""
 
@@ -235,7 +235,7 @@ msgstr ""
 msgid "Installed version %1$s, Build ID %2$s on %3$s."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:751
+#: src/wp-includes/sagnis/core-upgrader.php:753
 msgid "Invalid artifact version selected for rollback. No files were changed."
 msgstr ""
 
@@ -243,12 +243,12 @@ msgstr ""
 msgid "Invalid update channel selected."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:670
+#: src/wp-includes/sagnis/core-upgrader.php:672
 msgid "Invalid update target specification."
 msgstr ""
 
 #. translators: 1: UTC timestamp, 2: result code.
-#: src/wp-includes/sagnis/core-upgrader.php:603
+#: src/wp-includes/sagnis/core-upgrader.php:605
 msgid "Last automatic update run: %1$s (result: %2$s)."
 msgstr ""
 
@@ -256,7 +256,7 @@ msgstr ""
 msgid "Links in the Toolbar at the top of the screen connect your dashboard and the front end of your site, and provide access to your profile, Sagnis documentation, and helpful administration links."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:786
+#: src/wp-includes/sagnis/core-upgrader.php:788
 msgid "Manifest version and build metadata are inconsistent."
 msgstr ""
 
@@ -276,7 +276,7 @@ msgstr ""
 msgid "Most of the time, plugins play nicely with Sagnis core and with other plugins. Sometimes, though, a plugin&#8217;s code will get in the way of another plugin, causing compatibility issues. If your site starts doing strange things, this may be the problem. Try deactivating all your plugins and re-activating them in various combinations until you isolate which one(s) caused the issue."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:597
+#: src/wp-includes/sagnis/core-upgrader.php:599
 msgid "Off by default. Stable automatic updates only install patch builds on the same major.minor line; Alpha and Beta install newer builds from the same channel. Never crosses channels."
 msgstr ""
 
@@ -289,43 +289,43 @@ msgstr ""
 msgid "PHP check OK"
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:1085
+#: src/wp-includes/sagnis/core-upgrader.php:1087
 msgid "Package build metadata does not match the verified signed manifest. Installation refused."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:1081
+#: src/wp-includes/sagnis/core-upgrader.php:1083
 msgid "Package build-info.php is invalid."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:1093
+#: src/wp-includes/sagnis/core-upgrader.php:1095
 msgid "Package database schema version does not match the verified signed manifest."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:971 src/wp-includes/sagnis/core-upgrader.php:982
+#: src/wp-includes/sagnis/core-upgrader.php:973 src/wp-includes/sagnis/core-upgrader.php:984
 msgid "Package download failed before unpacking. No files were changed."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:975
+#: src/wp-includes/sagnis/core-upgrader.php:977
 msgid "Package download returned an unexpected HTTP status. No files were changed."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:1125
+#: src/wp-includes/sagnis/core-upgrader.php:1127
 msgid "Package identity mismatch during Sagnis apply; refusing unexpected package source."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:1070
+#: src/wp-includes/sagnis/core-upgrader.php:1072
 msgid "Package is missing required Sagnis core directories."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:1075
+#: src/wp-includes/sagnis/core-upgrader.php:1077
 msgid "Package is missing required Sagnis core files."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:1066
+#: src/wp-includes/sagnis/core-upgrader.php:1068
 msgid "Package must contain a top-level wordpress/ directory; plugin or theme archives are refused."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:1090
+#: src/wp-includes/sagnis/core-upgrader.php:1092
 msgid "Package version.php database schema metadata is invalid."
 msgstr ""
 
@@ -347,7 +347,7 @@ msgstr ""
 msgid "Release version %s is available for your selected channel."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:678
+#: src/wp-includes/sagnis/core-upgrader.php:680
 msgid "Requested version or Build ID is invalid."
 msgstr ""
 
@@ -355,12 +355,12 @@ msgstr ""
 msgid "Review on the Updates screen"
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:623
+#: src/wp-includes/sagnis/core-upgrader.php:625
 msgid "Rollback or reinstall an earlier Sagnis build:"
 msgstr ""
 
 #. translators: 1: target database schema version, 2: current database schema version.
-#: src/wp-includes/sagnis/core-upgrader.php:855
+#: src/wp-includes/sagnis/core-upgrader.php:857
 msgid "Rollback refused: this build uses database schema version %1$s, older than your current database schema version %2$s. WordPress database migrations are not reversed automatically by file swaps; restore a database backup to roll back safely. No files were changed."
 msgstr ""
 
@@ -379,7 +379,7 @@ msgid "Sagnis %1$s · %2$s (WordPress %3$s compatibility)"
 msgstr ""
 
 #. translators: %s: installed target base version.
-#: src/wp-includes/sagnis/core-upgrader.php:1471
+#: src/wp-includes/sagnis/core-upgrader.php:1473
 msgid "Sagnis %s has been updated to the verified signed build successfully."
 msgstr ""
 
@@ -387,7 +387,7 @@ msgstr ""
 msgid "Sagnis Core Updates"
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:579
+#: src/wp-includes/sagnis/core-upgrader.php:581
 msgid "Sagnis Rollback and Automatic Updates"
 msgstr ""
 
@@ -400,7 +400,7 @@ msgid "Sagnis artifact version"
 msgstr ""
 
 #. translators: %s: installed target base version.
-#: src/wp-includes/sagnis/core-upgrader.php:1476
+#: src/wp-includes/sagnis/core-upgrader.php:1478
 msgid "Sagnis build %s has been restored/reinstalled from a verified signed manifest."
 msgstr ""
 
@@ -425,7 +425,7 @@ msgstr ""
 msgid "Sagnis is an enhancement layer on top of WordPress Core: it keeps familiar publishing tools while removing dashboard clutter and unnecessary background requests. Core updates are manual in this alpha, and plugin and theme updates work normally. Learn what changes and why on the <a href=\"https://example.test/wp-admin/about.php\">About Sagnis</a> screen (or click the &#8220;Help&#8221; tab above for screen-specific help)."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:595
+#: src/wp-includes/sagnis/core-upgrader.php:597
 msgid "Save automatic update setting"
 msgstr ""
 
@@ -433,7 +433,7 @@ msgstr ""
 msgid "Save channel"
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:682
+#: src/wp-includes/sagnis/core-upgrader.php:684
 msgid "Select an update channel before installing a Sagnis update."
 msgstr ""
 
@@ -441,7 +441,7 @@ msgstr ""
 msgid "Select an update channel to receive build offers. Until you choose, Sagnis will not show a core update offer."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:701
+#: src/wp-includes/sagnis/core-upgrader.php:703
 msgid "Signed channel pointer does not match the selected update channel."
 msgstr ""
 
@@ -449,15 +449,15 @@ msgstr ""
 msgid "Signed manifest SHA-256:"
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:771
+#: src/wp-includes/sagnis/core-upgrader.php:773
 msgid "Signed manifest artifact version does not match the requested artifact."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:781
+#: src/wp-includes/sagnis/core-upgrader.php:783
 msgid "Signed rollback manifest could not be verified."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:323
+#: src/wp-includes/sagnis/core-upgrader.php:325
 msgid "Sorry, you are not allowed to update this site."
 msgstr ""
 
@@ -492,7 +492,7 @@ msgstr ""
 msgid "The current target build is restricted by signed release policy (yanked build or minimum-safe policy) and is not offered."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:704
+#: src/wp-includes/sagnis/core-upgrader.php:706
 msgid "The freshly verified channel target does not match the requested version and Build ID. No files were changed."
 msgstr ""
 
@@ -500,11 +500,11 @@ msgstr ""
 msgid "The left-hand navigation menu provides links to all administration screens, with submenu items displayed on hover. You can minimize this menu to a narrow icon strip by clicking on the Collapse Menu arrow at the bottom."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:330
+#: src/wp-includes/sagnis/core-upgrader.php:332
 msgid "The security token for this update action is missing or invalid. No files were changed."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:824
+#: src/wp-includes/sagnis/core-upgrader.php:826
 msgid "The selected build has been yanked on this channel and cannot be installed for rollback."
 msgstr ""
 
@@ -512,15 +512,15 @@ msgstr ""
 msgid "The signed channel pointer is expired and could not be refreshed from a trusted mirror. Update offers are paused until a fresh signed pointer is available."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:929
+#: src/wp-includes/sagnis/core-upgrader.php:931
 msgid "The signed manifest package URL is not on an allowlisted HTTPS host."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:873
+#: src/wp-includes/sagnis/core-upgrader.php:875
 msgid "The staged update package is missing."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:728
+#: src/wp-includes/sagnis/core-upgrader.php:730
 msgid "The target is not newer than the installed build or is not eligible for a forward update."
 msgstr ""
 
@@ -529,15 +529,15 @@ msgid "The update channel is controlled by the SAGNIS_UPDATE_CHANNEL configurati
 msgstr ""
 
 #. translators: %s: minimum required PHP version.
-#: src/wp-includes/sagnis/core-upgrader.php:719 src/wp-includes/sagnis/core-upgrader.php:793
+#: src/wp-includes/sagnis/core-upgrader.php:721 src/wp-includes/sagnis/core-upgrader.php:795
 msgid "This Sagnis build requires PHP %s or newer. No files were changed."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:725
+#: src/wp-includes/sagnis/core-upgrader.php:727
 msgid "This build is blocked by signed channel policy (yanked or minimum-safe restriction)."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:326
+#: src/wp-includes/sagnis/core-upgrader.php:328
 msgid "This update action requires a POST request."
 msgstr ""
 
@@ -545,11 +545,11 @@ msgstr ""
 msgid "Though the terms refer to two different concepts, in practice, they can be the same address or different. For example, you can have the core Sagnis installation files in the root directory (<code>https://example.com</code>), in which case the two URLs would be the same. Or the <a href=\"%s\">Sagnis files can be in a subdirectory</a> (<code>https://example.com/sagnis</code>). In that case, the Sagnis URL and the site URL would be different."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:746
+#: src/wp-includes/sagnis/core-upgrader.php:748
 msgid "Unknown Sagnis update mode."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:1062
+#: src/wp-includes/sagnis/core-upgrader.php:1064
 msgid "Unpacked package directory is invalid."
 msgstr ""
 
@@ -575,15 +575,15 @@ msgstr ""
 msgid "Update to Sagnis %s"
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:1238
+#: src/wp-includes/sagnis/core-upgrader.php:1240
 msgid "Verified Sagnis updates require Ed25519 signature verification, which is unavailable because neither PHP Sodium nor the sodium_compat library is working on this server. No download or installation was attempted."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:707
+#: src/wp-includes/sagnis/core-upgrader.php:709
 msgid "Verified manifest and channel pointer target identifiers do not match."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:582
+#: src/wp-includes/sagnis/core-upgrader.php:584
 msgid "Verified native updates are unavailable because Ed25519 verification (PHP Sodium or sodium_compat) is not working on this server. Signature verification is never skipped."
 msgstr ""
 
@@ -625,6 +625,6 @@ msgstr ""
 msgid "Your update channel is explicitly set to %s."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:628
+#: src/wp-includes/sagnis/core-upgrader.php:630
 msgid "current build — reinstall"
 msgstr ""

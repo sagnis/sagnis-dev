@@ -58,7 +58,9 @@ function sagnis_auto_core_updates_enabled() {
 	if ( ! function_exists( 'get_option' ) ) {
 		return false;
 	}
-	return true === get_option( 'sagnis_auto_core_updates', false );
+	$stored = get_option( 'sagnis_auto_core_updates', false );
+	// WordPress scalar option round-trip stores boolean true as '1' in wp_options.
+	return true === $stored || 1 === $stored || '1' === $stored;
 }
 
 /**

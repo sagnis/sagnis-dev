@@ -461,6 +461,13 @@ sagnis_set_auto_core_updates( false );
 t6d_assert( false === wp_next_scheduled( 'sagnis_signed_core_update' ), 'disabling clears scheduled cron event' );
 t6d_assert( false === sagnis_auto_core_updates_enabled(), 'option false resolves disabled' );
 
+// WordPress real wp_options scalar round-trip returns string '1' / '' / '0'.
+foreach ( array( array( '1', true ), array( '', false ), array( '0', false ), array( 'yes', false ), array( 1, true ) ) as $case ) {
+	$GLOBALS['options']['sagnis_auto_core_updates'] = $case[0];
+	t6d_assert( $case[1] === sagnis_auto_core_updates_enabled(), 'auto-update boolean option DB round-trip value ' . json_encode( $case[0] ) . ' resolves ' . ( $case[1] ? 'true' : 'false' ) );
+}
+$GLOBALS['options']['sagnis_auto_core_updates'] = false;
+
 $GLOBALS['http_calls'] = array();
 $cron_off = sagnis_handle_signed_core_update_cron();
 $GLOBALS['t6d_last_debug'] = $cron_off;
