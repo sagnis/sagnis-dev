@@ -1,0 +1,121 @@
+# Sagnis text-domain template for 'sagnis-admin' — GPL-2.0-or-later (see LICENSE).
+# Copyright (C) Sagnis Contributors and WordPress contributors.
+# Do not edit by hand; regenerate with: php tools/i18n/make-pot.php
+msgid ""
+msgstr ""
+"Project-Id-Version: Sagnis\n"
+"Report-Msgid-Bugs-To: https://github.com/sagnis/sagnis-dev/issues\n"
+"POT-Creation-Date: 2026-01-01 00:00+0000\n"
+"Language-Team: Sagnis Contributors\n"
+"Language: en_US\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Domain: sagnis-admin\n"
+"X-License: GPL-2.0-or-later\n"
+
+#: sagnis-catalog-override
+msgid "<a href=\"%1$s\">Learn more about Sagnis</a> (WordPress compatibility %2$s)."
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "<strong>At a Glance</strong> &mdash; Displays a summary of the content on your site and identifies your active theme. Your footer and the Updates screen show the Sagnis release version separately from WordPress compatibility."
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "<strong>Sagnis Core</strong> &mdash; Core updates are installed manually by downloading and installing a verified Sagnis release ZIP from GitHub Releases (check its SHA-256 checksum first). Plugin and theme updates can be run from this screen."
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "A Sagnis core update may be available from Sagnis Releases."
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "About Sagnis"
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "Core Constants"
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "Core auto-updates are disabled in Sagnis and core updates are performed manually with verified release ZIPs. Auto-updates can be enabled per plugin or theme from their respective screens, and are disabled by default on new installs. Auto-updates depend on the WP-Cron task scheduling system."
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "Core updates are performed manually from verified Sagnis releases."
+msgstr ""
+
+#: src/wp-includes/sagnis/core-updates.php:143
+msgid "Core updates are performed manually using a verified release ZIP. Automatic and WordPress.org core replacement updates are disabled; plugin and theme updates remain available."
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "If this is a local website, you can set the WP_ENVIRONMENT_TYPE environment variable or constant in wp-config.php as %2$s to enable application passwords."
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "If you want to run multiple installations in a single database, change this."
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "In earlier versions of this platform, all importers were built-in. They are now separate plugins since most people only use them once or infrequently."
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "Install %s importer now"
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "Links in the Toolbar at the top of the screen connect your dashboard and the front end of your site, and provide access to your profile, Sagnis documentation, and helpful administration links."
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "Most of the time, plugins play nicely with Sagnis core and with other plugins. Sometimes, though, a plugin&#8217;s code will get in the way of another plugin, causing compatibility issues. If your site starts doing strange things, this may be the problem. Try deactivating all your plugins and re-activating them in various combinations until you isolate which one(s) caused the issue."
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "Once you&#8217;ve saved the download file, you can use the Import function in another Sagnis or WordPress installation to import the content from this site."
+msgstr ""
+
+#: src/wp-includes/sagnis/release-check.php:481
+msgid "Sagnis Core Updates"
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "Sagnis alpha does not apply automatic core updates in the background."
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "Sagnis core does not receive automatic updates. Update Sagnis manually using a verified release ZIP."
+msgstr ""
+
+#. translators: %s: Sagnis releases URL.
+#: src/wp-includes/sagnis/core-updates.php:150
+msgid "Sagnis core updates are performed manually using a verified release ZIP. Automatic and WordPress.org core replacement updates are disabled; plugin and theme updates remain available. <a href=\"%s\">Download Sagnis releases</a>."
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "Sagnis is an enhancement layer on top of WordPress Core (<a href=\"https://example.test/wp-admin/about.php\">About Sagnis</a>) with its own release version and controlled core updates. Core is updated manually from verified Sagnis ZIPs so WordPress.org cannot overwrite it, while plugin and theme updates still run from this screen."
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "Sagnis is an enhancement layer on top of WordPress Core: it keeps familiar publishing tools while removing dashboard clutter and unnecessary background requests. Core updates are manual in this alpha, and plugin and theme updates work normally. Learn what changes and why on the <a href=\"https://example.test/wp-admin/about.php\">About Sagnis</a> screen (or click the &#8220;Help&#8221; tab above for screen-specific help)."
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "Table prefix (if you want to run more than one site in a single database)"
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "The left-hand navigation menu provides links to all administration screens, with submenu items displayed on hover. You can minimize this menu to a narrow icon strip by clicking on the Collapse Menu arrow at the bottom."
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "Though the terms refer to two different concepts, in practice, they can be the same address or different. For example, you can have the core Sagnis installation files in the root directory (<code>https://example.com</code>), in which case the two URLs would be the same. Or the <a href=\"%s\">Sagnis files can be in a subdirectory</a> (<code>https://example.com/sagnis</code>). In that case, the Sagnis URL and the site URL would be different."
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "Welcome to Sagnis, an enhancement layer on top of WordPress Core! You are installing a complete WordPress-compatible release with a quieter dashboard, fewer unnecessary calls home, and manual core updates from verified release ZIPs. This is an early alpha (1.0.0-alpha.1) with standard core language pack support and as a single site by default. Fill in the details below to get started."
+msgstr ""

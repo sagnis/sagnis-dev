@@ -12,6 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/i18n.php';
+
 require_once __DIR__ . '/brand-tokens.php';
 
 /**
@@ -34,7 +36,7 @@ function sagnis_filter_sample_data_gettext( $translation, $text ) {
 
 	$token_result = sagnis_apply_brand_token_rules( $translation, $text, $token_rules );
 	if ( null !== $token_result ) {
-		return $token_result;
+		return sagnis_i18n_t( $token_result, 'sagnis' );
 	}
 
 	// Default comment author URL uses __( 'https://wordpress.org/' ) — scope to installation context.

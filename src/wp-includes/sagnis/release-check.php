@@ -478,7 +478,7 @@ function sagnis_release_render_update_core_notice() {
 	}
 
 	echo '<div class="notice ' . esc_attr( $notice_class ) . ' inline sagnis-release-card" style="padding:12px 16px; margin:5px 20px 2px 2px;">';
-	echo '<h2 class="title" style="margin-top:0; margin-bottom:8px;">' . esc_html( 'Sagnis Core Updates' ) . '</h2>';
+	echo '<h2 class="title" style="margin-top:0; margin-bottom:8px;">' . esc_html( __( 'Sagnis Core Updates', 'sagnis-admin' ) ) . '</h2>';
 
 	if ( 'available' === $state && $latest ) {
 		echo '<p><strong>' . esc_html( sprintf( 'Sagnis %s is available for manual download.', $latest['version'] ) ) . '</strong> ';

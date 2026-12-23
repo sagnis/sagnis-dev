@@ -9,6 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/i18n.php';
+
 require_once __DIR__ . '/brand-tokens.php';
 
 /**
@@ -92,7 +94,7 @@ function sagnis_login_header_text( $text ) {
 		return isset( $theme['brand_name'] ) && '' !== $theme['brand_name'] ? (string) $theme['brand_name'] : sagnis_branding_site_name();
 	}
 	unset( $text );
-	return __( 'Sagnis' );
+	return __( 'Sagnis', 'sagnis' );
 }
 
 /**
@@ -485,7 +487,7 @@ function sagnis_filter_profile_gettext( $translation, $text ) {
 	);
 
 	if ( isset( $strings[ $text ] ) ) {
-		return $strings[ $text ];
+		return sagnis_i18n_t( $strings[ $text ], 'sagnis-admin' );
 	}
 
 	$token_rules = array(

@@ -9,6 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/i18n.php';
+
 require_once __DIR__ . '/brand-tokens.php';
 
 /**
@@ -31,11 +33,11 @@ function sagnis_filter_error_gettext( $translation, $text ) {
 
 	$token_result = sagnis_apply_brand_token_rules( $translation, $text, $token_rules );
 	if ( null !== $token_result ) {
-		return $token_result;
+		return sagnis_i18n_t( $token_result, 'sagnis' );
 	}
 
 	if ( 'Learn more about troubleshooting WordPress.' === $text ) {
-		return 'Learn more about troubleshooting your site.';
+		return sagnis_i18n_t( 'Learn more about troubleshooting your site.', 'sagnis' );
 	}
 
 	return $translation;

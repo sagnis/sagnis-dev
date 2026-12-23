@@ -1,0 +1,40 @@
+# Sagnis text-domain template for 'sagnis' — GPL-2.0-or-later (see LICENSE).
+# Copyright (C) Sagnis Contributors and WordPress contributors.
+# Do not edit by hand; regenerate with: php tools/i18n/make-pot.php
+msgid ""
+msgstr ""
+"Project-Id-Version: Sagnis\n"
+"Report-Msgid-Bugs-To: https://github.com/sagnis/sagnis-dev/issues\n"
+"POT-Creation-Date: 2026-01-01 00:00+0000\n"
+"Language-Team: Sagnis Contributors\n"
+"Language: en_US\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Domain: sagnis\n"
+"X-License: GPL-2.0-or-later\n"
+
+#: sagnis-catalog-override
+msgid "A Sagnis Commenter"
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "As a new Sagnis user, you should go to <a href=\"%s\">your dashboard</a> to delete this page and create new pages for your content. Have fun!"
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "Learn more about troubleshooting your site."
+msgstr ""
+
+#: src/wp-includes/sagnis/identity.php:97
+msgid "Sagnis"
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "Sagnis &rsaquo; Error"
+msgstr ""
+
+#: sagnis-catalog-override
+msgid "Welcome to Sagnis. This is your first post. Edit or delete it, then start writing!"
+msgstr ""

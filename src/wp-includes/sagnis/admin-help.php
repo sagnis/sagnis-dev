@@ -12,6 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/i18n.php';
+
 require_once __DIR__ . '/brand-tokens.php';
 
 /**
@@ -79,7 +81,7 @@ function sagnis_filter_admin_help_gettext( $translation, $text ) {
 		return $token_result;
 	}
 
-	return isset( $map[ $text ] ) ? $map[ $text ] : $translation;
+	return isset( $map[ $text ] ) ? sagnis_i18n_t( $map[ $text ], 'sagnis-admin' ) : $translation;
 }
 
 add_filter( 'gettext', 'sagnis_filter_admin_help_gettext', 10, 2 );

@@ -9,6 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once ABSPATH . 'wp-includes/sagnis/i18n.php';
+
 /**
  * Replaces the default WordPress release page body on about.php.
  *
@@ -418,7 +420,7 @@ function sagnis_filter_about_nav_gettext( $translation, $text ) {
 
 	if ( in_array( sagnis_current_script_basename(), array( 'credits.php', 'freedoms.php' ), true ) ) {
 		if ( sagnis_branding_is_sagnis() ) {
-			return 'About Sagnis';
+			return sagnis_i18n_t( 'About Sagnis', 'sagnis-admin' );
 		}
 		if ( sagnis_branding_is_stock() ) {
 			return $translation;
