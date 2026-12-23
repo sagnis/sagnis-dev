@@ -201,6 +201,8 @@ The Sagnis package bundles **zero plugins**: `build/wp-content/plugins/` and the
 
 Once Sagnis has gained traction and a contributor community, we plan to move toward **contribution-rooted governance**: making or influencing project decisions will require a **track record of being net-positive to the project**. That means constructive work that leaves the project better off — code, review, testing, triage, security work, documentation, and community care — rather than status, volume of noise, or purchased influence. This is a future intent, not active voting rules in current alpha builds: no voting council, rigid scoring formula, or governance seats exist today.
 
+Funding does not change this direction: sponsorships and donations do not grant governance votes, seats, or priority commitments. See [`docs/funding.md`](docs/funding.md) for Sagnis's public sponsorship and funding policy.
+
 ## Custom hook naming convention
 
 All **Sagnis-defined hooks** (both filters and actions, including custom hooks emitted from core patches in `patches/core/`) use the **`sagnis.`** prefix (e.g. `sagnis.version`, `sagnis.replace_about_body`). **This convention also applies to JavaScript hooks** if/when Sagnis introduces custom hooks via `@wordpress/hooks` (`applyFilters` / `doAction` — e.g. `applyFilters( 'sagnis.exampleFilter', ... )`, never custom `sagnis_` tags). PHP function names keep the `sagnis_` underscore prefix and are unchanged. Native WordPress hooks (PHP or JS) subscribed to by Sagnis always keep their upstream names.
