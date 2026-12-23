@@ -41,11 +41,17 @@ jobs:
       - name: Verify brand assets and core patches
         run: npm run test:sagnis
 
-      - name: Checkout pristine WordPress 7.2.0 baseline for patch forward-apply check
+      - name: Read canonical WordPress baseline metadata
+        id: baseline
+        run: |
+          echo "commit=$(php tools/sagnis/baseline.php commit)" >> "${GITHUB_OUTPUT}"
+          echo "tag=$(php tools/sagnis/baseline.php tag)" >> "${GITHUB_OUTPUT}"
+
+      - name: Checkout pristine WordPress baseline for patch forward-apply check
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           repository: WordPress/wordpress-develop
-          ref: 790d8bafc313b3d151e7bb8f0e87749a56c2038e
+          ref: ${{ steps.baseline.outputs.commit }}
           path: baseline-wordpress
           sparse-checkout: src
           persist-credentials: false

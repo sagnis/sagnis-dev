@@ -29,6 +29,7 @@ required_files=(
 	"wp-includes/sagnis/brand.php"
 	"wp-includes/sagnis/brand-tokens.php"
 	"wp-includes/sagnis/i18n.php"
+	"wp-includes/sagnis/versioning.php"
 	"wp-includes/sagnis/languages/README.txt"
 	"wp-includes/sagnis/assets/sagnis-logo.svg"
 	"wp-includes/sagnis/assets/login.css"
@@ -62,19 +63,40 @@ for file in "${required_files[@]}"; do
 	fi
 done
 
-# Release-style semver versions must match SAGNIS_VERSION in the build output so a
-# stale build tree can never be packaged under a newer release version. Non-semver
-# names used by CI and local checks (test, test-123, preview, 61verify) are exempt.
-if [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
-	sagnis_version_in_build="$(sed -n "s/.*define( *'SAGNIS_VERSION', *'\([^']*\)' *);.*/\1/p" "${BUILD_DIR}/wp-includes/sagnis/brand.php" | head -n 1)"
-	if [[ -z "${sagnis_version_in_build}" ]]; then
-		echo "Unable to read SAGNIS_VERSION from ${BUILD_DIR}/wp-includes/sagnis/brand.php." >&2
+# Version guard: base X.Y.Z or full <base>-build.<UTC> must match SAGNIS_VERSION.
+# Legacy suffix versions matching brand.php are tolerated only until #104 migrates
+# official release invocations. Non-semver test labels are exempt.
+sagnis_version_in_build="$(sed -n "s/.*define( *'SAGNIS_VERSION', *'\([^']*\)' *);.*/\1/p" "${BUILD_DIR}/wp-includes/sagnis/brand.php" | head -n 1)"
+if [[ -z "${sagnis_version_in_build}" ]]; then
+	echo "Unable to read SAGNIS_VERSION from ${BUILD_DIR}/wp-includes/sagnis/brand.php." >&2
+	exit 1
+fi
+
+package_base="${sagnis_version_in_build%%-*}"
+package_artifact="${sagnis_version_in_build}"
+package_build_id="${SAGNIS_BUILD_ID:-dev}"
+
+if [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+-build\.[0-9]{14}$ ]]; then
+	version_base="${VERSION%%-build.*}"
+	build_id_part="${VERSION#*-build.}"
+	if [[ "${version_base}" != "${sagnis_version_in_build}" ]]; then
+		echo "Package version '${VERSION}' does not match SAGNIS_VERSION '${sagnis_version_in_build}' (base mismatch)." >&2
 		exit 1
 	fi
-	if [[ "${sagnis_version_in_build}" != "${VERSION}" ]]; then
+	package_build_id="${build_id_part}"
+	package_artifact="${VERSION}"
+elif [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+	if [[ "${VERSION}" != "${sagnis_version_in_build}" ]]; then
 		echo "Package version '${VERSION}' does not match SAGNIS_VERSION '${sagnis_version_in_build}' in ${BUILD_DIR}/wp-includes/sagnis/brand.php." >&2
 		exit 1
 	fi
+	package_artifact="${VERSION}"
+elif [[ "${package_build_id}" =~ ^[0-9]{14}$ ]]; then
+	package_artifact="${sagnis_version_in_build}-build.${package_build_id}"
+fi
+
+if [[ -n "${SAGNIS_ARTIFACT_VERSION:-}" ]]; then
+	package_artifact="${SAGNIS_ARTIFACT_VERSION}"
 fi
 
 if [[ ! -d "${BUILD_DIR}/wp-content" ]]; then
@@ -115,6 +137,14 @@ trap 'rm -rf "${STAGING_DIR}"' EXIT
 rm -f "${ARCHIVE_PATH}" "${CHECKSUM_PATH}"
 cp -R "${BUILD_DIR}" "${STAGING_DIR}/wordpress"
 
+SAGNIS_PACKAGE_BASE="${package_base}" \
+SAGNIS_ARTIFACT_VERSION="${package_artifact}" \
+SAGNIS_BUILD_ID="${package_build_id}" \
+SAGNIS_BUILD_CHANNEL="${SAGNIS_BUILD_CHANNEL:-}" \
+SAGNIS_SOURCE_COMMIT="$(git rev-parse HEAD 2>/dev/null || true)" \
+SAGNIS_VERSION_PHP="${STAGING_DIR}/wordpress/wp-includes/version.php" \
+php "${ROOT_DIR}/tools/sagnis/write-build-info.php" "${STAGING_DIR}/wordpress/wp-includes/sagnis/build-info.php"
+
 (
 	cd "${STAGING_DIR}"
 	zip -q -r "${ARCHIVE_PATH}" wordpress
@@ -122,6 +152,7 @@ cp -R "${BUILD_DIR}" "${STAGING_DIR}/wordpress"
 
 unzip -tq "${ARCHIVE_PATH}"
 unzip -Z1 "${ARCHIVE_PATH}" | grep '^wordpress/wp-includes/version.php$' >/dev/null
+unzip -Z1 "${ARCHIVE_PATH}" | grep '^wordpress/wp-includes/sagnis/build-info.php$' >/dev/null
 if unzip -Z1 "${ARCHIVE_PATH}" | grep -E '^wordpress/wp-content/plugins/hello\.php$' >/dev/null; then
 	echo "Archive contains excluded Hello Dolly plugin file." >&2
 	exit 1

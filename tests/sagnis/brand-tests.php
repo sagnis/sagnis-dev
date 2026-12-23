@@ -243,7 +243,7 @@ function get_current_screen() {
 require ABSPATH . 'wp-includes/sagnis/bootstrap.php';
 
 // Version identity remains separate from $wp_version.
-__test_assert( sagnis_version() === '1.0.0-alpha.1', 'Sagnis version matches alpha release version.' );
+__test_assert( sagnis_version() === '1.0.0', 'Sagnis version matches alpha release version.' );
 __test_assert( $GLOBALS['wp_version'] === '7.2', 'WordPress version global is not modified.' );
 __test_assert( sagnis_wordpress_compatibility_version() === '7.2', 'Compatibility version is read separately.' );
 __test_assert( sagnis_asset_url( '../escape.svg' ) === includes_url( 'sagnis/assets/escape.svg' ), 'Asset helper prevents directory traversal.' );
@@ -252,7 +252,7 @@ __test_assert( sagnis_asset_url( '../escape.svg' ) === includes_url( 'sagnis/ass
 __test_assert( str_ends_with( sagnis_filter_login_title( 'Log In ‹ Test — WordPress' ), 'Sagnis' ), 'Login title ends with Sagnis.' );
 __test_assert( str_ends_with( sagnis_filter_admin_title( 'Dashboard ‹ Test — WordPress' ), 'Sagnis' ), 'Admin title ends with Sagnis.' );
 __test_assert( ! str_contains( sagnis_filter_update_footer( 'Version 7.2' ), 'Version 7.2' ), 'Footer replaces core-only version label.' );
-__test_assert( str_contains( sagnis_filter_update_footer( '' ), '1.0.0-alpha.1' ), 'Footer displays the Sagnis alpha version.' );
+__test_assert( str_contains( sagnis_filter_update_footer( '' ), '1.0.0' ), 'Footer displays the Sagnis alpha version.' );
 
 // Core update policy blocks WordPress core only.
 $pre = sagnis_block_core_version_http_requests( false, array(), 'https://api.wordpress.org/core/version-check/1.7/?version=7.2' );
@@ -337,7 +337,7 @@ ob_start();
 sagnis_render_about_body();
 $about_html = ob_get_clean();
 __test_assert( str_contains( $about_html, 'About Sagnis' ), 'About page includes Sagnis heading.' );
-__test_assert( str_contains( $about_html, '1.0.0-alpha.1' ), 'About page shows Sagnis alpha version.' );
+__test_assert( str_contains( $about_html, '1.0.0' ), 'About page shows Sagnis alpha version.' );
 __test_assert( str_contains( $about_html, 'https://sagnis.org' ), 'About page links to sagnis.org.' );
 __test_assert( str_contains( $about_html, 'https://wordpress.org/' ), 'About page keeps factual WordPress attribution.' );
 __test_assert( ! str_contains( $about_html, 's.w.org/images/core' ), 'Sagnis About page does not load upstream feature images.' );
@@ -456,7 +456,7 @@ $simulate_wp_gettext = static function ( $text ) use ( &$simulate_wp_gettext ) {
 $GLOBALS['pagenow'] = 'update-core.php';
 __test_assert( 'Sagnis Updates' === sagnis_filter_updates_screen_gettext( 'WordPress Updates', 'WordPress Updates' ), 'Updates screen heading is Sagnis Updates.' );
 $current_line = sprintf( sagnis_filter_updates_screen_gettext( '', 'Current version: %s' ), '7.2' );
-__test_assert( 'Current Sagnis version: 1.0.0-alpha.1 (WordPress compatibility 7.2)' === $current_line, 'Updates current version line reports Sagnis version and WordPress compatibility.' );
+__test_assert( 'Current Sagnis version: 1.0.0 (WordPress compatibility 7.2)' === $current_line, 'Updates current version line reports Sagnis version and WordPress compatibility.' );
 __test_assert( str_contains( sagnis_filter_updates_screen_gettext( '', 'This site will not receive automatic updates for new versions of WordPress.' ), 'Sagnis core' ), 'Auto-update status text names Sagnis core manual updates.' );
 $updates_overview = sagnis_filter_updates_screen_gettext( '', 'On this screen, you can update to the latest version of WordPress, as well as update your themes, plugins, and translations.' );
 __test_assert( str_contains( $updates_overview, 'enhancement layer on top of WordPress Core' ) && str_contains( $updates_overview, admin_url( 'about.php' ) ) && ! str_contains( $updates_overview, '%s' ), 'Updates overview help explains Sagnis and links to About Sagnis without stray placeholders.' );
@@ -496,21 +496,21 @@ __test_assert( str_contains( $privacy_text, 'Sagnis distribution services' ) && 
 __test_assert( str_contains( $privacy_text, 'gravatar.com' ) && str_contains( $privacy_text, 'sagnis.org' ), 'Sagnis privacy text covers Gravatar and Sagnis links accurately.' );
 
 $debug_info = sagnis_filter_debug_information( array( 'wp-core' => array( 'fields' => array( 'version' => array( 'label' => 'Version', 'value' => '7.2', 'debug' => '7.2' ) ) ) ) );
-__test_assert( 'Sagnis version' === $debug_info['wp-core']['fields']['sagnis_version']['label'] && '1.0.0-alpha.1' === $debug_info['wp-core']['fields']['sagnis_version']['value'], 'Site Health debug info reports Sagnis version.' );
+__test_assert( 'Sagnis version' === $debug_info['wp-core']['fields']['sagnis_version']['label'] && '1.0.0' === $debug_info['wp-core']['fields']['sagnis_version']['value'], 'Site Health debug info reports Sagnis version.' );
 __test_assert( '7.2' === $debug_info['wp-core']['fields']['version']['debug'] && str_contains( $debug_info['wp-core']['fields']['version']['label'], 'compatibility' ), 'Site Health debug info labels WordPress version as compatibility version.' );
 
 // Generator output across formats (WXR export retained).
-__test_assert( str_contains( sagnis_filter_the_generator( '', 'html' ), 'content="Sagnis 1.0.0-alpha.1"' ) && ! str_contains( sagnis_filter_the_generator( '', 'html' ), 'WordPress' ), 'HTML generator meta reports only Sagnis.' );
-__test_assert( sagnis_filter_the_generator( '', 'rss2' ) === '<generator>https://sagnis.org/?v=1.0.0-alpha.1</generator>', 'RSS2 generator tag points to Sagnis.' );
-__test_assert( sagnis_filter_the_generator( '<generator>https://wordpress.org/?v=7.2</generator>', '' ) === '<generator>https://sagnis.org/?v=1.0.0-alpha.1</generator>', 'Feed hook empty-type argument also resolves to Sagnis RSS2 generator.' );
-__test_assert( sagnis_filter_the_generator( '<!-- generator="WordPress/7.2" -->', '' ) === '<!-- generator="Sagnis/1.0.0-alpha.1" -->', 'Feed hook empty-type argument resolves HTML comment generator.' );
+__test_assert( str_contains( sagnis_filter_the_generator( '', 'html' ), 'content="Sagnis 1.0.0"' ) && ! str_contains( sagnis_filter_the_generator( '', 'html' ), 'WordPress' ), 'HTML generator meta reports only Sagnis.' );
+__test_assert( sagnis_filter_the_generator( '', 'rss2' ) === '<generator>https://sagnis.org/?v=1.0.0</generator>', 'RSS2 generator tag points to Sagnis.' );
+__test_assert( sagnis_filter_the_generator( '<generator>https://wordpress.org/?v=7.2</generator>', '' ) === '<generator>https://sagnis.org/?v=1.0.0</generator>', 'Feed hook empty-type argument also resolves to Sagnis RSS2 generator.' );
+__test_assert( sagnis_filter_the_generator( '<!-- generator="WordPress/7.2" -->', '' ) === '<!-- generator="Sagnis/1.0.0" -->', 'Feed hook empty-type argument resolves HTML comment generator.' );
 __test_assert( str_contains( sagnis_filter_the_generator( '', 'atom' ), '>Sagnis</generator>' ), 'Atom generator tag names Sagnis.' );
-__test_assert( str_contains( sagnis_filter_the_generator( '', 'comment' ), 'Sagnis/1.0.0-alpha.1' ), 'Comment generator tag names Sagnis.' );
+__test_assert( str_contains( sagnis_filter_the_generator( '', 'comment' ), 'Sagnis/1.0.0' ), 'Comment generator tag names Sagnis.' );
 __test_assert( 'WXR-ORIG' === sagnis_filter_the_generator( 'WXR-ORIG', 'export' ), 'WXR export generator comment is retained for compatibility.' );
 
 // HTTP User-Agent identity with compatibility suffix preserved.
 $ua = sagnis_filter_http_request_user_agent( array( 'user-agent' => 'WordPress/7.2; http://example.test' ), 'https://api.example.test/' );
-__test_assert( 'Sagnis/1.0.0-alpha.1; WordPress/7.2; http://example.test' === $ua['user-agent'], 'Default WP User-Agent reports Sagnis first and keeps WordPress compatibility token.' );
+__test_assert( 'Sagnis/1.0.0; WordPress/7.2; http://example.test' === $ua['user-agent'], 'Default WP User-Agent reports Sagnis first and keeps WordPress compatibility token.' );
 $custom_ua = sagnis_filter_http_request_user_agent( array( 'user-agent' => 'MyPlugin/1.0' ), 'https://api.example.test/' );
 __test_assert( 'MyPlugin/1.0' === $custom_ua['user-agent'], 'Custom plugin User-Agent is not altered.' );
 
@@ -529,7 +529,7 @@ add_filter(
 );
 $feed_result = apply_filters( 'the_generator', '<generator>https://wordpress.org/?v=7.2</generator>', '' );
 __test_assert( 'rss2' === $captured_type && '' === $captured_core_type, 'sagnis.the_generator supplies resolved rss2 type alongside raw empty core type.' );
-__test_assert( $feed_result === '<generator>https://sagnis.org/?v=1.0.0-alpha.1</generator>', 'sagnis.the_generator returns filterable Sagnis generator markup.' );
+__test_assert( $feed_result === '<generator>https://sagnis.org/?v=1.0.0</generator>', 'sagnis.the_generator returns filterable Sagnis generator markup.' );
 
 
 // Error and fatal-error branding.
@@ -583,7 +583,7 @@ __test_assert( str_contains( $contribute_page_html, 'Contribute to Sagnis' ) && 
 $readme_html = file_get_contents( __DIR__ . '/../../src/readme.html' );
 __test_assert( str_contains( $readme_html, '<title>Sagnis &#8250; ReadMe</title>' ) && str_contains( $readme_html, 'license.txt' ) && ! str_contains( $readme_html, 'Matt Mullenweg' ) && ! str_contains( $readme_html, 'HelpHub' ), 'readme.html is Sagnis-branded with license attribution preserved.' );
 __test_assert( str_contains( $readme_html, '<p class="readme-subtitle">An enhancement layer on top of WordPress Core.</p>' ) && ! str_contains( $readme_html, 'earthy' ), 'readme.html tagline uses enhancement-layer positioning without palette pitch.' );
-__test_assert( str_contains( $readme_html, 'WordPress 7.2 compatibility' ) && str_contains( $readme_html, '1.0.0-alpha.1' ) && str_contains( $readme_html, 'zero plugins' ) && str_contains( $readme_html, 'not shipped in this alpha' ), 'readme.html About section covers version mapping, compatibility, zero bundled plugins, and roadmap honesty.' );
+__test_assert( str_contains( $readme_html, 'WordPress 7.2 compatibility' ) && str_contains( $readme_html, '1.0.0' ) && str_contains( $readme_html, 'zero plugins' ) && str_contains( $readme_html, 'not shipped in this alpha' ), 'readme.html About section covers version mapping, compatibility, zero bundled plugins, and roadmap honesty.' );
 __test_assert( str_contains( $readme_html, 'not endorsed by or affiliated with the WordPress Foundation' ), 'readme.html keeps non-affiliation and trademark attribution.' );
 
 // Repo-facing intro alignment in SAGNIS.md and README.md.
@@ -592,7 +592,7 @@ $sagnis_md = file_get_contents( __DIR__ . '/../../SAGNIS.md' );
 $readme_md = file_get_contents( __DIR__ . '/../../README.md' );
 __test_assert( str_contains( $sagnis_md, $shared_definition ) && str_contains( $readme_md, $shared_definition ), 'SAGNIS.md and README.md share the canonical enhancement-layer definition.' );
 __test_assert( str_contains( $sagnis_md, '## Governance direction' ) && str_contains( $sagnis_md, 'net-positive to the project' ) && str_contains( $sagnis_md, 'not active voting rules in current alpha builds' ), 'SAGNIS.md documents future contribution-rooted governance honestly.' );
-__test_assert( str_contains( $sagnis_md, '616b106293ce00eda335743991c001e58e8f3db3' ) && str_contains( $sagnis_md, '1.0.0-alpha.1' ), 'SAGNIS.md keeps Gutenberg lock and Sagnis version mapping intact.' );
+__test_assert( str_contains( $sagnis_md, '616b106293ce00eda335743991c001e58e8f3db3' ) && str_contains( $sagnis_md, '1.0.0' ), 'SAGNIS.md keeps Gutenberg lock and Sagnis version mapping intact.' );
 
 
 $GLOBALS['pagenow'] = 'site-health.php';

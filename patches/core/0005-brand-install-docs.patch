@@ -1,5 +1,5 @@
 diff --git a/src/readme.html b/src/readme.html
-index 2cd597f..c4f2e5d 100644
+index 2cd597f..96e9b5c 100644
 --- a/src/readme.html
 +++ b/src/readme.html
 @@ -4,95 +4,89 @@
@@ -39,7 +39,7 @@ index 2cd597f..c4f2e5d 100644
 +	<li><strong>Upstream bug fixes sooner:</strong> Sagnis ships compatibility-preserving fixes for stalled WordPress core bugs ahead of upstream release cycles, including guards against the <code>wp_update_plugins()</code> missing-<code>no_update</code> fatal.</li>
 +	<li><strong>Full ecosystem compatibility:</strong> plugins, themes, blocks, hooks, APIs, and WXR formats keep working. Bundled WordPress themes are unmodified and the package bundles zero plugins; plugins and themes from WordPress.org keep their own names, branding, and attribution. Sagnis branding is simply the identity of its own release package.</li>
 +</ul>
-+<p>This package is <strong>Sagnis 1.0.0-alpha.1</strong> on <strong>WordPress 7.2 compatibility</strong>. Early alpha builds default to English (<code>en_US</code>) and install as a single site by default, with standard WordPress core language packs available to install; core updates are manual verified ZIPs. Roadmap direction on the way to 1.0 (not shipped in this alpha) includes multisite under the hood for every site (#48), native multilingual content publishing on that foundation (#49), and rebasing promptly onto the latest stable WordPress core (#28). Restoring stock WordPress UI language packs (#74, part of #7) restores a standard core feature rather than adding a new one; Sagnis-authored locale catalogs follow in beta.1.</p>
++<p>This package is <strong>Sagnis 1.0.0</strong> on <strong>WordPress 7.2 compatibility</strong>. Early alpha builds default to English (<code>en_US</code>) and install as a single site by default, with standard WordPress core language packs available to install; core updates are manual verified ZIPs. Roadmap direction on the way to 1.0 (not shipped in this alpha) includes multisite under the hood for every site (#48), native multilingual content publishing on that foundation (#49), and rebasing promptly onto the latest stable WordPress core (#28). Restoring stock WordPress UI language packs (#74, part of #7) restores a standard core feature rather than adding a new one; Sagnis-authored locale catalogs follow in beta.1.</p>
  
 -<h2>Installation: Famous 5-minute install</h2>
 +<h2>Installation: 5-minute install</h2>

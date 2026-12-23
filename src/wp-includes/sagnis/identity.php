@@ -216,19 +216,23 @@ function sagnis_filter_admin_footer_text() {
 function sagnis_filter_update_footer( $content ) {
 	unset( $content );
 
+	$channel_label = function_exists( 'sagnis_channel_display_label' ) ? sagnis_channel_display_label() : '';
+	$suffix        = '' !== $channel_label ? ' · ' . $channel_label : '';
+	$compat        = sagnis_wordpress_compatibility_version();
+
 	if ( sagnis_branding_is_stock() ) {
-		return esc_html( sprintf( 'Release %1$s (WordPress %2$s compatibility)', sagnis_version(), sagnis_wordpress_compatibility_version() ) );
+		return esc_html( sprintf( 'Release %1$s%2$s (WordPress %3$s compatibility)', sagnis_version(), $suffix, $compat ) );
 	}
 	if ( ! sagnis_branding_is_sagnis() ) {
 		$theme = sagnis_branding_theme();
-		return esc_html( $theme['brand_name'] . ' ' . sagnis_version() . ' (WordPress compatibility ' . sagnis_wordpress_compatibility_version() . ')' );
+		return esc_html( $theme['brand_name'] . ' ' . sagnis_version() . $suffix . ' (WordPress compatibility ' . $compat . ')' );
 	}
 
 	return sprintf(
-		/* translators: 1: Sagnis version, 2: WordPress compatibility version. */
-		esc_html__( 'Sagnis %1$s (WordPress %2$s compatibility)' ),
+		esc_html__( 'Sagnis %1$s · %2$s (WordPress %3$s compatibility)', 'sagnis-admin' ),
 		esc_html( sagnis_version() ),
-		esc_html( sagnis_wordpress_compatibility_version() )
+		esc_html( $channel_label ),
+		esc_html( $compat )
 	);
 }
 
@@ -523,6 +527,19 @@ function sagnis_filter_debug_information( $info ) {
 			'value' => sagnis_version(),
 			'debug' => sagnis_version(),
 		);
+		if ( function_exists( 'sagnis_version_metadata' ) ) {
+			$meta = sagnis_version_metadata();
+			$info['wp-core']['fields']['sagnis_artifact_version'] = array(
+				'label' => __( 'Sagnis artifact version', 'sagnis-admin' ),
+				'value' => sagnis_artifact_version(),
+				'debug' => sagnis_artifact_version(),
+			);
+			$info['wp-core']['fields']['sagnis_build'] = array(
+				'label' => __( 'Sagnis build and channel', 'sagnis-admin' ),
+				'value' => 'Build ' . $meta['build_id'] . ' · ' . sagnis_channel_display_label(),
+				'debug' => wp_json_encode( $meta ),
+			);
+		}
 	}
 
 	return $info;

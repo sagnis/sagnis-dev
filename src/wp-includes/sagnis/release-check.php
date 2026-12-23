@@ -460,6 +460,13 @@ function sagnis_release_render_update_core_notice() {
 		return;
 	}
 
+	// New rollout model: channel is explicit and never inferred. Until #104 supplies
+	// per-channel feeds, unset preferences render a prompt and no update offer.
+	if ( function_exists( 'sagnis_get_update_channel' ) && '' === sagnis_get_update_channel() ) {
+		echo sagnis_unset_channel_notice_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- helper escapes every field.
+		return;
+	}
+
 	$current  = sagnis_version();
 	$compat   = sagnis_wordpress_compatibility_version();
 	$result   = sagnis_get_release_status( false );
@@ -479,6 +486,9 @@ function sagnis_release_render_update_core_notice() {
 
 	echo '<div class="notice ' . esc_attr( $notice_class ) . ' inline sagnis-release-card" style="padding:12px 16px; margin:5px 20px 2px 2px;">';
 	echo '<h2 class="title" style="margin-top:0; margin-bottom:8px;">' . esc_html( __( 'Sagnis Core Updates', 'sagnis-admin' ) ) . '</h2>';
+	if ( function_exists( 'sagnis_version_details_html' ) ) {
+		echo sagnis_version_details_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- helper escapes every field.
+	}
 
 	if ( 'available' === $state && $latest ) {
 		echo '<p><strong>' . esc_html( sprintf( 'Sagnis %s is available for manual download.', $latest['version'] ) ) . '</strong> ';
@@ -560,6 +570,9 @@ function sagnis_release_render_update_core_notice() {
 function sagnis_release_render_neutral_update_core_notice( $current, $compat, $state, $latest, $result, $notice_class ) {
 	echo '<div class="notice ' . esc_attr( $notice_class ) . ' inline sagnis-release-card" style="padding:12px 16px; margin:5px 20px 2px 2px;">';
 	echo '<h2 class="title" style="margin-top:0; margin-bottom:8px;">' . esc_html( 'Manual Core Updates' ) . '</h2>';
+	if ( function_exists( 'sagnis_version_details_html' ) ) {
+		echo sagnis_version_details_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- helper escapes every field.
+	}
 
 	if ( 'available' === $state && $latest ) {
 		echo '<p><strong>' . esc_html( sprintf( 'Release version %s is available for manual download.', $latest['version'] ) ) . '</strong> ';
