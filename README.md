@@ -12,6 +12,16 @@ This repository contains the Sagnis-owned **WordPress `7.2.0` source baseline** 
 - **Licensing and attribution:** WordPress core is licensed under the GNU GPL version 2 or later (see `src/license.txt`), with copyright and upstream contributor attribution preserved. Sagnis-owned code is likewise licensed under the **GNU GPL version 2 or later (GPL-2.0-or-later)** (see the root [`LICENSE`](LICENSE) file). Bundled themes (and plugins or themes installed later from WordPress.org; the package ships zero plugins) retain their own licenses and upstream attribution. License notices for bundled third-party code remain in their respective directories.
 - **Source offer and reproducible builds:** complete source, build scripts, pinned dependency locks, and Sagnis-specific patches are published in this public repository. See [SAGNIS.md](SAGNIS.md) (`npm ci` and `npm run build`) to build the corresponding production installation from source.
 
+## Reporting bugs, requesting features, and contributing
+
+Sagnis development happens on GitHub in this repository (no WordPress Trac ticket is required for Sagnis issues or pull requests):
+
+- **Report a bug:** open a [bug report](https://github.com/sagnis/sagnis-dev/issues/new?template=bug_report.md) with Sagnis version/Build ID, WordPress compatibility version, environment, reproduction steps, and whether it also happens on unmodified WordPress.
+- **Request a feature:** open a [feature request](https://github.com/sagnis/sagnis-dev/issues/new?template=feature_request.md) describing the problem/use case and why plugins or existing hooks cannot deliver it.
+- **Upstream WordPress bugs:** non-security core defects that reproduce on unmodified WordPress can be tracked via our [Upstream WordPress issue candidate](https://github.com/sagnis/sagnis-dev/issues/new?template=upstream.md) template (`upstream` label) for coordinated Trac forwarding.
+- **Security vulnerabilities:** report privately via [GitHub Security Advisories](https://github.com/sagnis/sagnis-dev/security/advisories/new), never in public issues or PRs. See [SECURITY.md](SECURITY.md).
+- **Contribute code:** read [CONTRIBUTING.md](CONTRIBUTING.md) for engineering rules (hooks-first, minimal pristine-baseline core patches, `sagnis.` hook prefix, ecosystem compatibility), local build/test commands (`npm run test:sagnis`), and the pull request workflow.
+
 The remainder of this file is the upstream WordPress development documentation retained for contributors.
 
 ---
