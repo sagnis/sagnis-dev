@@ -1,6 +1,6 @@
 # Sagnis versioning, rollout channels, and upstream release strategy
 
-**Status:** Approved direction; foundation #103/#104 merged, #105 branch/promotion proof in progress
+**Status:** Canonical rollout and version-train model (first Alpha build `1.0.0-build.20261223202905` published; `1.0.0` train active; signed native updater #6 merged for next `1.0.0` Alpha build)
 **Date:** 2026-12-23  
 **Scope:** Sagnis product versioning, Alpha/Beta/Stable rollout branches, build identity, WordPress/Gutenberg integration, signed update discovery, release automation, and website publication.
 
@@ -25,6 +25,8 @@ Three identifiers are kept separate:
 The same product version and, ideally, the exact same commit and ZIP artifact graduate between channels. Upstream updates do not wait for that graduation: the verified upstream delta is applied independently to every supported branch, with each branch receiving the appropriate major/minor/patch bump.
 
 Sites follow their selected channel's signed pointer. Versions are compared within a channel's lineage, not as one global cross-channel ordering.
+
+**Version-train rule (see §3.5, authoritative):** one base SemVer `X.Y.Z` is one version train. It starts on `main`, produces **multiple immutable Alpha builds** and **multiple Beta builds** (all carrying base `X.Y.Z` and distinct UTC Build IDs), and ends in **exactly one Stable release** `vX.Y.Z`. Iterative Alpha/Beta fixes never bump `SAGNIS_VERSION` inside an unreleased train.
 
 ## 2. Goals and non-goals
 
@@ -161,11 +163,77 @@ Rules:
 - A hotfix introduced on any branch is merged forward/back into every other relevant branch so fixes are not lost during later promotions.
 - If an emergency train overtakes a prerelease candidate, that candidate may be superseded and rebased into a new build/version. Published prerelease artifacts remain immutable; stable versions are permanent promises.
 
+### 3.5 Version-train lifecycle (canonical)
+
+A **version train** is a single base product SemVer `X.Y.Z` (`SAGNIS_VERSION`) and its complete lifecycle from development on `main` through prerelease channels to its single Stable publication. This section supersedes any ambiguous wording elsewhere suggesting that every Alpha iteration, Beta promotion, or upstream patch on an unreleased train bumps `SAGNIS_VERSION`.
+
+Lifecycle summary:
+
+```text
+main (new train X.Y.Z allocated on main; docs/releases/X.Y.Z.md shared notes)
+   │  promotion PRs (multiple over train's life)
+   ▼
+alpha  (multiple immutable builds: vX.Y.Z-build.<UTC1>, vX.Y.Z-build.<UTC2>, …; prerelease: true)
+   │  promotion PRs of verified candidates
+   ▼
+beta   (multiple builds of same base X.Y.Z: vX.Y.Z-build.<UTC3>, …; prerelease: true)
+   │  final promotion PR + explicit maintainer release approval
+   ▼
+stable (exactly ONE official release for X.Y.Z: tag vX.Y.Z, prerelease: false; version closed forever)
+   │
+   ▼
+main   (next change opens a NEW train: X.Y.(Z+1), X.(Y+1).0, or X+1.0.0)
+```
+
+Rules:
+
+1. **Train allocation on `main`:** a new train's base SemVer `X.Y.Z` is allocated on `main` per change rules relative to the previous release train — feature changes bump minor (`X.(Y+1).0`), maintenance/security fix trains bump patch (`X.Y.(Z+1)`), breaking public compatibility changes bump major (`(X+1).0.0`). Upstream WordPress/Gutenberg baseline changes follow the upstream bump policy below and open a new target train when a new minor/major baseline train is required. Train code, `SAGNIS_VERSION` in `src/wp-includes/sagnis/brand.php`, and shared train notes `docs/releases/<X.Y.Z>.md` land on `main` via reviewed PRs. `main` CI packages are **test builds only**, never official channel releases (`release.yml` refuses non-dry-run releases from `main`).
+2. **Multiple Alpha builds per train:** `alpha` receives multiple immutable builds of the **same base version** over the train's life (`<base>-build.<UTC1>`, `<base>-build.<UTC2>`, …, tags `v<base>-build.<UTC>`, `prerelease: true`, pointer `channel: alpha`). Changes reach `alpha` via promotion PRs from `main`. Iterative Alpha fixes produce a **new Build ID** (new tag and new ZIP), **not** a bumped `SAGNIS_VERSION`.
+3. **Multiple Beta builds per train:** `beta` likewise receives multiple builds of the same base version promoted from verified Alpha candidates via promotion PRs (`channel: beta`, `stage: beta`, `prerelease: true`, tag `v<base>-build.<UTC>`). Promotion never changes the base version and never appends `-alpha`, `-beta`, or `-rc` to `SAGNIS_VERSION`.
+4. **Actual `release.yml` build identity behavior:** each `release.yml` run on `alpha` or `beta` builds the branch commit in that run and assigns a **fresh UTC Build ID** (`date -u +%Y%m%d%H%M%S`) and full artifact version `<base>-build.<UTC>`. Even when promoting a candidate whose features were already tested on Alpha, our branch-based `release.yml` produces its own branch build with a new Build ID (base version unchanged). Promoting a verified pointer target without rebuilding is supported by the pointer model (same immutable build manifest artifact can be referenced by another channel's signed pointer once explicitly authorized), but `release.yml` branch runs themselves always build their branch commit with a new UTC Build ID. Published artifacts and Build IDs are never reused or overwritten.
+5. **Exactly one Stable release per base version:** `stable` publishes **one** official non-draft release per base `X.Y.Z`: plain tag `vX.Y.Z`, `prerelease: false`, artifact version `<base>`, assets `sagnis-<base>.zip` and `sagnis-<base>.zip.sha256` (plus the signed `manifest.json` and `channel-pointer.json` pair — see release asset conventions). Once `vX.Y.Z` exists as a non-draft GitHub release, version `X.Y.Z` is **closed forever**: never re-released, never rebuilt under the same tag on Stable. `release.yml` enforces this at build time: its Draft creation step checks `gh release view "${TAG}"` and exits 1 if `isDraft` is not `true` ("Release ${TAG} already exists as a NON-DRAFT release. Refusing to modify or replace published releases."); it only refreshes an existing Draft on the exact current commit. Repository ruleset `30358011` additionally blocks non-fast-forward updates and branch deletion on release branches.
+6. **After Stable `X.Y.Z` ships, the next change opens a new train on `main` — only after back-to-`main` synchronization (§3.6):** first run the manual post-Stable sync PR (`vX.Y.Z` tag → `main`, ancestry check, and Alpha/Beta unmerged-commit audit in §3.6), then merge the version-train allocation PR on `main` bumping `SAGNIS_VERSION` — next maintenance/fix or servicing train `X.Y.(Z+1)`, next feature train `X.(Y+1).0`, breaking train `(X+1).0.0`. Never bump `SAGNIS_VERSION` on `main` while the current train is still open. That new train also propagates through multiple Alpha builds → multiple Beta builds → **one** new Stable release. This includes **post-Stable upstream WordPress/Gutenberg patches**: a WordPress `7.2.0 → 7.2.1` patch after Stable `v1.0.0` opens a new patch train on `main` (for example Sagnis `1.0.1` with `SAGNIS_VERSION = 1.0.1`), can be fast-tracked through rapid Alpha builds and Beta builds of `1.0.1`, and ends in **one** new Stable release `v1.0.1` — never a second release or rebuilt tag of `v1.0.0`.
+7. **Unreleased active trains and upstream deltas:**
+   - Upstream **patch** integration into an **unreleased active** `X.Y.Z` train stays inside the **same base version train**: it lands on `main` and propagates as new Alpha/Beta builds (new UTC Build IDs) with unchanged `SAGNIS_VERSION`, while signed manifest `change` metadata still records the upstream `patch` classification accurately.
+   - Upstream **minor or major** baseline upgrades require deliberate new target train allocation on `main` (never smuggled into a patch or hidden inside a Beta promotion of an unrelated train). For prerelease trains, maintainers explicitly decide whether the active train's target baseline moves (re-allocating `SAGNIS_VERSION` on `main` only as an explicit maintainer re-baseline of that still-unreleased train, distinct from normal iteration or from opening the *next* train after Stable, which follows §3.6) or a new train is opened; committed train notes record the exact upstream tag/commit transition for every build.
+8. **Shared notes vs immutable published notes:** `docs/releases/<base>.md` on `main` is the **shared train notes source** for all builds of base `<base>` (multiple Alpha builds, multiple Beta builds, and Stable). It may be updated via reviewed PRs on `main` **while the train is still prerelease** so later builds document real capabilities. It is **frozen at Stable publication** and never edited after Stable `v<base>` publishes. Separately, **published GitHub Release notes** on non-draft GitHub releases are immutable snapshots: `release.yml` copies `docs/releases/<base>.md` into a temporary Draft file and appends a build-identity/SHA-256 block, and never modifies non-draft release notes. First published Alpha `v1.0.0-build.20261223202905` keeps its historical published GitHub Release notes even though `docs/releases/1.0.0.md` on `main` now documents the whole `1.0.0` train including later signed builds.
+9. **Per-artifact capability (`update_mode`):** two builds on the same base train can have different update capabilities. For example first Alpha `1.0.0-build.20261223202905` updates manually (`update_mode: manual`, no signed release assets), while later `1.0.0-build.<new>` builds support signed native updates (`update_mode: signed-native`, with `manifest.json` and `channel-pointer.json` assets). Clients discover capabilities via signed pointers/manifests; the website derives `update_mode` **per release record from actual release assets** (never from base version alone), and never rewrites old `1.0.0-build.20261223202905` copy to claim native updates.
+
+### 3.6 Post-Stable synchronization back to `main` before opening a new train
+
+**Question answered:** *How does `main` get all the changes from upper channels before starting a new train?*
+
+1. **Normal rule — `main` is the source of all accepted code changes.** Channel branches (`alpha`, `beta`, `stable`) receive code via promotion merge PRs from lower branches (`main → alpha`, `alpha → beta` or reviewed candidate PRs, `beta → stable`); avoid direct code commits on channel branches. Merge commits created by promotions on channel branches do not introduce feature source that was not already on `main`. **Exception handling:** if a hotfix, notes adjustment, or release/build adjustment *is* committed directly on a channel branch (for example a Beta-only QA fix committed to `beta`, or a release-prep commit merged only into `alpha`/`stable`), it **must** be back-merged or cherry-picked via PR into `main` **before** (or as part of) the new-train preparation. Accepted fixes are never left living only on a channel branch.
+2. **When to run post-Stable synchronization:** immediately after Stable `vX.Y.Z` is published and verified (or on an explicit maintainer decision to close an unreleased train). Steps:
+   - **Sync PR `vX.Y.Z` tag → `main`:** open a PR merging the published Stable tag `vX.Y.Z` (or verified `stable` branch commit equal to that tag's commit) into `main`. This brings into `main` the exact release commit, any release-prep/notes changes merged into `stable`, and all fixes promoted forward into `stable` (plus earlier forward-merge topology). Resolve any merge conflicts by PR review without reverting accepted `main` or release fixes.
+   - **Ancestry and CI gate:** after the sync PR merges, verify tag ancestry and green `main` CI:
+
+     ```bash
+     git fetch origin --tags
+     git fetch origin main
+     git merge-base --is-ancestor vX.Y.Z origin/main && echo "vX.Y.Z is an ancestor of origin/main"
+     # Confirm latest origin/main commit has green package.yml CI:
+     gh run list --repo sagnis/sagnis-dev --workflow package.yml --branch main --commit "$(git rev-parse origin/main)" --limit 5
+     ```
+
+   - **Audit Alpha/Beta commits not yet in `main`:** run and attach to the sync/closing PR (or a closing tracking comment) the commit lists present on `alpha` and `beta` but **not** in `main`:
+
+     ```bash
+     git fetch origin alpha beta
+     git log --oneline origin/main..origin/alpha
+     git log --oneline origin/main..origin/beta
+     ```
+
+     Do **not** blindly merge unreviewed or unpromoted experimental commits from `alpha`/`beta` into the next train. For each listed commit, explicitly decide and record: (a) intentional pending bugfix, docs/notes adjustment, or release adjustment → back-merge or cherry-pick via reviewed PR into `main` **before** train allocation; or (b) intentionally abandoned/superseded experiment → document explicitly in the sync report as **excluded** and why. Also account for promotion merge commits already represented by their source changes on `main` (`git cherry origin/main origin/alpha` / patch-id comparison is a helpful complement to distinguish merge topology from unmerged patches).
+   - **Only after sync merges and CI passes, allocate the next train on `main`:** merge the **next version-train allocation PR on `main`** that changes `SAGNIS_VERSION` in `src/wp-includes/sagnis/brand.php` from the closed base to the new base SemVer and creates a **new** `docs/releases/<new-base>.md` file (leaving `docs/releases/<X.Y.Z>.md` untouched). **Do NOT bump `SAGNIS_VERSION` on `main` for the next train while the current train is still open** — keeping `main`'s base version equal to the active train until its Stable closes and syncs prevents later back-merges from accidentally reverting a bumped base version (or producing version conflicts on `brand.php`).
+   - **Freeze shared notes at Stable:** once Stable `vX.Y.Z` is published (non-draft), `docs/releases/X.Y.Z.md` becomes **frozen historical release notes on `main`** — never edit it for later trains. The next train creates its own `docs/releases/<new-base>.md`.
+3. **Honest automation boundary (manual today):** today `release.yml`, protected branch rules (ruleset `30358011`), and `package.yml` implement **forward promotion**, branch-tip CI, and **Stable tag uniqueness / non-draft immutability**. The post-Stable `vX.Y.Z` tag → `main` sync PR, `git merge-base --is-ancestor` check, and Alpha/Beta unmerged-commit audit report are **manual maintainer runbook steps** documented here — **no automated post-Stable sync workflow exists today**. Future automation is suitable for #28 or a dedicated follow-up workflow once designed and tested; maintainers must run and record these steps manually for now.
+
 ## 4. Version-bump contract
 
 ### 4.1 Required bump
 
-Each branch computes the largest bump required by all changes in that release:
+When allocating a **new** version train on `main` (§3.5) — or determining the base SemVer bump needed relative to the prior release train — compute the largest bump required by all changes entering that new train (this does **not** mean bumping `SAGNIS_VERSION` on each Alpha build of an already-open train):
 
 ```text
 release bump = max(
@@ -355,7 +423,6 @@ Client transport and URL rules:
 - Manifest fetch retrieves `pointer.manifest_url` and verifies it as `release_manifest` with `sagnis_update_verify_release_manifest`, requiring exact `version`, `build_id`, and `artifact_version` equality with the pointer. A validly signed manifest whose IDs mismatch the pointer fails closed immediately. On primary transport/HTTP or signature verification failure, fallback fetches the constructed `update-metadata/<artifact_version>.json` URL and re-runs full signature verification and exact ID matching.
 - Verified envelopes and payloads are cached in a per-pointer-key site transient (`sagnis_signed_update_<pointer-key>`) with TTL `1800` seconds for positive available/up-to-date results and `1200` seconds for negative/unavailable results, filterable via `sagnis.update_cache_ttl` bounded to `60`–`86400` seconds. Every cache read re-runs signature, expiry, schema, exact ID-match, and sequence verification and cross-checks cached summaries; any tamper invalidates the cache and fails closed without offering a forged update. HTTP `304` responses re-use and re-verify cached envelopes rather than trusting them blindly.
 - Never fall back to unsigned GitHub Releases API metadata or the legacy unsigned `/updates/manual/` feed for an offer.
->>>>>>> 8adbce0 (Add signed exact-channel update discovery and origin channel default (#94, #128))
 
 ### 6.2 Immutable build manifest
 
@@ -420,13 +487,9 @@ The maintainer-selected 14-day pointer expiry requires renewal even when no prod
 - When renewing an expired prior pointer, tooling verifies its pinned-key signature and full schema (ignoring only elapsed `expires_at` on the *old* pointer via the explicit rollover helper) before carrying sequence and yanks; the runtime verifier's expired-pointer rejection for clients is unchanged. If a fetched prior pointer fails signature verification, renewal aborts rather than resetting yanks or sequence.
 - An expired pointer produces a clear unavailable/stale status and manual-release fallback, never acceptance of an unsigned offer or an automatic downgrade.
 
-<<<<<<< HEAD
-Pre-signing official builds (specifically `v1.0.0-build.20261223202905`) are signed retroactively from their **existing immutable ZIP** via `tools/release/backfill-release-manifest.php` and `backfill-release-manifest.yml` (`environment: release` approval), uploading only `<artifact_version>.json` to `update-metadata` and never modifying official release assets. Website `update-release-links.yml` `mode: backfill` then copies that signed manifest verbatim to `/updates/builds/<artifact_version>.json` without changing `latest.json`, default hero CTA, channel pointers, or manual feeds.
+Pre-signing official builds (specifically `v1.0.0-build.20261223202905`) are signed retroactively from their **existing immutable ZIP** via `tools/release/backfill-release-manifest.php` and `backfill-release-manifest.yml` (`environment: release` approval), uploading only `<artifact_version>.json` to `update-metadata` and never modifying official release assets. Website `update-release-links.yml` `mode: backfill` then copies that signed manifest verbatim to `/updates/builds/<artifact_version>.json` without changing `latest.json`, default hero CTA, channel pointers, or manual feeds. Note that backfilling a signed manifest for the first Alpha enables signed **rollback target resolution** on newer clients; the already-installed first Alpha client itself remains a manual-only client (its installed code predates #94).
 
-### 6.6 Channel switching
-=======
 ### 6.6 Channel defaulting and switching (#128 supersedes prompt-only default)
->>>>>>> 8adbce0 (Add signed exact-channel update discovery and origin channel default (#94, #128))
 
 Effective channel resolution in `sagnis_get_update_channel()` follows this strict precedence:
 
@@ -484,7 +547,7 @@ Every release/promotion prep includes:
 
 - `SAGNIS.md` and versioning documentation updates.
 - `docs/releasing.md` and the update/threat-model runbook.
-- Accurate shared `docs/releases/<version>.md` notes, frozen for stable publication.
+- Accurate shared train notes `docs/releases/<version>.md` (updatable on `main` during prerelease builds of that train; frozen once Stable `v<version>` is published). Published GitHub Release notes snapshots are never edited.
 - Website download, checksum, sandbox, channel, and build-manifest updates.
 - Verification that no link points to an unpublished artifact.
 
@@ -523,7 +586,7 @@ Ticket text and milestone descriptions were aligned on 2026-12-23:
 - **#98/#99:** replace fixed `alpha.3`/`beta.1` version-bump instructions with build/promotion preparation and website/docs requirements.
 - **#28:** expand from a `main`-only rebase spike into the branch-matrix detector/integrator described above.
 
-### 10.3 Current code/workflow assumptions to replace
+### 10.3 Code/workflow assumptions recorded at design drafting (historical baseline; superseded by merged #104, #128, #92–#95)
 
 - `release.yml` currently releases only from `main`, derives no channel/build identity, and requires the version to match a suffix-based `SAGNIS_VERSION`.
 - It hardcodes WordPress `7.2` and pristine commit `790d8baf…` in release verification; `package.yml` also hardcodes the pristine commit. These must move to reviewed machine-readable baseline metadata.

@@ -2,7 +2,7 @@
 /**
  * Standalone tests for #95 (6D) verified native apply, rollback DB guard, and opt-in auto-updates.
  *
- * Runs without npm install (package.yml executes it right after `npm run test:sagnis`).
+ * Runs without npm install; wired into `npm run test:sagnis` (#96).
  * Uses throwaway Ed25519 keypairs only, a sandbox ABSPATH in sys_get_temp_dir(), and
  * deterministic WP/HTTP stubs. Run with: php tests/sagnis/issue6d-tests.php
  */
@@ -1041,7 +1041,7 @@ delete_option( 'sagnis_update_channel' );
 t6d_assert( 'disabled' === get_site_option( 'auto_update_core_dev' ) && 'disabled' === get_site_option( 'auto_update_core_minor' ) && 'disabled' === get_site_option( 'auto_update_core_major' ), 'auto_update_core site options enforced disabled after upgrade' );
 t6d_assert( false === apply_filters( 'auto_update_core', true ), 'auto_update_core filter remains false after upgrade' );
 $upd_transient_obj = apply_filters( 'pre_site_transient_update_core', null );
-t6d_assert( is_object( $upd_transient_obj ) && array() === $upd_transient_obj->updates && ! empty( $upd_transient_obj->sagnis_manual_only ), 'update_core transient offers remain empty and Sagnis manual-only' );
+t6d_assert( is_object( $upd_transient_obj ) && array() === $upd_transient_obj->updates && ! empty( $upd_transient_obj->sagnis_manual_only ), 'update_core transient offers remain empty with legacy non-wp.org flag' );
 
 // Fresh wp_install metadata hook records build info without touching subscription channel.
 $GLOBALS['sagnis_build_info_cache'] = null;
@@ -1184,8 +1184,9 @@ exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $repo_root . '/tools/
 t6d_assert( 0 === $pot_code, 'make-pot.php --check passes: ' . implode( ' | ', $pot_out ) );
 
 $pkg_yml = (string) file_get_contents( $repo_root . '/.github/workflows/package.yml' );
-t6d_assert( false !== strpos( $pkg_yml, 'php tests/sagnis/issue6d-tests.php' ), 'package.yml runs issue6d-tests.php' );
-t6d_assert( strpos( $pkg_yml, 'npm run test:sagnis' ) < strpos( $pkg_yml, 'php tests/sagnis/issue6d-tests.php' ), 'issue6d test step runs after npm run test:sagnis step' );
+$pkg_json_6d = json_decode( (string) file_get_contents( $repo_root . '/package.json' ), true );
+t6d_assert( 1 === substr_count( (string) ( $pkg_json_6d['scripts']['test:sagnis'] ?? '' ), 'php tests/sagnis/issue6d-tests.php' ), 'package.json test:sagnis runs issue6d-tests.php exactly once (#96 consolidation)' );
+t6d_assert( false === strpos( $pkg_yml, 'php tests/sagnis/issue6d-tests.php' ) && false !== strpos( $pkg_yml, 'npm run test:sagnis' ), 'package.yml runs issue6d via npm run test:sagnis without a duplicate standalone step' );
 
 // Zero-arg hook registrations must use accepted_args=0 so optional $perform_redirect defaults are preserved.
 $action_reg_checks = array(

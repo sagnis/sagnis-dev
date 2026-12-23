@@ -39,8 +39,8 @@ Security fixes target the current active build on each supported channel/line, n
 | Superseded Alpha/Beta builds, older test builds from arbitrary commits, or self-modified distributions | No — update to the current build on your channel or switch to a supported channel |
 
 How security updates are delivered:
-- Fixes ship in **new verified Sagnis release builds** published on [GitHub Releases](https://github.com/sagnis/sagnis-dev/releases) (and linked from [sagnis.org](https://sagnis.org)), each with SHA-256 checksums and signed release manifests where published under the signed-update rollout (#6).
-- While signed native updates (#6) and channel pointers roll out, upgrades from Sagnis release ZIPs are **manual verified ZIP upgrades** as described on the release notes (preserving `wp-content/` and `wp-config.php` on standard ZIP installs). Composer-managed installations update via their Composer workflow once Composer packages are available (#117–#120).
+- Fixes ship in **new verified Sagnis release builds** published on [GitHub Releases](https://github.com/sagnis/sagnis-dev/releases) (and linked from [sagnis.org](https://sagnis.org)), each with SHA-256 checksums and signed release manifests on builds including the signed-update system (#6).
+- Builds including signed native updates (#6) support verified native updates on the selected channel and explicit rollback with DB-schema guard. Older builds — including the first published Alpha `1.0.0-build.20261223202905` — update via **manual verified ZIP upgrades** with SHA-256 checksum verification, preserving `wp-content/` and `wp-config.php`. Composer-managed installations update via their Composer workflow once Composer packages are available (#117–#120).
 - **Prerelease channels receive frequent builds:** sites on `alpha` or `beta` must stay on the current active build of their selected channel to receive security fixes. Sagnis does not maintain historical Alpha/Beta builds.
 
 ## Response, Triage, and Coordinated Disclosure
@@ -49,7 +49,7 @@ How security updates are delivered:
 - **Status updates:** at least every **14 days** while a report remains open and unresolved.
 - **Coordinated disclosure target:** default target of **90 days** from report to public disclosure, adjusted by agreement with the reporter for critical fixes, upstream coordination, or active exploitation.
 - **Where triage happens:** GitHub Private Vulnerability Reporting and Security Advisories. Sensitive fixes use temporary **private advisory forks** so code is not exposed in public branches or CI logs before the fix is ready.
-- **When advisories are published:** only after a fix and a clear upgrade path (verified update build or manual ZIP update instructions, as applicable) for affected installations are available.
+- **When advisories are published:** only after a fix and a clear upgrade path (native verified update where available and manual verified ZIP instructions, as applicable) for affected installations are available.
 - **CVEs:** when appropriate and with the reporter's consent, we use GitHub's CVE-request feature for published advisories.
 - **Triage model:** advisories are triaged by project security maintainers under the repository's protected `main` branch and required package/build checks.
 

@@ -994,7 +994,7 @@ $GLOBALS['http_routes']['https://sagnis.org/updates/channels/alpha.json'] = http
 $GLOBALS['http_routes'][ sagnis_update_client_pointer_mirror_url( 'alpha' ) ] = http_response( 503, '' );
 sagnis_get_release_status( true, 'alpha' );
 $html_stock_down = t22_render_card();
-t22_assert( false !== strpos( $html_stock_down, 'Manual Core Updates' ) && ! t22_card_has_primary_update( $html_stock_down ) && false === strpos( $html_stock_down, 'sagnis.org' ) && false === strpos( $html_stock_down, 'github.com' ), 'stock unavailable card neutral with zero external promo links' );
+t22_assert( false !== strpos( $html_stock_down, 'Core Updates' ) && ! t22_card_has_primary_update( $html_stock_down ) && false === strpos( $html_stock_down, 'sagnis.org' ) && false === strpos( $html_stock_down, 'github.com' ), 'stock unavailable card neutral with zero external promo links' );
 clear22_filter( 'sagnis.branding_mode' );
 sagnis_reset_branding_theme_cache();
 
