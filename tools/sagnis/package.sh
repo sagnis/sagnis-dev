@@ -59,6 +59,21 @@ for file in "${required_files[@]}"; do
 	fi
 done
 
+# Release-style semver versions must match SAGNIS_VERSION in the build output so a
+# stale build tree can never be packaged under a newer release version. Non-semver
+# names used by CI and local checks (test, test-123, preview, 61verify) are exempt.
+if [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+	sagnis_version_in_build="$(sed -n "s/.*define( *'SAGNIS_VERSION', *'\([^']*\)' *);.*/\1/p" "${BUILD_DIR}/wp-includes/sagnis/brand.php" | head -n 1)"
+	if [[ -z "${sagnis_version_in_build}" ]]; then
+		echo "Unable to read SAGNIS_VERSION from ${BUILD_DIR}/wp-includes/sagnis/brand.php." >&2
+		exit 1
+	fi
+	if [[ "${sagnis_version_in_build}" != "${VERSION}" ]]; then
+		echo "Package version '${VERSION}' does not match SAGNIS_VERSION '${sagnis_version_in_build}' in ${BUILD_DIR}/wp-includes/sagnis/brand.php." >&2
+		exit 1
+	fi
+fi
+
 if [[ ! -d "${BUILD_DIR}/wp-content" ]]; then
 	echo "Build output is missing wp-content. Run 'npm run build' first." >&2
 	exit 1
