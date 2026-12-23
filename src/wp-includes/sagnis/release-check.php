@@ -477,8 +477,8 @@ function sagnis_release_render_update_core_notice() {
 		return;
 	}
 
-	echo '<div class="notice ' . esc_attr( $notice_class ) . ' inline sagnis-release-card" style="padding:12px 16px;">';
-	echo '<h2 class="title">' . esc_html( 'Sagnis Core Updates' ) . '</h2>';
+	echo '<div class="notice ' . esc_attr( $notice_class ) . ' inline sagnis-release-card" style="padding:12px 16px; margin:5px 20px 2px 2px;">';
+	echo '<h2 class="title" style="margin-top:0; margin-bottom:8px;">' . esc_html( 'Sagnis Core Updates' ) . '</h2>';
 
 	if ( 'available' === $state && $latest ) {
 		echo '<p><strong>' . esc_html( sprintf( 'Sagnis %s is available for manual download.', $latest['version'] ) ) . '</strong> ';
@@ -494,13 +494,11 @@ function sagnis_release_render_update_core_notice() {
 		echo '<a href="' . esc_url( $rel_url ) . '">' . esc_html( 'Open GitHub Releases' ) . '</a>.</p>';
 	}
 
-	echo '<ul style="margin:0.5em 0 0.75em 1.5em; list-style:disc;">';
-	echo '<li>' . esc_html( sprintf( 'Current Sagnis version: %s (WordPress compatibility %s)', $current, $compat ) ) . '</li>';
+	echo '<p style="margin:0.5em 0 0.25em;">' . esc_html( sprintf( 'Current Sagnis version: %s (WordPress compatibility %s)', $current, $compat ) ) . '</p>';
 	if ( $latest ) {
 		$label = 'Latest Sagnis release on GitHub: ' . $latest['version'] . ( ! empty( $latest['prerelease'] ) ? ' (prerelease)' : '' );
-		echo '<li>' . esc_html( $label ) . '</li>';
+		echo '<p style="margin:0.25em 0 0.75em;">' . esc_html( $label ) . '</p>';
 	}
-	echo '</ul>';
 
 	if ( $latest ) {
 		echo '<p>';
@@ -532,9 +530,6 @@ function sagnis_release_render_update_core_notice() {
 		}
 		echo '</li>';
 		echo '</ol>';
-	} elseif ( function_exists( 'sagnis_releases_url' ) ) {
-		// Fallback manual guidance even when the GitHub API check is unavailable.
-		echo '<p><a href="' . esc_url( $rel_url ) . '">' . esc_html( 'Browse Sagnis releases and ZIP downloads on GitHub' ) . '</a></p>';
 	}
 
 	echo '<p style="color:#3D2D22;">';
@@ -563,8 +558,8 @@ function sagnis_release_render_update_core_notice() {
  * @param string      $notice_class Notice CSS class.
  */
 function sagnis_release_render_neutral_update_core_notice( $current, $compat, $state, $latest, $result, $notice_class ) {
-	echo '<div class="notice ' . esc_attr( $notice_class ) . ' inline sagnis-release-card" style="padding:12px 16px;">';
-	echo '<h2 class="title">' . esc_html( 'Manual Core Updates' ) . '</h2>';
+	echo '<div class="notice ' . esc_attr( $notice_class ) . ' inline sagnis-release-card" style="padding:12px 16px; margin:5px 20px 2px 2px;">';
+	echo '<h2 class="title" style="margin-top:0; margin-bottom:8px;">' . esc_html( 'Manual Core Updates' ) . '</h2>';
 
 	if ( 'available' === $state && $latest ) {
 		echo '<p><strong>' . esc_html( sprintf( 'Release version %s is available for manual download.', $latest['version'] ) ) . '</strong> ';
@@ -577,13 +572,11 @@ function sagnis_release_render_neutral_update_core_notice( $current, $compat, $s
 		echo '<p>' . esc_html( 'Release version check is currently unavailable (or no public releases are published yet). Installed release version: ' . $current . '.' ) . '</p>';
 	}
 
-	echo '<ul style="margin:0.5em 0 0.75em 1.5em; list-style:disc;">';
-	echo '<li>' . esc_html( sprintf( 'Installed release version: %s (WordPress compatibility %s)', $current, $compat ) ) . '</li>';
+	echo '<p style="margin:0.5em 0 0.25em;">' . esc_html( sprintf( 'Installed release version: %s (WordPress compatibility %s)', $current, $compat ) ) . '</p>';
 	if ( $latest ) {
 		$label = 'Latest release version on GitHub: ' . $latest['version'] . ( ! empty( $latest['prerelease'] ) ? ' (prerelease)' : '' );
-		echo '<li>' . esc_html( $label ) . '</li>';
+		echo '<p style="margin:0.25em 0 0.75em;">' . esc_html( $label ) . '</p>';
 	}
-	echo '</ul>';
 
 	if ( $latest ) {
 		echo '<p>';
