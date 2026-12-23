@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability (private report)
+    url: https://github.com/sagnis/sagnis-dev/security/advisories/new
+    about: Report suspected security vulnerabilities privately via GitHub Security Advisories. Never open public issues or PRs for unresolved vulnerabilities.
+  - name: General WordPress usage and plugin/theme support
+    url: https://wordpress.org/support/
+    about: Ask WordPress how-to questions or get help with third-party plugins and themes on the official WordPress.org support forums. Sagnis GitHub issues are for Sagnis distribution defects and enhancements.
