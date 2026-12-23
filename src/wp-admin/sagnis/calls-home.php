@@ -92,7 +92,7 @@ function sagnis_site_health_dotorg_test() {
 	if ( $is_error || 200 !== $code ) {
 		$result['status']       = 'recommended';
 		$result['label']        = 'Could not reach the WordPress.org plugin and theme API';
-		$result['description'] .= '<p>The WordPress.org plugin and theme directory API could not be reached. Plugin and theme update checks and installations may fail until connectivity is restored. Sagnis core updates are manual and do not depend on this connection.</p>';
+		$result['description'] .= '<p>The WordPress.org plugin and theme directory API could not be reached. Plugin and theme update checks and installations may fail until connectivity is restored. Sagnis core updates do not depend on this WordPress.org connection.</p>';
 	}
 
 	return $result;
@@ -105,13 +105,13 @@ function sagnis_site_health_dotorg_test() {
  */
 function sagnis_site_health_background_updates_test() {
 	return array(
-		'label'       => 'Core updates use manual Sagnis releases',
+		'label'       => 'Core updates use verified signed Sagnis builds',
 		'status'      => 'good',
 		'badge'       => array(
 			'label' => 'Security',
 			'color' => 'blue',
 		),
-		'description' => '<p>Sagnis intentionally disables automatic core updates and upstream core checksum verification. Update core by downloading a verified Sagnis release ZIP from GitHub Releases. Plugin and theme update checks and manual updates remain enabled, and plugin/theme auto-updates can be enabled individually.</p>',
+		'description' => '<p>Sagnis disables WordPress.org core updates and verifies Ed25519-signed Sagnis channel pointers and release manifests instead, with native 1-click install and manual verified ZIP fallback. Sagnis automatic core updates are off by default unless opted in. Plugin and theme update checks remain enabled, and plugin/theme auto-updates can be enabled individually.</p>',
 		'actions'     => '',
 		'test'        => 'sagnis_background_updates',
 	);
@@ -131,7 +131,7 @@ function sagnis_site_health_version_test() {
 			'color' => 'blue',
 		),
 		'description' => sprintf(
-			'<p>Your site is running Sagnis %s (WordPress %s compatibility). Core updates are installed manually from verified Sagnis releases rather than WordPress.org automatic update offers.</p>',
+			'<p>Your site is running Sagnis %s (WordPress %s compatibility). Core updates install verified signed Sagnis builds from your selected channel (native or manual verified ZIP) rather than WordPress.org update offers.</p>',
 			esc_html( sagnis_version() ),
 			esc_html( sagnis_wordpress_compatibility_version() )
 		),

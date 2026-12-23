@@ -148,7 +148,7 @@ function sagnis_build_info() {
 	$info['artifact_version'] = $artifact;
 	$info['build_id']         = $bid;
 	foreach ( array( 'channel_origin', 'stage' ) as $key ) {
-		if ( ! in_array( $info[ $key ], array( 'alpha', 'beta', 'rc', 'stable' ), true ) ) {
+		if ( ! in_array( $info[ $key ], array( 'alpha', 'beta', 'stable' ), true ) ) {
 			$info[ $key ] = '';
 		}
 	}
@@ -180,14 +180,11 @@ function sagnis_artifact_version() {
  */
 function sagnis_version_metadata() {
 	$info = sagnis_build_info();
+	$info['channel_origin'] = sagnis_raw_origin_channel();
 	if ( function_exists( 'get_option' ) ) {
 		$installed = get_option( 'sagnis_installed_build', array() );
-		if ( is_array( $installed ) ) {
-			foreach ( array( 'channel_origin', 'installed_at' ) as $key ) {
-				if ( isset( $installed[ $key ] ) && is_string( $installed[ $key ] ) && '' !== $installed[ $key ] ) {
-					$info[ $key ] = $installed[ $key ];
-				}
-			}
+		if ( is_array( $installed ) && isset( $installed['installed_at'] ) && is_string( $installed['installed_at'] ) && '' !== $installed['installed_at'] ) {
+			$info['installed_at'] = $installed['installed_at'];
 		}
 	}
 	$info['update_channel'] = sagnis_get_update_channel();
@@ -202,20 +199,59 @@ function sagnis_update_channel_is_valid( $channel ) {
 }
 
 /**
+ * Resolves the effective update channel before the outer sagnis.update_channel filter.
+ *
+ * Strict precedence: valid SAGNIS_UPDATE_CHANNEL constant > valid saved option >
+ * installed build origin default (filtered by sagnis.default_update_channel) > '' unset.
+ * Never writes options.
+ *
+ * @return array{channel:string,source:string}
+ */
+function sagnis_resolve_update_channel() {
+	if ( defined( 'SAGNIS_UPDATE_CHANNEL' ) ) {
+		$candidate = constant( 'SAGNIS_UPDATE_CHANNEL' );
+		if ( sagnis_update_channel_is_valid( $candidate ) ) {
+			return array( 'channel' => $candidate, 'source' => 'constant' );
+		}
+	}
+
+	if ( function_exists( 'get_option' ) ) {
+		$stored = get_option( 'sagnis_update_channel', '' );
+		if ( sagnis_update_channel_is_valid( $stored ) ) {
+			return array( 'channel' => $stored, 'source' => 'option' );
+		}
+	}
+
+	$origin = sagnis_raw_origin_channel();
+	if ( '' !== $origin ) {
+		$default = apply_filters( 'sagnis.default_update_channel', $origin );
+		if ( ! sagnis_update_channel_is_valid( $default ) ) {
+			$default = $origin;
+		}
+		if ( sagnis_update_channel_is_valid( $default ) ) {
+			return array( 'channel' => $default, 'source' => 'origin' );
+		}
+	}
+
+	return array( 'channel' => '', 'source' => 'unset' );
+}
+
+/**
  * Returns effective channel preference or empty string when unset.
  */
 function sagnis_get_update_channel() {
-	$value = '';
-	if ( defined( 'SAGNIS_UPDATE_CHANNEL' ) ) {
-		$candidate = constant( 'SAGNIS_UPDATE_CHANNEL' );
-		$value     = sagnis_update_channel_is_valid( $candidate ) ? $candidate : '';
-	} elseif ( function_exists( 'get_option' ) ) {
-		$stored = get_option( 'sagnis_update_channel', '' );
-		$value  = sagnis_update_channel_is_valid( $stored ) ? $stored : '';
-	}
-
+	$resolved = sagnis_resolve_update_channel();
+	$value    = $resolved['channel'];
 	$filtered = apply_filters( 'sagnis.update_channel', $value );
 	return sagnis_update_channel_is_valid( $filtered ) ? $filtered : $value;
+}
+
+/**
+ * Returns where the stored/derived effective channel came from: constant, option, origin, or unset.
+ */
+function sagnis_update_channel_source() {
+	$resolved = sagnis_resolve_update_channel();
+	return $resolved['source'];
 }
 
 /**
@@ -235,12 +271,36 @@ function sagnis_save_update_channel( $channel ) {
 }
 
 /**
- * Returns originating channel for installed build when known.
+ * Computes raw channel_origin from build info and installed-build option without
+ * calling sagnis_version_metadata() or sagnis_get_update_channel() (no recursion).
+ * Only alpha|beta|stable are accepted; rc/unknown values are ignored.
+ */
+function sagnis_raw_origin_channel() {
+	static $in_progress = false;
+	if ( $in_progress ) {
+		return '';
+	}
+	$in_progress = true;
+	$origin      = '';
+	$info        = sagnis_build_info();
+	if ( isset( $info['channel_origin'] ) && sagnis_update_channel_is_valid( $info['channel_origin'] ) ) {
+		$origin = $info['channel_origin'];
+	}
+	if ( function_exists( 'get_option' ) ) {
+		$installed = get_option( 'sagnis_installed_build', array() );
+		if ( is_array( $installed ) && isset( $installed['channel_origin'] ) && sagnis_update_channel_is_valid( $installed['channel_origin'] ) ) {
+			$origin = $installed['channel_origin'];
+		}
+	}
+	$in_progress = false;
+	return $origin;
+}
+
+/**
+ * Returns originating channel for installed build when known (alpha|beta|stable or '').
  */
 function sagnis_origin_channel() {
-	$info = sagnis_version_metadata();
-	$origin = isset( $info['channel_origin'] ) ? (string) $info['channel_origin'] : '';
-	return sagnis_update_channel_is_valid( $origin ) ? $origin : '';
+	return sagnis_raw_origin_channel();
 }
 
 /**
@@ -276,11 +336,6 @@ function sagnis_channel_display_label() {
 			sagnis_channel_label( $channel )
 		);
 	}
-	$info  = sagnis_build_info();
-	$stage = ! empty( $info['stage'] ) ? (string) $info['stage'] : $origin;
-	if ( 'beta' === $channel && 'rc' === $stage ) {
-		return sprintf( '%s · RC', sagnis_channel_label( 'beta' ) );
-	}
 	return sagnis_channel_label( $channel );
 }
 
@@ -315,11 +370,25 @@ function sagnis_version_compact_html() {
  * Channel selector form markup for Updates card.
  */
 function sagnis_channel_selector_html() {
-	$current   = sagnis_get_update_channel();
-	$can_edit  = ! function_exists( 'current_user_can' ) || ( current_user_can( 'manage_options' ) && current_user_can( 'update_core' ) );
-	$constant  = defined( 'SAGNIS_UPDATE_CHANNEL' );
-	$out       = '';
-	if ( '' === $current ) {
+	$current  = sagnis_get_update_channel();
+	$source   = sagnis_update_channel_source();
+	$can_edit = ! function_exists( 'current_user_can' ) || ( current_user_can( 'manage_options' ) && current_user_can( 'update_core' ) );
+	$constant = 'constant' === $source;
+	$out      = '';
+	if ( 'origin' === $source && sagnis_update_channel_is_valid( $current ) ) {
+		$out .= '<p><strong>' . esc_html__( 'Channel default from your installed build', 'sagnis-admin' ) . '</strong></p>';
+		$out .= '<p>' . sprintf(
+			/* translators: %s: update channel label. */
+			esc_html__( 'Receiving update offers from the %s channel by default because this site was installed from that channel.', 'sagnis-admin' ),
+			esc_html( sagnis_channel_label( $current ) )
+		) . ' ' . esc_html__( 'Choose a channel below to override this default; saving stores an explicit preference.', 'sagnis-admin' ) . '</p>';
+	} elseif ( 'option' === $source && sagnis_update_channel_is_valid( $current ) ) {
+		$out .= '<p>' . sprintf(
+			/* translators: %s: update channel label. */
+			esc_html__( 'Your update channel is explicitly set to %s.', 'sagnis-admin' ),
+			esc_html( sagnis_channel_label( $current ) )
+		) . ' ' . esc_html__( 'Changing the channel below and saving stores a new explicit choice.', 'sagnis-admin' ) . '</p>';
+	} elseif ( '' === $current ) {
 		$out .= '<p><strong>' . esc_html__( 'Choose how quickly you want new Sagnis features.', 'sagnis-admin' ) . '</strong></p>';
 		$out .= '<p>' . esc_html__( 'Select an update channel to receive build offers. Until you choose, Sagnis will not show a core update offer.', 'sagnis-admin' ) . '</p>';
 	}
@@ -342,7 +411,14 @@ function sagnis_channel_selector_html() {
 		$out     .= '<option value="' . esc_attr( $slug ) . '"' . $selected . '>' . esc_html( sagnis_channel_label( $slug ) ) . '</option>';
 	}
 	$out .= '</select> ';
-	$out .= '<button type="submit" class="button button-primary">' . esc_html__( 'Save channel', 'sagnis-admin' ) . '</button>';
+	$out .= '<button type="submit" class="button">' . esc_html__( 'Save channel', 'sagnis-admin' ) . '</button>';
+	if ( 'origin' === $source && sagnis_update_channel_is_valid( $current ) ) {
+		$out .= ' <span class="description sagnis-channel-origin-default">' . sprintf(
+			/* translators: %s: update channel label. */
+			esc_html__( 'Current default: %s', 'sagnis-admin' ),
+			esc_html( sagnis_channel_label( $current ) )
+		) . '</span>';
+	}
 	$out .= '</form>';
 	return $out;
 }

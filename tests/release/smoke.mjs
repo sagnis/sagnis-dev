@@ -2,8 +2,8 @@
 /**
  * Pre-publish release smoke test against a packaged Sagnis ZIP.
  *
- * Usage: node tests/release/smoke.mjs dist/sagnis-1.0.0-alpha.1.zip
- *        (or --zip=dist/sagnis-1.0.0-alpha.1.zip)
+ * Usage: node tests/release/smoke.mjs dist/sagnis-1.0.0-build.20261225103000.zip
+ *        (or --zip=dist/sagnis-1.0.0-build.20261225103000.zip)
  *
  * Extracts the ZIP into a temporary directory and serves it with WordPress
  * Playground CLI (auto-mounted at `/wordpress`) on a dynamically probed free

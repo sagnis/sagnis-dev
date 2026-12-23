@@ -72,12 +72,12 @@ function sagnis_render_about_privacy_body() {
 
 		<div class="about__section has-2-columns">
 			<div class="column has-subtle-background-color">
-				<h3><?php esc_html_e( 'Core updates are manual and private' ); ?></h3>
+				<h3><?php esc_html_e( 'Signed core updates and privacy' ); ?></h3>
 				<p>
-					<?php esc_html_e( 'Sagnis disables automatic WordPress.org core version-check requests and automatic core updates. Your site does not send core update-check requests to WordPress.org in the background.' ); ?>
+					<?php esc_html_e( 'Sagnis disables WordPress.org core version-check requests and automatic WordPress.org core updates. Sagnis update checks read only public signed JSON files from sagnis.org (with a GitHub update-metadata mirror fallback) using GET requests with User-Agent SagnisUpdateCheck/<version>, no cookies, and no site URL; Sagnis automatic updates are off by default.' ); ?>
 				</p>
 				<p>
-					<?php esc_html_e( 'When you choose to update Sagnis manually, you download a release ZIP from GitHub Releases. That download connects to GitHub (github.com and GitHub content delivery hosts), which processes technical connection details such as IP addresses under GitHub’s privacy policy.' ); ?>
+					<?php esc_html_e( 'When a Sagnis update is installed natively or downloaded manually as a ZIP, the package comes from GitHub Releases. That connection to GitHub (github.com and GitHub content delivery hosts) processes technical connection details such as IP addresses under GitHub’s privacy policy.' ); ?>
 				</p>
 			</div>
 			<div class="column has-subtle-background-color">

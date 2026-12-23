@@ -301,7 +301,7 @@ __test_assert( sagnis_filter_installer_gettext( 'Install WordPress', 'Install Wo
 $installer_welcome_source = 'Welcome to the famous five-minute WordPress installation process! Just fill in the information below and you&#8217;ll be on your way to using the most extendable and powerful personal publishing platform in the world.';
 $installer_welcome       = sagnis_filter_installer_gettext( '', $installer_welcome_source );
 __test_assert( str_contains( $installer_welcome, 'enhancement layer on top of WordPress Core' ), 'Installer welcome explains Sagnis as an enhancement layer on WordPress Core.' );
-__test_assert( str_contains( $installer_welcome, sagnis_version() ) && str_contains( $installer_welcome, 'manual core updates' ) && str_contains( $installer_welcome, 'single site by default' ), 'Installer welcome names the Sagnis version, manual core updates, and early-alpha scope.' );
+__test_assert( str_contains( $installer_welcome, sagnis_version() ) && str_contains( $installer_welcome, 'signed native core updates' ) && str_contains( $installer_welcome, 'manual verified ZIP fallback' ) && str_contains( $installer_welcome, 'single site by default' ), 'Installer welcome names the Sagnis version, signed native updates with manual fallback, and early-alpha scope.' );
 __test_assert( 0 === substr_count( $installer_welcome, '%s' ) && ! str_contains( $installer_welcome, 'personal publishing platform' ), 'Installer welcome keeps zero %s placeholders and drops stock boilerplate.' );
 __test_assert( sagnis_filter_installer_gettext( 'WordPress has been installed. Thank you, and enjoy!', 'WordPress has been installed. Thank you, and enjoy!' ) === 'Sagnis has been installed. Thank you, and enjoy!', 'Installer success message mentions Sagnis.' );
 __test_assert( ! function_exists( 'sagnis_filter_installer_file_mod_allowed' ), 'Sagnis no longer filters file_mod_allowed to skip installer language packs (#74).' );
@@ -338,11 +338,12 @@ sagnis_render_about_body();
 $about_html = ob_get_clean();
 __test_assert( str_contains( $about_html, 'About Sagnis' ), 'About page includes Sagnis heading.' );
 __test_assert( str_contains( $about_html, '1.0.0' ), 'About page shows Sagnis alpha version.' );
+__test_assert( str_contains( $about_html, 'sagnis-about-full-build' ) && str_contains( sagnis_about_full_build_html(), 'Full build: 1.0.0' ), 'About page renders structured full-build identity line.' );
 __test_assert( str_contains( $about_html, 'https://sagnis.org' ), 'About page links to sagnis.org.' );
 __test_assert( str_contains( $about_html, 'https://wordpress.org/' ), 'About page keeps factual WordPress attribution.' );
 __test_assert( ! str_contains( $about_html, 's.w.org/images/core' ), 'Sagnis About page does not load upstream feature images.' );
 __test_assert( str_contains( $about_html, 'An enhancement layer on top of WordPress Core.' ) && str_contains( $about_html, 'not just a skin and not a divergent fork' ), 'About tagline and hero lead with the enhancement-layer definition.' );
-__test_assert( str_contains( $about_html, 'Removal is an enhancement' ) && str_contains( $about_html, 'Fewer unnecessary calls home' ) && str_contains( $about_html, 'Controlled core updates and clear versions' ), 'About page covers removal/performance, data minimization, and manual update control.' );
+__test_assert( str_contains( $about_html, 'Removal is an enhancement' ) && str_contains( $about_html, 'Fewer unnecessary calls home' ) && str_contains( $about_html, 'Controlled core updates and clear versions' ), 'About page covers removal/performance, data minimization, and update control.' );
 __test_assert( str_contains( $about_html, 'To be clear: plugin and theme update checks and downloads still connect to WordPress.org by design' ), 'About page is honest that plugin/theme updates still contact WordPress.org.' );
 __test_assert( str_contains( $about_html, 'wp_update_plugins()' ) && str_contains( $about_html, 'no_update' ) && ! str_contains( $about_html, '30128' ), 'About page cites only the shipped no_update core-bug guard, not unshipped mail-header work.' );
 __test_assert( str_contains( $about_html, 'zero plugins' ) && ! str_contains( $about_html, 'Bundled plugins' ) && ! str_contains( $about_html, 'bundled plugins' ), 'About page states bundled themes are unmodified and zero plugins are bundled.' );
@@ -457,11 +458,11 @@ $GLOBALS['pagenow'] = 'update-core.php';
 __test_assert( 'Sagnis Updates' === sagnis_filter_updates_screen_gettext( 'WordPress Updates', 'WordPress Updates' ), 'Updates screen heading is Sagnis Updates.' );
 $current_line = sprintf( sagnis_filter_updates_screen_gettext( '', 'Current version: %s' ), '7.2' );
 __test_assert( 'Current Sagnis version: 1.0.0 (WordPress compatibility 7.2)' === $current_line, 'Updates current version line reports Sagnis version and WordPress compatibility.' );
-__test_assert( str_contains( sagnis_filter_updates_screen_gettext( '', 'This site will not receive automatic updates for new versions of WordPress.' ), 'Sagnis core' ), 'Auto-update status text names Sagnis core manual updates.' );
+__test_assert( str_contains( sagnis_filter_updates_screen_gettext( '', 'This site will not receive automatic updates for new versions of WordPress.' ), 'Sagnis core' ), 'Auto-update status text describes Sagnis opt-in auto-update policy and manual ZIP fallback.' );
 $updates_overview = sagnis_filter_updates_screen_gettext( '', 'On this screen, you can update to the latest version of WordPress, as well as update your themes, plugins, and translations.' );
 __test_assert( str_contains( $updates_overview, 'enhancement layer on top of WordPress Core' ) && str_contains( $updates_overview, admin_url( 'about.php' ) ) && ! str_contains( $updates_overview, '%s' ), 'Updates overview help explains Sagnis and links to About Sagnis without stray placeholders.' );
 $updates_howto = sagnis_filter_updates_screen_gettext( '', '<strong>WordPress</strong> &mdash; Updating your WordPress installation is a simple one-click procedure: just <strong>click on the &#8220;Update now&#8221; button</strong> when you are notified that a new version is available.' );
-__test_assert( str_contains( $updates_howto, 'Sagnis Core' ) && str_contains( $updates_howto, 'SHA-256' ), 'Updates how-to help explains manual verified ZIP updates and checksums.' );
+__test_assert( str_contains( $updates_howto, 'Sagnis Core' ) && str_contains( $updates_howto, 'SHA-256' ), 'Updates how-to help explains signed native updates, SHA-256 checks, and manual ZIP fallback.' );
 
 // Credits and Freedoms first nav tab label scoped to about.php link.
 $about_tab_source = 'What&#8217;s New';
@@ -567,13 +568,13 @@ __test_assert( str_starts_with( sagnis_filter_admin_help_gettext( '', 'Plugins e
 $GLOBALS['pagenow'] = 'export.php';
 __test_assert( ! str_contains( sagnis_filter_admin_help_gettext( '', '<a href="https://wordpress.org/documentation/article/tools-export-screen/">Documentation on Export</a>' ), 'wordpress.org' ), 'Export help doc link points to Sagnis docs.' );
 $GLOBALS['pagenow'] = 'update-core.php';
-__test_assert( str_starts_with( sagnis_filter_updates_screen_gettext( '', 'Auto-updates can be enabled or disabled for WordPress major versions and for each individual theme or plugin. Themes or plugins with auto-updates enabled will display the estimated date of the next auto-update. Auto-updates depends on the WP-Cron task scheduling system.' ), 'Core auto-updates are disabled in Sagnis' ), 'Updates auto-update help text accurately describes Sagnis manual core updates.' );
+__test_assert( str_starts_with( sagnis_filter_updates_screen_gettext( '', 'Auto-updates can be enabled or disabled for WordPress major versions and for each individual theme or plugin. Themes or plugins with auto-updates enabled will display the estimated date of the next auto-update. Auto-updates depends on the WP-Cron task scheduling system.' ), 'Core auto-updates in Sagnis are off by default' ), 'Updates auto-update help text accurately describes Sagnis opt-in signed core updates.' );
 
 // Sagnis Privacy and Contribute About pages.
 ob_start();
 sagnis_render_about_privacy_body();
 $privacy_page_html = ob_get_clean();
-__test_assert( str_contains( $privacy_page_html, 'Core updates are manual and private' ) && ! str_contains( $privacy_page_html, 'wordpress.org/about/privacy' ), 'About Privacy page is Sagnis-branded with accurate update policy.' );
+__test_assert( str_contains( $privacy_page_html, 'Signed core updates and privacy' ) && str_contains( $privacy_page_html, 'SagnisUpdateCheck/' ) && ! str_contains( $privacy_page_html, 'wordpress.org/about/privacy' ), 'About Privacy page is Sagnis-branded with accurate update policy.' );
 ob_start();
 sagnis_render_about_contribute_body();
 $contribute_page_html = ob_get_clean();
