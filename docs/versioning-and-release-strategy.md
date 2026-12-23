@@ -1,6 +1,6 @@
 # Sagnis versioning, rollout channels, and upstream release strategy
 
-**Status:** Approved direction; implementation and ticket migration in progress  
+**Status:** Approved direction; foundation #103/#104 merged, #105 branch/promotion proof in progress
 **Date:** 2026-12-23  
 **Scope:** Sagnis product versioning, Alpha/Beta/Stable rollout branches, build identity, WordPress/Gutenberg integration, signed update discovery, release automation, and website publication.
 
