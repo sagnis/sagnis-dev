@@ -140,14 +140,14 @@ function sagnis_core_update_policy_notice() {
 	}
 
 	if ( ! sagnis_branding_is_sagnis() ) {
-		$message = __( 'Core updates are performed manually using a verified release ZIP. Automatic and WordPress.org core replacement updates are disabled; plugin and theme updates remain available.', 'sagnis' );
+		$message = __( 'Core updates are performed manually using a verified release ZIP. Automatic and WordPress.org core replacement updates are disabled; plugin and theme updates remain available.', 'sagnis-admin' );
 		printf( '<div class="notice notice-info"><p>%s</p></div>', wp_kses_post( $message ) );
 		return;
 	}
 
 	$message = sprintf(
 		/* translators: %s: Sagnis releases URL. */
-		__( 'Sagnis core updates are performed manually using a verified release ZIP. Automatic and WordPress.org core replacement updates are disabled; plugin and theme updates remain available. <a href="%s">Download Sagnis releases</a>.', 'sagnis' ),
+		__( 'Sagnis core updates are performed manually using a verified release ZIP. Automatic and WordPress.org core replacement updates are disabled; plugin and theme updates remain available. <a href="%s">Download Sagnis releases</a>.', 'sagnis-admin' ),
 		esc_url( sagnis_releases_url() )
 	);
 

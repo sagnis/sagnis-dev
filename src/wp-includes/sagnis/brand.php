@@ -14,6 +14,7 @@ if ( ! defined( 'SAGNIS_VERSION' ) ) {
 }
 
 require_once __DIR__ . '/branding-themes.php';
+require_once __DIR__ . '/i18n.php';
 
 /**
  * Returns the Sagnis distribution version.
