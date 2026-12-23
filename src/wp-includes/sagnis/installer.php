@@ -66,7 +66,7 @@ function sagnis_filter_installer_gettext( $translation, $text ) {
 	}
 
 	$map = array(
-		'Welcome to the famous five-minute WordPress installation process! Just fill in the information below and you&#8217;ll be on your way to using the most extendable and powerful personal publishing platform in the world.' => 'Welcome to Sagnis, an enhancement layer on top of WordPress Core! You are installing a complete WordPress-compatible release with a quieter dashboard, fewer unnecessary calls home, and signed native core updates (manual verified ZIP fallback also available). This is an early alpha (' . sagnis_version() . ') with standard core language pack support and as a single site by default. Fill in the details below to get started.',
+		'Welcome to the famous five-minute WordPress installation process! Just fill in the information below and you&#8217;ll be on your way to using the most extendable and powerful personal publishing platform in the world.' => 'Welcome to Sagnis, an enhancement layer on top of WordPress Core! You are installing a complete WordPress-compatible release with a quieter dashboard, fewer unnecessary calls home, and signed native core updates (manual verified ZIP fallback also available). This is an early alpha (' . sagnis_version() . ') with standard core language pack support, and installs as a single site by default. Fill in the details below to get started.',
 		'Table prefix (if you want to run more than one WordPress in a single database)' => 'Table prefix (if you want to run more than one site in a single database)',
 		'If you want to run multiple WordPress installations in a single database, change this.' => 'If you want to run multiple installations in a single database, change this.',
 	);

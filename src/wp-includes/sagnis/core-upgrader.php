@@ -622,8 +622,8 @@ function sagnis_render_core_upgrade_admin_notices() {
 		if ( function_exists( 'wp_nonce_field' ) ) {
 			wp_nonce_field( 'sagnis-core-rollback', 'sagnis_rollback_nonce', true, true );
 		}
-		echo '<label for="sagnis_rollback_artifact"><strong>' . esc_html__( 'Rollback or reinstall an earlier Sagnis build:', 'sagnis-admin' ) . '</strong></label><br />';
-		echo '<select id="sagnis_rollback_artifact" name="artifact_version" class="sagnis-rollback-artifact-select" style="margin:6px 0;">';
+		echo '<label for="sagnis_rollback_artifact"><strong>' . esc_html__( 'Roll back or reinstall a Sagnis build:', 'sagnis-admin' ) . '</strong></label><br />';
+		echo '<select id="sagnis_rollback_artifact" name="artifact_version" class="sagnis-rollback-artifact-select" style="margin:6px 0; max-width:100%; box-sizing:border-box;">';
 		foreach ( $candidates as $candidate ) {
 			$label = $candidate;
 			if ( $candidate === $current_artifact ) {
@@ -633,7 +633,7 @@ function sagnis_render_core_upgrade_admin_notices() {
 		}
 		echo '</select><br />';
 		echo '<button type="submit" class="button button-secondary sagnis-rollback-submit"' . ( $has_sodium ? '' : ' disabled="disabled"' ) . '>' . esc_html__( 'Install selected build', 'sagnis-admin' ) . '</button>';
-		echo '<p class="description">' . esc_html__( 'Every selected artifact is downloaded only from canonical signed-manifest URLs, verified with Ed25519, and refused if yanked or if its database schema is older than the current database (WordPress database migrations are not reversed automatically).', 'sagnis-admin' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Signed manifests are fetched only from canonical allowlisted URLs and verified with Ed25519. The package ZIP is downloaded from the signed package URL and verified by size and SHA-256 before unpacking. Yanked builds or targets with an older database schema than the current database are refused (WordPress database migrations are not reversed automatically).', 'sagnis-admin' ) . '</p>';
 		echo '</form>';
 	}
 	echo '</div>';
@@ -1478,14 +1478,14 @@ function sagnis_run_signed_core_upgrade( $target_spec, $skin_or_context = array(
 
 		$success_message = 'forward' === $mode
 			? sprintf(
-				/* translators: %s: installed target base version. */
-				__( 'Sagnis %s has been updated to the verified signed build successfully.', 'sagnis-admin' ),
-				(string) $manifest['version']
+				/* translators: %s: installed target full artifact version. */
+				__( 'Sagnis build %s has been installed from a verified signed manifest.', 'sagnis-admin' ),
+				(string) $manifest['artifact_version']
 			)
 			: sprintf(
-				/* translators: %s: installed target base version. */
+				/* translators: %s: installed target full artifact version. */
 				__( 'Sagnis build %s has been restored/reinstalled from a verified signed manifest.', 'sagnis-admin' ),
-				(string) $manifest['version']
+				(string) $manifest['artifact_version']
 			);
 
 		return array_merge(

@@ -25,6 +25,18 @@ function sagnis_should_replace_about_body( $replaced ) {
 }
 
 /**
+ * Compact full-build identity line for About headers in every branding mode.
+ * Shown alongside base product version because multiple builds share one base SemVer.
+ */
+function sagnis_about_full_build_html() {
+	if ( ! function_exists( 'sagnis_artifact_version' ) ) {
+		return '';
+	}
+	$line = sprintf( __( 'Full build: %s', 'sagnis-admin' ), sagnis_artifact_version() );
+	return '<p class="sagnis-about-full-build" style="overflow-wrap:anywhere;">' . esc_html( $line ) . '</p>';
+}
+
+/**
  * Renders the Sagnis About page content while reusing core About layout classes.
  */
 function sagnis_render_about_body() {
@@ -47,6 +59,7 @@ function sagnis_render_about_body() {
 			</div>
 			<p class="sagnis-about-tagline"><?php esc_html_e( 'An enhancement layer on top of WordPress Core.' ); ?></p>
 			<p><?php echo sagnis_version_compact_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
+			<?php echo sagnis_about_full_build_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 		</div>
 
 		<nav class="about__header-navigation nav-tab-wrapper wp-clearfix" aria-label="<?php esc_attr_e( 'Secondary menu' ); ?>">
@@ -184,7 +197,7 @@ function sagnis_render_about_body() {
 					<li><?php esc_html_e( 'Sodium status Site Health check (#135, targeted for 1.0): a dedicated Site Health status card reporting native versus sodium_compat Ed25519 verification backend. (The #29 Site Health checks for hidden administrator accounts and filtered plugin lists already shipped.)' ); ?></li>
 				</ul>
 				<p>
-					<?php esc_html_e( 'Restoring stock WordPress core UI language packs (#7, part of #74) restores a native WordPress capability we paused for MVP — it is a limitation being removed, not a new Sagnis feature. Sagnis-authored interface catalogs (#76–#78, tracked by #77) are planned for beta.1.' ); ?>
+					<?php esc_html_e( 'Restoring stock WordPress core UI language packs (#7, part of #74) restores a native WordPress capability we paused for MVP — it is a limitation being removed, not a new Sagnis feature. Sagnis-authored interface catalogs (#76–#78, tracked by #77) are planned for the Beta milestone (planning label beta.1, not a version).' ); ?>
 				</p>
 			</div>
 			<div class="column has-subtle-background-color">
@@ -256,6 +269,7 @@ function sagnis_render_stock_about_body( $release_version, $wp_compat ) {
 				<?php echo esc_html( sprintf( 'Release version %1$s · WordPress compatibility version %2$s', $release_version, $wp_compat ) ); ?>
 			</p>
 			<p><?php echo sagnis_version_compact_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
+			<?php echo sagnis_about_full_build_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 		</div>
 
 		<nav class="about__header-navigation nav-tab-wrapper wp-clearfix" aria-label="<?php esc_attr_e( 'Secondary menu' ); ?>">
@@ -348,6 +362,7 @@ function sagnis_render_custom_about_body( $theme, $release_version, $wp_compat )
 				<p class="sagnis-about-tagline"><?php echo esc_html( $tagline ); ?></p>
 			<?php endif; ?>
 			<p><?php echo sagnis_version_compact_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
+			<?php echo sagnis_about_full_build_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 		</div>
 
 		<nav class="about__header-navigation nav-tab-wrapper wp-clearfix" aria-label="<?php esc_attr_e( 'Secondary menu' ); ?>">

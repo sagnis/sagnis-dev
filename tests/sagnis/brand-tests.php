@@ -338,6 +338,7 @@ sagnis_render_about_body();
 $about_html = ob_get_clean();
 __test_assert( str_contains( $about_html, 'About Sagnis' ), 'About page includes Sagnis heading.' );
 __test_assert( str_contains( $about_html, '1.0.0' ), 'About page shows Sagnis alpha version.' );
+__test_assert( str_contains( $about_html, 'sagnis-about-full-build' ) && str_contains( sagnis_about_full_build_html(), 'Full build: 1.0.0' ), 'About page renders structured full-build identity line.' );
 __test_assert( str_contains( $about_html, 'https://sagnis.org' ), 'About page links to sagnis.org.' );
 __test_assert( str_contains( $about_html, 'https://wordpress.org/' ), 'About page keeps factual WordPress attribution.' );
 __test_assert( ! str_contains( $about_html, 's.w.org/images/core' ), 'Sagnis About page does not load upstream feature images.' );

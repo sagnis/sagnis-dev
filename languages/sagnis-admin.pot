@@ -185,10 +185,6 @@ msgstr ""
 msgid "Downloaded package size does not match the signed manifest. Installation aborted before unpacking."
 msgstr ""
 
-#: src/wp-includes/sagnis/core-upgrader.php:636
-msgid "Every selected artifact is downloaded only from canonical signed-manifest URLs, verified with Ed25519, and refused if yanked or if its database schema is older than the current database (WordPress database migrations are not reversed automatically)."
-msgstr ""
-
 #: src/wp-includes/sagnis/core-upgrader.php:1437
 msgid "Files were updated, but the WordPress database upgrade step did not complete cleanly. Run the database upgrader manually from wp-admin/upgrade.php before continuing."
 msgstr ""
@@ -196,6 +192,10 @@ msgstr ""
 #. translators: %s: verification status reason.
 #: src/wp-includes/sagnis/core-upgrader.php:695
 msgid "Fresh signed release information could not be verified (%s). No files were changed."
+msgstr ""
+
+#: src/wp-admin/sagnis/about.php:35
+msgid "Full build: %s"
 msgstr ""
 
 #: src/wp-includes/sagnis/versioning.php:442
@@ -356,7 +356,7 @@ msgid "Review on the Updates screen"
 msgstr ""
 
 #: src/wp-includes/sagnis/core-upgrader.php:625
-msgid "Rollback or reinstall an earlier Sagnis build:"
+msgid "Roll back or reinstall a Sagnis build:"
 msgstr ""
 
 #. translators: 1: target database schema version, 2: current database schema version.
@@ -378,11 +378,6 @@ msgstr ""
 msgid "Sagnis %1$s · %2$s (WordPress %3$s compatibility)"
 msgstr ""
 
-#. translators: %s: installed target base version.
-#: src/wp-includes/sagnis/core-upgrader.php:1482
-msgid "Sagnis %s has been updated to the verified signed build successfully."
-msgstr ""
-
 #: src/wp-includes/sagnis/release-check.php:510 src/wp-includes/sagnis/versioning.php:461
 msgid "Sagnis Core Updates"
 msgstr ""
@@ -399,7 +394,12 @@ msgstr ""
 msgid "Sagnis automatic core updates do not run in the background unless you explicitly opt in for your selected channel."
 msgstr ""
 
-#. translators: %s: installed target base version.
+#. translators: %s: installed target full artifact version.
+#: src/wp-includes/sagnis/core-upgrader.php:1482
+msgid "Sagnis build %s has been installed from a verified signed manifest."
+msgstr ""
+
+#. translators: %s: installed target full artifact version.
 #: src/wp-includes/sagnis/core-upgrader.php:1487
 msgid "Sagnis build %s has been restored/reinstalled from a verified signed manifest."
 msgstr ""
@@ -451,6 +451,10 @@ msgstr ""
 
 #: src/wp-includes/sagnis/core-upgrader.php:773
 msgid "Signed manifest artifact version does not match the requested artifact."
+msgstr ""
+
+#: src/wp-includes/sagnis/core-upgrader.php:636
+msgid "Signed manifests are fetched only from canonical allowlisted URLs and verified with Ed25519. The package ZIP is downloaded from the signed package URL and verified by size and SHA-256 before unpacking. Yanked builds or targets with an older database schema than the current database are refused (WordPress database migrations are not reversed automatically)."
 msgstr ""
 
 #: src/wp-includes/sagnis/core-upgrader.php:783
@@ -588,7 +592,7 @@ msgid "Verified native updates are unavailable because Ed25519 verification (PHP
 msgstr ""
 
 #: sagnis-catalog-override
-msgid "Welcome to Sagnis, an enhancement layer on top of WordPress Core! You are installing a complete WordPress-compatible release with a quieter dashboard, fewer unnecessary calls home, and signed native core updates (manual verified ZIP fallback also available). This is an early alpha (1.0.0) with standard core language pack support and as a single site by default. Fill in the details below to get started."
+msgid "Welcome to Sagnis, an enhancement layer on top of WordPress Core! You are installing a complete WordPress-compatible release with a quieter dashboard, fewer unnecessary calls home, and signed native core updates (manual verified ZIP fallback also available). This is an early alpha (1.0.0) with standard core language pack support, and installs as a single site by default. Fill in the details below to get started."
 msgstr ""
 
 #. translators: %s: WordPress compatibility version.
