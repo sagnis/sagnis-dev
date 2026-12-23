@@ -64,8 +64,7 @@ for file in "${required_files[@]}"; do
 done
 
 # Version guard: base X.Y.Z or full <base>-build.<UTC> must match SAGNIS_VERSION.
-# Legacy suffix versions matching brand.php are tolerated only until #104 migrates
-# official release invocations. Non-semver test labels are exempt.
+# Channel/prerelease suffixes (for example -alpha.1) are rejected. Non-semver test labels are exempt.
 sagnis_version_in_build="$(sed -n "s/.*define( *'SAGNIS_VERSION', *'\([^']*\)' *);.*/\1/p" "${BUILD_DIR}/wp-includes/sagnis/brand.php" | head -n 1)"
 if [[ -z "${sagnis_version_in_build}" ]]; then
 	echo "Unable to read SAGNIS_VERSION from ${BUILD_DIR}/wp-includes/sagnis/brand.php." >&2
@@ -85,12 +84,15 @@ if [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+-build\.[0-9]{14}$ ]]; then
 	fi
 	package_build_id="${build_id_part}"
 	package_artifact="${VERSION}"
-elif [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+elif [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 	if [[ "${VERSION}" != "${sagnis_version_in_build}" ]]; then
 		echo "Package version '${VERSION}' does not match SAGNIS_VERSION '${sagnis_version_in_build}' in ${BUILD_DIR}/wp-includes/sagnis/brand.php." >&2
 		exit 1
 	fi
 	package_artifact="${VERSION}"
+elif [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+- ]]; then
+	echo "Package version '${VERSION}' must not contain channel/prerelease suffixes; use base X.Y.Z or <base>-build.<UTC>." >&2
+	exit 1
 elif [[ "${package_build_id}" =~ ^[0-9]{14}$ ]]; then
 	package_artifact="${sagnis_version_in_build}-build.${package_build_id}"
 fi

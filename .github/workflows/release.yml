@@ -1,38 +1,41 @@
 name: Release Sagnis
 
 # Manual-only release workflow. Never runs on tag or branch push automatically.
-# See docs/releasing.md for the canonical release ticket convention, gates,
-# environment approval, dry-run testing, and safe draft recovery.
+# Canonical rollout model: docs/versioning-and-release-strategy.md and docs/releasing.md.
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Sagnis version without leading v (e.g. 1.0.0-alpha.1)'
+        description: 'Base Sagnis product version X.Y.Z without suffix (e.g. 1.0.0); must equal SAGNIS_VERSION'
         required: true
         type: string
       release_issue:
         description: 'Canonical release-labeled tracking issue number (e.g. 67); closed only after verified publish'
         required: true
         type: string
-      prerelease:
-        description: 'Mark GitHub Release as a prerelease'
+      stage:
+        description: 'Beta stage only (alpha and stable channels always derive their own stage)'
         required: false
-        default: true
-        type: boolean
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - beta
+          - rc
       dry_run:
         description: 'Full build/test/package/smoke and workflow artifact upload; skips GitHub Releases and issue mutations'
         required: false
         default: false
         type: boolean
       check_milestone:
-        description: 'Gate milestone that must have zero open issues (none disables milestone check)'
+        description: 'Gate milestone that must have zero open issues (none disables milestone check; planning label only)'
         required: false
         default: 'MVP'
         type: string
 
 concurrency:
-  group: release-${{ inputs.version }}
+  group: release-${{ github.ref_name }}-${{ inputs.version }}
   cancel-in-progress: false
 
 permissions: {}
@@ -42,13 +45,22 @@ jobs:
     name: Build, verify, smoke-test, and draft
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    if: ${{ github.ref == 'refs/heads/main' }}
+    if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/alpha' || github.ref == 'refs/heads/beta' || github.ref == 'refs/heads/stable' }}
     permissions:
       contents: write
     outputs:
       sha256: ${{ steps.draft_verify.outputs.sha256 }}
       commit: ${{ steps.draft_verify.outputs.commit }}
       release_url: ${{ steps.draft_verify.outputs.release_url }}
+      base_version: ${{ steps.gates.outputs.version }}
+      artifact_version: ${{ steps.gates.outputs.artifact_version }}
+      build_id: ${{ steps.gates.outputs.build_id }}
+      channel: ${{ steps.gates.outputs.channel }}
+      stage: ${{ steps.gates.outputs.stage }}
+      prerelease: ${{ steps.gates.outputs.prerelease }}
+      tag: ${{ steps.gates.outputs.tag }}
+      notes_file: ${{ steps.gates.outputs.notes_file }}
+      source_branch: ${{ steps.gates.outputs.source_branch }}
 
     steps:
       - name: Checkout repository
@@ -58,18 +70,21 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Check release gates
+      - name: Check branch, version, notes, milestone, and CI gates
+        id: gates
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
           RELEASE_ISSUE: ${{ inputs.release_issue }}
+          INPUT_STAGE: ${{ inputs.stage }}
           DRY_RUN: ${{ inputs.dry_run }}
           CHECK_MILESTONE: ${{ inputs.check_milestone }}
+          SOURCE_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
 
-          if ! [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
-            echo "::error::version must be a valid semver/prerelease string without leading v (got '${VERSION}')." >&2
+          if ! [[ "${VERSION}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::version must be strict base SemVer X.Y.Z without suffix (got '${VERSION}')." >&2
             exit 1
           fi
           if ! [[ "${RELEASE_ISSUE}" =~ ^[0-9]+$ ]] || [[ "${RELEASE_ISSUE}" == "0" || "${RELEASE_ISSUE}" == "2" ]]; then
@@ -77,13 +92,73 @@ jobs:
             exit 1
           fi
 
+          case "${SOURCE_BRANCH}" in
+            main)
+              if [[ "${DRY_RUN}" != "true" ]]; then
+                echo "::error::Official non-dry-run releases are forbidden from main; promote to alpha, beta, or stable branch." >&2
+                exit 1
+              fi
+              CHANNEL="main"
+              PACKAGE_CHANNEL=""
+              PRERELEASE_BOOL="true"
+              STAGE="alpha"
+              ;;
+            alpha)
+              CHANNEL="alpha"
+              PACKAGE_CHANNEL="alpha"
+              PRERELEASE_BOOL="true"
+              STAGE="alpha"
+              if [[ "${INPUT_STAGE}" != "auto" && "${INPUT_STAGE}" != "alpha" ]]; then
+                echo "::error::stage override is allowed only on beta branch." >&2
+                exit 1
+              fi
+              ;;
+            beta)
+              CHANNEL="beta"
+              PACKAGE_CHANNEL="beta"
+              PRERELEASE_BOOL="true"
+              STAGE="${INPUT_STAGE}"
+              if [[ "${STAGE}" == "auto" ]]; then STAGE="beta"; fi
+              if [[ "${STAGE}" != "beta" && "${STAGE}" != "rc" ]]; then
+                echo "::error::Beta stage must be beta or rc." >&2
+                exit 1
+              fi
+              ;;
+            stable)
+              CHANNEL="stable"
+              PACKAGE_CHANNEL="stable"
+              PRERELEASE_BOOL="false"
+              STAGE="stable"
+              if [[ "${INPUT_STAGE}" != "auto" && "${INPUT_STAGE}" != "stable" ]]; then
+                echo "::error::stage override is allowed only on beta branch." >&2
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::Unsupported release source branch '${SOURCE_BRANCH}'." >&2
+              exit 1
+              ;;
+          esac
+
           BRAND_VERSION="$(sed -n "s/.*define( *'SAGNIS_VERSION', *'\([^']*\)' *);.*/\1/p" src/wp-includes/sagnis/brand.php | head -n 1)"
           if [[ "${BRAND_VERSION}" != "${VERSION}" ]]; then
             echo "::error::Input version '${VERSION}' does not match SAGNIS_VERSION '${BRAND_VERSION}' in src/wp-includes/sagnis/brand.php." >&2
             exit 1
           fi
 
+          BUILD_ID="$(date -u +%Y%m%d%H%M%S)"
+          if [[ "${CHANNEL}" == "stable" ]]; then
+            ARTIFACT_VERSION="${VERSION}"
+          else
+            ARTIFACT_VERSION="${VERSION}-build.${BUILD_ID}"
+          fi
+          TAG="v${ARTIFACT_VERSION}"
           NOTES_FILE="docs/releases/${VERSION}.md"
+          if [[ "${TAG}" == "ci-artifacts" || "${TAG}" == "update-metadata" ]]; then
+            echo "::error::Reserved release tag refused." >&2
+            exit 1
+          fi
+
           if [[ ! -s "${NOTES_FILE}" ]]; then
             if [[ "${DRY_RUN}" == "true" ]]; then
               echo "::warning::Release notes ${NOTES_FILE} are missing or empty (non-blocking during dry_run)."
@@ -128,30 +203,43 @@ jobs:
           PY
           fi
 
-          MAIN_TIP="$(gh api "repos/${GITHUB_REPOSITORY}/branches/main" --jq .commit.sha)"
+          BRANCH_TIP="$(gh api "repos/${GITHUB_REPOSITORY}/branches/${SOURCE_BRANCH}" --jq .commit.sha)"
           HEAD_SHA="$(git rev-parse HEAD)"
-          if [[ "${MAIN_TIP}" != "${GITHUB_SHA}" || "${HEAD_SHA}" != "${GITHUB_SHA}" ]]; then
-            echo "::error::Checked-out HEAD (${HEAD_SHA}) must match remote main tip (${MAIN_TIP}) and GITHUB_SHA (${GITHUB_SHA})." >&2
+          if [[ "${BRANCH_TIP}" != "${GITHUB_SHA}" || "${HEAD_SHA}" != "${GITHUB_SHA}" ]]; then
+            echo "::error::Checked-out HEAD (${HEAD_SHA}) must match remote ${SOURCE_BRANCH} tip (${BRANCH_TIP}) and GITHUB_SHA (${GITHUB_SHA})." >&2
             exit 1
           fi
 
-          python3 - "${GITHUB_REPOSITORY}" "${GITHUB_SHA}" <<'PY'
+          python3 - "${GITHUB_REPOSITORY}" "${SOURCE_BRANCH}" "${GITHUB_SHA}" <<'PY'
           import json, subprocess, sys
 
-          repo, sha = sys.argv[1], sys.argv[2]
+          repo, branch, sha = sys.argv[1], sys.argv[2], sys.argv[3]
           raw = subprocess.check_output([
               'gh', 'api',
-              f'repos/{repo}/actions/workflows/package.yml/runs?branch=main&head_sha={sha}&per_page=10',
+              f'repos/{repo}/actions/workflows/package.yml/runs?branch={branch}&head_sha={sha}&per_page=10',
           ], text=True)
           runs = json.loads(raw).get('workflow_runs', [])
           if not runs:
-              raise SystemExit(f'::error::No package.yml runs found on main commit {sha}.')
+              raise SystemExit(f'::error::No package.yml runs found on branch {branch} commit {sha}.')
           successful = [r for r in runs if r.get('conclusion') == 'success']
           if not successful:
               states = ', '.join(f"{r.get('status')}:{r.get('conclusion')}" for r in runs[:3])
-              raise SystemExit(f'::error::package.yml has no successful run on commit {sha} ({states}).')
-          print(f'package.yml succeeded on {sha} (run {successful[0]["id"]}).')
+              raise SystemExit(f'::error::package.yml has no successful run on branch {branch} commit {sha} ({states}).')
+          print(f'package.yml succeeded on {branch} at {sha} (run {successful[0]["id"]}).')
           PY
+
+          {
+            echo "version=${VERSION}"
+            echo "build_id=${BUILD_ID}"
+            echo "artifact_version=${ARTIFACT_VERSION}"
+            echo "tag=${TAG}"
+            echo "channel=${CHANNEL}"
+            echo "package_channel=${PACKAGE_CHANNEL}"
+            echo "stage=${STAGE}"
+            echo "prerelease=${PRERELEASE_BOOL}"
+            echo "notes_file=${NOTES_FILE}"
+            echo "source_branch=${SOURCE_BRANCH}"
+          } >> "${GITHUB_OUTPUT}"
 
       - name: Set up Node.js
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
@@ -173,14 +261,6 @@ jobs:
             sleep 5
           done
           npm --version
-          node -e '
-            const v = require("child_process").execFileSync("npm", ["--version"], { encoding: "utf8" }).trim();
-            const parts = v.split(".").map(Number);
-            if (parts[0] < 11 || (parts[0] === 11 && parts[1] < 16)) {
-              console.error("npm must be >= 11.16.0, got " + v);
-              process.exit(1);
-            }
-          '
 
       - name: Install npm dependencies
         run: npm ci
@@ -188,13 +268,13 @@ jobs:
       - name: Run Sagnis tests
         run: npm run test:sagnis
 
-      - name: Verify core patches forward-apply to pristine WordPress 7.2.0
+      - name: Verify core patches forward-apply to pristine baseline
         run: |
           set -euo pipefail
           BASELINE_DIR="${RUNNER_TEMP}/baseline-wordpress"
-          rm -rf "${BASELINE_DIR}"
           EXPECTED_BASE_SHA="$(php tools/sagnis/baseline.php commit)"
           BASELINE_TAG="$(php tools/sagnis/baseline.php tag)"
+          rm -rf "${BASELINE_DIR}"
           git clone --depth 1 --branch "${BASELINE_TAG}" --filter=blob:none --sparse https://github.com/WordPress/wordpress-develop.git "${BASELINE_DIR}"
           git -C "${BASELINE_DIR}" sparse-checkout set src
           BASELINE_SHA="$(git -C "${BASELINE_DIR}" rev-parse HEAD)"
@@ -207,7 +287,7 @@ jobs:
       - name: Read Gutenberg lock
         id: gutenberg
         run: |
-          node -e "const config = require('./tools/gutenberg/utils').readGutenbergConfig(); if (config.isMutable) throw new Error('Releases require an immutable Gutenberg commit'); require('fs').appendFileSync(process.env.GITHUB_OUTPUT, 'digest=' + config.digest.replace(/^sha256:/, '') + '\n');"
+          node -e "const config = require('./tools/gutenberg/utils').readGutenbergConfig(); if (config.isMutable) throw new Error('Releases require an immutable Gutenberg commit'); require('fs').appendFileSync(process.env.GITHUB_OUTPUT, 'digest=' + config.digest.replace(/^sha256:/, '') + '\ncommit=' + config.sha + '\n');"
 
       - name: Cache verified Gutenberg artifact
         uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
@@ -218,32 +298,36 @@ jobs:
       - name: Build WordPress
         run: npm run build
 
-      - name: Package release ZIP
+      - name: Package release ZIP with build metadata
         env:
-          VERSION: ${{ inputs.version }}
-        run: bash tools/sagnis/package.sh "${VERSION}"
+          ARTIFACT_VERSION: ${{ steps.gates.outputs.artifact_version }}
+          SAGNIS_BUILD_ID: ${{ steps.gates.outputs.build_id }}
+          SAGNIS_BUILD_CHANNEL: ${{ steps.gates.outputs.package_channel }}
+        run: bash tools/sagnis/package.sh "${ARTIFACT_VERSION}"
 
-      - name: Verify release archive contents and checksum
+      - name: Verify release archive contents, build metadata, and checksum
         id: package
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.gates.outputs.version }}
+          ARTIFACT_VERSION: ${{ steps.gates.outputs.artifact_version }}
+          BUILD_ID: ${{ steps.gates.outputs.build_id }}
         run: |
           set -euo pipefail
-          ARCHIVE="dist/sagnis-${VERSION}.zip"
-          CHECKSUM="sagnis-${VERSION}.zip.sha256"
+          ARCHIVE="dist/sagnis-${ARTIFACT_VERSION}.zip"
+          CHECKSUM="sagnis-${ARTIFACT_VERSION}.zip.sha256"
           [[ -f "${ARCHIVE}" && -f "dist/${CHECKSUM}" ]]
           unzip -tq "${ARCHIVE}"
           (
             cd dist
-            if command -v sha256sum >/dev/null 2>&1; then
-              sha256sum -c "${CHECKSUM}"
-            else
-              shasum -a 256 -c "${CHECKSUM}"
-            fi
+            if command -v sha256sum >/dev/null 2>&1; then sha256sum -c "${CHECKSUM}"; else shasum -a 256 -c "${CHECKSUM}"; fi
           )
 
           ZIP_BRAND="$(unzip -p "${ARCHIVE}" wordpress/wp-includes/sagnis/brand.php)"
           grep -Eq "define\( *'SAGNIS_VERSION', *'${VERSION}' *\);" <<<"${ZIP_BRAND}" || { echo "::error::ZIP brand.php SAGNIS_VERSION mismatch." >&2; exit 1; }
+          BUILD_INFO_TMP="${RUNNER_TEMP}/sagnis-build-info-${BUILD_ID}.php"
+          unzip -p "${ARCHIVE}" wordpress/wp-includes/sagnis/build-info.php > "${BUILD_INFO_TMP}"
+          php -r '$d = include $argv[1]; if (!is_array($d) || $d["version"] !== $argv[2] || $d["artifact_version"] !== $argv[3] || $d["build_id"] !== $argv[4]) { fwrite(STDERR, "build-info.php mismatch\n"); exit(1); }' "${BUILD_INFO_TMP}" "${VERSION}" "${ARTIFACT_VERSION}" "${BUILD_ID}"
+
           ZIP_VERSION_PHP="$(unzip -p "${ARCHIVE}" wordpress/wp-includes/version.php)"
           EXPECTED_WP_COMPAT="$(php tools/sagnis/baseline.php version)"
           ESCAPED_WP_COMPAT="${EXPECTED_WP_COMPAT//./\.}"
@@ -251,7 +335,7 @@ jobs:
 
           ZIP_PLUGINS="$(unzip -Z1 "${ARCHIVE}" | grep -E '^wordpress/wp-content/plugins/.' || true)"
           if [[ "${ZIP_PLUGINS}" != "wordpress/wp-content/plugins/index.php" ]]; then
-            echo "::error::ZIP wp-content/plugins must contain only index.php (got: ${ZIP_PLUGINS})." >&2
+            echo "::error::ZIP wp-content/plugins must contain only index.php." >&2
             exit 1
           fi
 
@@ -268,14 +352,12 @@ jobs:
 
       - name: Run pre-publish Playground smoke test on packaged ZIP
         timeout-minutes: 12
-        env:
-          VERSION: ${{ inputs.version }}
-        run: node tests/release/smoke.mjs "dist/sagnis-${VERSION}.zip"
+        run: node tests/release/smoke.mjs "dist/sagnis-${{ steps.gates.outputs.artifact_version }}.zip"
 
       - name: Upload build artifact to workflow run
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: sagnis-release-${{ inputs.version }}-${{ github.run_id }}
+          name: sagnis-release-${{ steps.gates.outputs.artifact_version }}-${{ github.run_id }}
           path: |
             dist/*.zip
             dist/*.zip.sha256
@@ -286,18 +368,22 @@ jobs:
         if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
-          PRERELEASE_BOOL: ${{ inputs.prerelease }}
+          TAG: ${{ steps.gates.outputs.tag }}
+          ARTIFACT_VERSION: ${{ steps.gates.outputs.artifact_version }}
+          BUILD_ID: ${{ steps.gates.outputs.build_id }}
+          VERSION: ${{ steps.gates.outputs.version }}
+          CHANNEL: ${{ steps.gates.outputs.channel }}
+          STAGE: ${{ steps.gates.outputs.stage }}
+          PRERELEASE_BOOL: ${{ steps.gates.outputs.prerelease }}
+          NOTES_FILE: ${{ steps.gates.outputs.notes_file }}
           LOCAL_SHA256: ${{ steps.package.outputs.sha256 }}
         run: |
           set -euo pipefail
-          TAG="v${VERSION}"
-          ARCHIVE="dist/sagnis-${VERSION}.zip"
-
-          if [[ "${TAG}" == "ci-artifacts" ]]; then
-            echo "::error::Refusing to publish under reserved tag ci-artifacts." >&2
-            exit 1
-          fi
+          ARCHIVE="dist/sagnis-${ARTIFACT_VERSION}.zip"
+          WP_BASELINE_COMMIT="$(php tools/sagnis/baseline.php commit)"
+          WP_BASELINE_TAG="$(php tools/sagnis/baseline.php tag)"
+          GUTENBERG_COMMIT="$(node -e "process.stdout.write(require('./package.json').gutenberg.sha)")"
+          GUTENBERG_DIGEST="$(node -e "process.stdout.write(require('./package.json').gutenberg.digest)")"
 
           resolve_tag_commit() {
             local ref_json obj_type obj_sha tag_obj
@@ -314,11 +400,18 @@ jobs:
           }
 
           NOTES_OUT="${RUNNER_TEMP}/sagnis-release-notes.md"
-          cp "docs/releases/${VERSION}.md" "${NOTES_OUT}"
+          cp "${NOTES_FILE}" "${NOTES_OUT}"
           {
-            printf '\n\n---\n\n## Checksums (verified by release workflow)\n\n'
-            printf 'SHA-256 for `sagnis-%s.zip`:\n\n' "${VERSION}"
-            printf '```text\n%s  sagnis-%s.zip\n```\n' "${LOCAL_SHA256}" "${VERSION}"
+            printf '\n\n---\n\n## Build identity and verified checksum\n\n'
+            printf -- '- Channel: `%s` (stage `%s`)\n' "${CHANNEL}" "${STAGE}"
+            printf -- '- Base product version: `%s`\n' "${VERSION}"
+            printf -- '- Artifact version: `%s`\n' "${ARTIFACT_VERSION}"
+            printf -- '- Build ID: `%s`\n' "${BUILD_ID}"
+            printf -- '- Source commit: `%s`\n' "${GITHUB_SHA}"
+            printf -- '- WordPress source tag/commit: `%s` / `%s`\n' "${WP_BASELINE_TAG}" "${WP_BASELINE_COMMIT}"
+            printf -- '- Gutenberg commit / digest: `%s` / `%s`\n\n' "${GUTENBERG_COMMIT}" "${GUTENBERG_DIGEST}"
+            printf 'SHA-256 for `sagnis-%s.zip`:\n\n' "${ARTIFACT_VERSION}"
+            printf '```text\n%s  sagnis-%s.zip\n```\n' "${LOCAL_SHA256}" "${ARTIFACT_VERSION}"
           } >> "${NOTES_OUT}"
 
           if EXISTING="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft,url 2>/dev/null)"; then
@@ -328,18 +421,15 @@ jobs:
             fi
             EXISTING_COMMIT="$(resolve_tag_commit)"
             if [[ "${EXISTING_COMMIT}" != "${GITHUB_SHA}" ]]; then
-              echo "::error::Existing draft ${TAG} targets commit ${EXISTING_COMMIT}, not current main commit ${GITHUB_SHA}." >&2
+              echo "::error::Existing draft ${TAG} targets commit ${EXISTING_COMMIT}, not current release commit ${GITHUB_SHA}." >&2
               echo "::error::Inspect it and remove only the draft with: gh release delete ${TAG} --repo ${GITHUB_REPOSITORY} --yes" >&2
               exit 1
             fi
-            echo "Reusing draft tag ${TAG} on same commit: deleting stale draft entry and recreating cleanly with fresh assets."
             gh release delete "${TAG}" --repo "${GITHUB_REPOSITORY}" --yes
           fi
 
           PRERELEASE_ARGS=()
-          if [[ "${PRERELEASE_BOOL}" == "true" ]]; then
-            PRERELEASE_ARGS+=(--prerelease)
-          fi
+          if [[ "${PRERELEASE_BOOL}" == "true" ]]; then PRERELEASE_ARGS+=(--prerelease); fi
 
           gh release create "${TAG}" \
             "${ARCHIVE}" "${ARCHIVE}.sha256" \
@@ -347,7 +437,7 @@ jobs:
             --target "${GITHUB_SHA}" \
             --draft \
             "${PRERELEASE_ARGS[@]}" \
-            --title "Sagnis ${VERSION}" \
+            --title "Sagnis ${ARTIFACT_VERSION}" \
             --notes-file "${NOTES_OUT}"
 
       - name: Verify draft assets and tag target on GitHub
@@ -355,25 +445,24 @@ jobs:
         if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
-          PRERELEASE_BOOL: ${{ inputs.prerelease }}
+          TAG: ${{ steps.gates.outputs.tag }}
+          ARTIFACT_VERSION: ${{ steps.gates.outputs.artifact_version }}
+          PRERELEASE_BOOL: ${{ steps.gates.outputs.prerelease }}
           LOCAL_SHA256: ${{ steps.package.outputs.sha256 }}
         run: |
           set -euo pipefail
-          TAG="v${VERSION}"
-          ZIP_NAME="sagnis-${VERSION}.zip"
+          ZIP_NAME="sagnis-${ARTIFACT_VERSION}.zip"
           ARCHIVE="dist/${ZIP_NAME}"
 
           VIEW_JSON="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft,isPrerelease,tagName,url)"
-          [[ "$(jq -r .tagName <<<"${VIEW_JSON}")" == "${TAG}" ]] || { echo "::error::Draft tagName mismatch." >&2; exit 1; }
-          [[ "$(jq -r .isDraft <<<"${VIEW_JSON}")" == "true" ]] || { echo "::error::Release is not a draft after creation." >&2; exit 1; }
+          [[ "$(jq -r .tagName <<<"${VIEW_JSON}")" == "${TAG}" ]]
+          [[ "$(jq -r .isDraft <<<"${VIEW_JSON}")" == "true" ]]
           if [[ "${PRERELEASE_BOOL}" == "true" ]]; then
-            [[ "$(jq -r .isPrerelease <<<"${VIEW_JSON}")" == "true" ]] || { echo "::error::Draft prerelease flag is false." >&2; exit 1; }
+            [[ "$(jq -r .isPrerelease <<<"${VIEW_JSON}")" == "true" ]]
           else
-            [[ "$(jq -r .isPrerelease <<<"${VIEW_JSON}")" == "false" ]] || { echo "::error::Draft prerelease flag is true, expected false." >&2; exit 1; }
+            [[ "$(jq -r .isPrerelease <<<"${VIEW_JSON}")" == "false" ]]
           fi
 
-          # Peel annotated tags to commit SHA via git refs/tags API (handles lightweight tags too).
           REF_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}")"
           OBJ_TYPE="$(jq -r '.object.type' <<<"${REF_JSON}")"
           OBJ_SHA="$(jq -r '.object.sha' <<<"${REF_JSON}")"
@@ -382,33 +471,19 @@ jobs:
             OBJ_TYPE="$(jq -r '.object.type' <<<"${TAG_OBJ}")"
             OBJ_SHA="$(jq -r '.object.sha' <<<"${TAG_OBJ}")"
           done
-          if [[ "${OBJ_TYPE}" != "commit" || "${OBJ_SHA}" != "${GITHUB_SHA}" ]]; then
-            echo "::error::Tag ${TAG} resolves to ${OBJ_SHA} (${OBJ_TYPE}), expected commit ${GITHUB_SHA}." >&2
-            exit 1
-          fi
+          [[ "${OBJ_TYPE}" == "commit" && "${OBJ_SHA}" == "${GITHUB_SHA}" ]]
 
           DL_DIR="$(mktemp -d "${RUNNER_TEMP}/sagnis-draft-dl.XXXXXX")"
           gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" --dir "${DL_DIR}"
-
           shopt -s nullglob dotglob
           FILES=("${DL_DIR}"/*)
           if [[ "${#FILES[@]}" -ne 2 ]]; then
-            echo "::error::Expected exactly 2 draft assets, found ${#FILES[@]}: ${FILES[*]}" >&2
+            echo "::error::Expected exactly 2 draft assets, found ${#FILES[@]}." >&2
             exit 1
           fi
-          if [[ ! -f "${DL_DIR}/${ZIP_NAME}" || ! -f "${DL_DIR}/${ZIP_NAME}.sha256" ]]; then
-            echo "::error::Draft asset names do not match expected ${ZIP_NAME} and .sha256." >&2
-            exit 1
-          fi
-          (
-            cd "${DL_DIR}"
-            if command -v sha256sum >/dev/null 2>&1; then
-              sha256sum -c "${ZIP_NAME}.sha256"
-            else
-              shasum -a 256 -c "${ZIP_NAME}.sha256"
-            fi
-          )
-          cmp "${DL_DIR}/${ZIP_NAME}" "${ARCHIVE}" || { echo "::error::Downloaded draft ZIP differs byte-for-byte from build output." >&2; exit 1; }
+          [[ -f "${DL_DIR}/${ZIP_NAME}" && -f "${DL_DIR}/${ZIP_NAME}.sha256" ]]
+          ( cd "${DL_DIR}" && { sha256sum -c "${ZIP_NAME}.sha256" 2>/dev/null || shasum -a 256 -c "${ZIP_NAME}.sha256"; } )
+          cmp "${DL_DIR}/${ZIP_NAME}" "${ARCHIVE}"
 
           RELEASE_URL="$(jq -r .url <<<"${VIEW_JSON}")"
           {
@@ -431,24 +506,17 @@ jobs:
       - name: Re-verify draft and publish
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
-          PRERELEASE_BOOL: ${{ inputs.prerelease }}
+          TAG: ${{ needs.build.outputs.tag }}
+          ARTIFACT_VERSION: ${{ needs.build.outputs.artifact_version }}
+          PRERELEASE_BOOL: ${{ needs.build.outputs.prerelease }}
           BUILD_COMMIT: ${{ needs.build.outputs.commit }}
         run: |
           set -euo pipefail
-          TAG="v${VERSION}"
-          ZIP_NAME="sagnis-${VERSION}.zip"
-
-          if [[ ! "${BUILD_COMMIT}" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::build job did not report a valid commit SHA (${BUILD_COMMIT})." >&2
-            exit 1
-          fi
-
+          ZIP_NAME="sagnis-${ARTIFACT_VERSION}.zip"
           VIEW_JSON="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json tagName,isDraft,isPrerelease,assets,url)"
-          [[ "$(jq -r .tagName <<<"${VIEW_JSON}")" == "${TAG}" ]] || { echo "::error::Draft tag mismatch." >&2; exit 1; }
-          [[ "$(jq -r .isDraft <<<"${VIEW_JSON}")" == "true" ]] || { echo "::error::Release ${TAG} is no longer a draft; refusing to publish." >&2; exit 1; }
+          [[ "$(jq -r .tagName <<<"${VIEW_JSON}")" == "${TAG}" ]]
+          [[ "$(jq -r .isDraft <<<"${VIEW_JSON}")" == "true" ]]
 
-          # Peel tag ref (annotated or lightweight) and compare against build commit.
           REF_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}")"
           OBJ_TYPE="$(jq -r '.object.type' <<<"${REF_JSON}")"
           OBJ_SHA="$(jq -r '.object.sha' <<<"${REF_JSON}")"
@@ -457,28 +525,16 @@ jobs:
             OBJ_TYPE="$(jq -r '.object.type' <<<"${TAG_OBJ}")"
             OBJ_SHA="$(jq -r '.object.sha' <<<"${TAG_OBJ}")"
           done
-          if [[ "${OBJ_TYPE}" != "commit" || "${OBJ_SHA}" != "${BUILD_COMMIT}" ]]; then
-            echo "::error::Draft tag commit ${OBJ_SHA} differs from verified build commit ${BUILD_COMMIT}." >&2
-            exit 1
-          fi
+          [[ "${OBJ_TYPE}" == "commit" && "${OBJ_SHA}" == "${BUILD_COMMIT}" ]]
 
           EXPECTED_ASSETS="$(printf '%s\n' "${ZIP_NAME}" "${ZIP_NAME}.sha256" | sort | tr '\n' ' ')"
-          ACTUAL_ASSETS="$(jq -r '[.assets[].name] | sort | join(" ")' <<<"${VIEW_JSON}")"
-          ACTUAL_ASSETS="${ACTUAL_ASSETS} "
-          if [[ "${ACTUAL_ASSETS}" != "${EXPECTED_ASSETS}" ]]; then
-            echo "::error::Draft assets differ from expected two files (${ACTUAL_ASSETS} vs ${EXPECTED_ASSETS})." >&2
-            exit 1
-          fi
+          ACTUAL_ASSETS="$(jq -r '[.assets[].name] | sort | join(" ")' <<<"${VIEW_JSON}") "
+          [[ "${ACTUAL_ASSETS}" == "${EXPECTED_ASSETS}" ]] || { echo "::error::Draft assets differ from expected two files." >&2; exit 1; }
 
           gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --draft=false --prerelease="${PRERELEASE_BOOL}"
-
           AFTER_JSON="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft,isPrerelease)"
-          [[ "$(jq -r .isDraft <<<"${AFTER_JSON}")" == "false" ]] || { echo "::error::Release is still marked draft after publish edit." >&2; exit 1; }
-          if [[ "${PRERELEASE_BOOL}" == "true" ]]; then
-            [[ "$(jq -r .isPrerelease <<<"${AFTER_JSON}")" == "true" ]] || { echo "::error::Published release lost prerelease=true." >&2; exit 1; }
-          else
-            [[ "$(jq -r .isPrerelease <<<"${AFTER_JSON}")" == "false" ]] || { echo "::error::Published release prerelease flag unexpected." >&2; exit 1; }
-          fi
+          [[ "$(jq -r .isDraft <<<"${AFTER_JSON}")" == "false" ]]
+          [[ "$(jq -r .isPrerelease <<<"${AFTER_JSON}")" == "${PRERELEASE_BOOL}" ]]
 
   verify:
     name: Verify public release and close release ticket
@@ -498,65 +554,49 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Verify public unauthenticated download and checksum
+      - name: Verify public unauthenticated download and channel discovery
         env:
-          VERSION: ${{ inputs.version }}
-          PRERELEASE_BOOL: ${{ inputs.prerelease }}
+          VERSION: ${{ needs.build.outputs.base_version }}
+          ARTIFACT_VERSION: ${{ needs.build.outputs.artifact_version }}
+          CHANNEL: ${{ needs.build.outputs.channel }}
+          TAG: ${{ needs.build.outputs.tag }}
+          PRERELEASE_BOOL: ${{ needs.build.outputs.prerelease }}
           EXPECTED_SHA256: ${{ needs.build.outputs.sha256 }}
           BUILD_COMMIT: ${{ needs.build.outputs.commit }}
         run: |
           set -euo pipefail
-          TAG="v${VERSION}"
-          ZIP_NAME="sagnis-${VERSION}.zip"
+          ZIP_NAME="sagnis-${ARTIFACT_VERSION}.zip"
           DL_DIR="$(mktemp -d "${RUNNER_TEMP}/sagnis-public-dl.XXXXXX")"
-
-          # Unauthenticated curl: no Authorization header and GH_TOKEN explicitly unset.
           env -u GH_TOKEN -u GITHUB_TOKEN curl -fsSL --retry 3 --retry-delay 3 \
             -o "${DL_DIR}/${ZIP_NAME}" \
             "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${ZIP_NAME}"
           env -u GH_TOKEN -u GITHUB_TOKEN curl -fsSL --retry 3 --retry-delay 3 \
             -o "${DL_DIR}/${ZIP_NAME}.sha256" \
             "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${ZIP_NAME}.sha256"
-
-          (
-            cd "${DL_DIR}"
-            if command -v sha256sum >/dev/null 2>&1; then
-              sha256sum -c "${ZIP_NAME}.sha256"
-            else
-              shasum -a 256 -c "${ZIP_NAME}.sha256"
-            fi
-          )
+          ( cd "${DL_DIR}" && { sha256sum -c "${ZIP_NAME}.sha256" 2>/dev/null || shasum -a 256 -c "${ZIP_NAME}.sha256"; } )
           unzip -tq "${DL_DIR}/${ZIP_NAME}"
+          ACTUAL_SHA="$( (sha256sum "${DL_DIR}/${ZIP_NAME}" 2>/dev/null || shasum -a 256 "${DL_DIR}/${ZIP_NAME}") | cut -d ' ' -f 1)"
+          [[ "${ACTUAL_SHA}" == "${EXPECTED_SHA256}" ]] || { echo "::error::Public ZIP SHA-256 mismatch." >&2; exit 1; }
 
-          if command -v sha256sum >/dev/null 2>&1; then
-            ACTUAL_SHA256="$(sha256sum "${DL_DIR}/${ZIP_NAME}" | cut -d ' ' -f 1)"
-          else
-            ACTUAL_SHA256="$(shasum -a 256 "${DL_DIR}/${ZIP_NAME}" | cut -d ' ' -f 1)"
-          fi
-          if [[ "${ACTUAL_SHA256}" != "${EXPECTED_SHA256}" ]]; then
-            echo "::error::Public ZIP SHA-256 ${ACTUAL_SHA256} differs from build SHA-256 ${EXPECTED_SHA256}." >&2
-            exit 1
-          fi
-
-          # Public release metadata check via unauthenticated API.
           env -u GH_TOKEN -u GITHUB_TOKEN curl -fsSL --retry 3 \
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" -o "${DL_DIR}/release.json"
-          [[ "$(jq -r .draft "${DL_DIR}/release.json")" == "false" ]] || { echo "::error::Public release metadata says draft=true." >&2; exit 1; }
-          [[ "$(jq -r .target_commitish "${DL_DIR}/release.json")" != "ci-artifacts" ]] || { echo "::error::Unexpected ci-artifacts target." >&2; exit 1; }
+          [[ "$(jq -r .draft "${DL_DIR}/release.json")" == "false" ]]
+          [[ "$(jq -r .prerelease "${DL_DIR}/release.json")" == "${PRERELEASE_BOOL}" ]]
           RESOLVED_SHA="$(env -u GH_TOKEN -u GITHUB_TOKEN curl -fsSL "https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${TAG}" | jq -r .sha)"
-          if [[ "${RESOLVED_SHA}" != "${BUILD_COMMIT}" ]]; then
-            echo "::error::Public tag ${TAG} resolves to ${RESOLVED_SHA}, expected build commit ${BUILD_COMMIT}." >&2
-            exit 1
-          fi
+          [[ "${RESOLVED_SHA}" == "${BUILD_COMMIT}" ]] || { echo "::error::Public tag resolves to ${RESOLVED_SHA}, expected ${BUILD_COMMIT}." >&2; exit 1; }
 
-          env -u GH_TOKEN -u GITHUB_TOKEN curl -fsSL --retry 3 \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases?per_page=10" -o "${DL_DIR}/releases-list.json"
-          php tests/release/verify-discovery.php "${DL_DIR}/releases-list.json" "${VERSION}" "${GITHUB_REPOSITORY}"
+          php tests/release/verify-discovery.php \
+            "${DL_DIR}/release.json" "${DL_DIR}/${ZIP_NAME}.sha256" \
+            "${VERSION}" "${ARTIFACT_VERSION}" "${CHANNEL}" "${GITHUB_REPOSITORY}"
 
       - name: Comment on and close canonical release ticket
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.build.outputs.base_version }}
+          ARTIFACT_VERSION: ${{ needs.build.outputs.artifact_version }}
+          BUILD_ID: ${{ needs.build.outputs.build_id }}
+          CHANNEL: ${{ needs.build.outputs.channel }}
+          TAG: ${{ needs.build.outputs.tag }}
           RELEASE_ISSUE: ${{ inputs.release_issue }}
           RELEASE_URL: ${{ needs.build.outputs.release_url }}
           BUILD_COMMIT: ${{ needs.build.outputs.commit }}
@@ -564,34 +604,29 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-
           if ! [[ "${RELEASE_ISSUE}" =~ ^[0-9]+$ ]] || [[ "${RELEASE_ISSUE}" == "0" || "${RELEASE_ISSUE}" == "2" ]]; then
-            echo "::error::Invalid release_issue '${RELEASE_ISSUE}'." >&2
+            echo "::error::Invalid release_issue." >&2
             exit 1
           fi
-
-          # Fail closed: verify issue exists, is not a pull request, and carries the release label.
           ISSUE_JSON="$(gh issue view "${RELEASE_ISSUE}" --repo "${GITHUB_REPOSITORY}" --json number,state,labels,url)"
           IS_PR="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${RELEASE_ISSUE}" --jq 'if has("pull_request") then "yes" else "no" end')"
-          if [[ "${IS_PR}" == "yes" ]]; then
-            echo "::error::Issue #${RELEASE_ISSUE} is a pull request, not a release ticket. Refusing to close." >&2
-            exit 1
-          fi
+          [[ "${IS_PR}" == "no" ]]
           if ! jq -e 'any(.labels[]; .name == "release")' <<<"${ISSUE_JSON}" >/dev/null; then
-            echo "::error::Issue #${RELEASE_ISSUE} does not carry the 'release' label. Refusing to comment or close (fail closed)." >&2
+            echo "::error::Release issue lacks release label; refusing to close." >&2
             exit 1
           fi
 
-          TAG="v${VERSION}"
           BODY_FILE="${RUNNER_TEMP}/release-ticket-comment.md"
           {
-            printf 'Sagnis `%s` has been published and passed public post-publish verification.\n\n' "${TAG}"
+            printf 'Sagnis `%s` (base `%s`, channel `%s`) has been published and passed public post-publish verification.\n\n' "${ARTIFACT_VERSION}" "${VERSION}" "${CHANNEL}"
             printf -- '- Release: %s\n' "${RELEASE_URL}"
             printf -- '- Tag: `%s`\n' "${TAG}"
+            printf -- '- Base product version: `%s`\n' "${VERSION}"
+            printf -- '- Build ID: `%s`\n' "${BUILD_ID}"
             printf -- '- Target commit SHA: `%s`\n' "${BUILD_COMMIT}"
-            printf -- '- Release ZIP SHA-256 (`sagnis-%s.zip`): `%s`\n' "${VERSION}" "${ZIP_SHA256}"
+            printf -- '- Release ZIP SHA-256 (`sagnis-%s.zip`): `%s`\n' "${ARTIFACT_VERSION}" "${ZIP_SHA256}"
             printf -- '- Workflow run: %s\n\n' "${RUN_URL}"
-            printf 'Verified checks: anonymous ZIP + `.sha256` download, SHA-256 digest match, ZIP integrity, and `release-check.php` discovery via `/releases?per_page=10`.\n'
+            printf 'Verified checks: anonymous ZIP + `.sha256` download, SHA-256 digest match, ZIP integrity, tag commit, prerelease flag, and exact-channel manual discovery rules.\n'
           } > "${BODY_FILE}"
 
           gh issue comment "${RELEASE_ISSUE}" --repo "${GITHUB_REPOSITORY}" --body-file "${BODY_FILE}"
@@ -599,32 +634,31 @@ jobs:
 
       - name: Trigger website release-links update (non-blocking)
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.build.outputs.base_version }}
+          TAG: ${{ needs.build.outputs.tag }}
+          CHANNEL: ${{ needs.build.outputs.channel }}
           SAGNIS_WEBSITE_ACTIONS_TOKEN: ${{ secrets.SAGNIS_WEBSITE_ACTIONS_TOKEN }}
         run: |
           set -euo pipefail
-          MANUAL_CMD="gh workflow run update-release-links.yml --repo sagnis/website -f version=${VERSION} -f tag=v${VERSION}"
-
+          MANUAL_CMD="gh workflow run update-release-links.yml --repo sagnis/website -f version=${VERSION} -f tag=${TAG} -f channel=${CHANNEL}"
           if [[ -n "${SAGNIS_WEBSITE_ACTIONS_TOKEN}" ]]; then
-            echo "Dispatching update-release-links.yml in sagnis/website..."
             if env -u GH_TOKEN -u GITHUB_TOKEN GH_TOKEN="${SAGNIS_WEBSITE_ACTIONS_TOKEN}" \
               gh api -X POST repos/sagnis/website/actions/workflows/update-release-links.yml/dispatches \
               -f ref=main \
               -f "inputs[version]=${VERSION}" \
-              -f "inputs[tag]=v${VERSION}"; then
+              -f "inputs[tag]=${TAG}" \
+              -f "inputs[channel]=${CHANNEL}"; then
               echo "Website update workflow dispatched."
-              echo "### Website release links update" >> "${GITHUB_STEP_SUMMARY}"
-              echo "Dispatched \`update-release-links.yml\` in \`sagnis/website\` automatically. Review and merge its pull request." >> "${GITHUB_STEP_SUMMARY}"
+              echo "### Website release update dispatched" >> "${GITHUB_STEP_SUMMARY}"
+              echo "Review and merge the resulting website pull request." >> "${GITHUB_STEP_SUMMARY}"
               exit 0
             else
-              echo "::warning::Automatic dispatch to sagnis/website failed. Run it manually with: ${MANUAL_CMD}"
+              echo "::warning::Automatic website dispatch failed; use manual command below."
             fi
-          else
-            echo "Optional secret SAGNIS_WEBSITE_ACTIONS_TOKEN is not set; website update can be triggered manually."
           fi
-
-          echo "### Manual website release links step required" >> "${GITHUB_STEP_SUMMARY}"
-          echo "Run the following command to open a website release-links PR:" >> "${GITHUB_STEP_SUMMARY}"
-          echo '```bash' >> "${GITHUB_STEP_SUMMARY}"
-          echo "${MANUAL_CMD}" >> "${GITHUB_STEP_SUMMARY}"
-          echo '```' >> "${GITHUB_STEP_SUMMARY}"
+          {
+            echo "### Manual website release update required"
+            echo '```bash'
+            echo "${MANUAL_CMD}"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"

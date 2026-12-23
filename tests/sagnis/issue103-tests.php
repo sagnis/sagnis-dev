@@ -316,12 +316,15 @@ v103_assert( false !== strpos( $unset_card, 'Choose how quickly you want new Sag
 v103_assert( false !== strpos( $unset_card, 'admin-post.php' ), 'unset channel prompt contains working selector form' );
 
 $GLOBALS['options']['sagnis_update_channel'] = 'alpha';
+$artifact = '1.1.0-build.20261223120000';
+$zip = 'https://github.com/sagnis/sagnis-dev/releases/download/v' . $artifact . '/sagnis-' . $artifact . '.zip';
 $release_fixture = array(
-	array(
-		'tag_name' => 'v1.1.0', 'draft' => false, 'prerelease' => false,
-		'html_url' => 'https://github.com/sagnis/sagnis-dev/releases/tag/v1.1.0',
-		'assets' => array(
-			array( 'name' => 'sagnis-1.1.0.zip', 'browser_download_url' => 'https://github.com/sagnis/sagnis-dev/releases/download/v1.1.0/sagnis-1.1.0.zip' ),
+	'schema' => 1, 'channel' => 'alpha',
+	'builds' => array(
+		array(
+			'channel' => 'alpha', 'version' => '1.1.0', 'artifact_version' => $artifact, 'build_id' => '20261223120000',
+			'tag' => 'v' . $artifact, 'zip_url' => $zip, 'checksum_url' => $zip . '.sha256',
+			'notes_url' => 'https://github.com/sagnis/sagnis-dev/releases/tag/v' . $artifact, 'sha256' => str_repeat( 'b', 64 ), 'prerelease' => true,
 		),
 	),
 );
@@ -329,7 +332,7 @@ $GLOBALS['http_queue'][] = array( 'response' => array( 'code' => 200 ), 'body' =
 ob_start();
 sagnis_release_render_update_core_notice();
 $alpha_card = ob_get_clean();
-v103_assert( false !== strpos( $alpha_card, 'Download Sagnis 1.1.0 ZIP' ) && false !== strpos( $alpha_card, 'sagnis-version-identity' ), 'explicit Alpha preference renders legacy manual card plus new identity UI' );
+v103_assert( false !== strpos( $alpha_card, 'Download Sagnis 1.1.0 ZIP' ) && false !== strpos( $alpha_card, 'sagnis-version-identity' ), 'explicit Alpha preference renders channel manual card plus identity UI' );
 v103_assert( isset( $GLOBALS['actions']['admin_post_sagnis_update_channel'] ), 'channel POST action registered' );
 $ver_src = (string) file_get_contents( ABSPATH . 'wp-includes/sagnis/versioning.php' );
 v103_assert( false !== strpos( $ver_src, "check_admin_referer( 'sagnis-update-channel'" ) && false !== strpos( $ver_src, 'wp_safe_redirect' ), 'POST handler verifies nonce and uses safe redirect' );
