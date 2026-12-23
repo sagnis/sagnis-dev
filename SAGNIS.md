@@ -246,6 +246,8 @@ The `gutenberg.sha`, `gutenberg.digest`, and `gutenberg.ghcrRepo` values in `pac
 
 Update the source commit and expected blob digest together only after reviewing compatibility with the WordPress baseline. The build fails closed if the registry manifest or downloaded bytes do not match the lock. Do not bypass this check to make a build succeed.
 
-## Release gate
+## Release gate and release automation
 
-Do not tag or publish an official Sagnis version yet. Complete the rebranding, core-update policy, compatibility checks, and installation tests tracked in [issue #2](https://github.com/sagnis/sagnis-dev/issues/2). The broader bootstrap and release plan is tracked in [issue #1](https://github.com/sagnis/sagnis-dev/issues/1).
+Do not tag or publish an official Sagnis version until the gate checks tracked in [issue #2](https://github.com/sagnis/sagnis-dev/issues/2) are satisfied and the target release gate milestone (for `alpha.1`, milestone `MVP`) has zero open issues. The broader bootstrap and release plan is tracked in [issue #1](https://github.com/sagnis/sagnis-dev/issues/1).
+
+Official releases are built, smoke-tested, drafted, published after a maintainer approval gate, and post-publish verified by `.github/workflows/release.yml` (never by pushing tags directly). See the complete **[Release runbook (`docs/releasing.md`)](docs/releasing.md)** for the canonical `release` ticket convention (`release_issue`, never closing gate issue #2), `docs/releases/<version>.md` release notes convention, `dry_run` validation, draft recovery, and post-release website link updates. Draft release notes for `alpha.1` live in [`docs/releases/1.0.0-alpha.1.md`](docs/releases/1.0.0-alpha.1.md).

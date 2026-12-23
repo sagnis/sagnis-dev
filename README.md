@@ -2,7 +2,7 @@
 
 Sagnis is an enhancement layer on top of WordPress Core, packaged as a complete WordPress-compatible release. It improves WordPress in ways not reachable through hooks and filters alone — while maintaining compatibility with the broader WordPress ecosystem.
 
-This repository contains the Sagnis-owned **WordPress `7.2.0` source baseline** (WordPress compatibility version `7.2`) and packaging automation. See [SAGNIS.md](SAGNIS.md) for the dependency model, local build instructions, test ZIP packaging, CI, governance direction, and release gate. The vector and raster brand asset library is in [branding/](branding/README.md).
+This repository contains the Sagnis-owned **WordPress `7.2.0` source baseline** (WordPress compatibility version `7.2`) and packaging automation. See [SAGNIS.md](SAGNIS.md) for the dependency model, local build instructions, test ZIP packaging, CI, governance direction, and release gate, and **[docs/releasing.md](docs/releasing.md)** for the automated release workflow runbook (`release.yml` draft, environment approval, verification, and recovery). The vector and raster brand asset library is in [branding/](branding/README.md).
 
 **Current status:** pre-release (`1.0.0-alpha.1`) source and packaging bootstrap only. Packages produced by CI or `npm run package:test` are test builds for validation, not official Sagnis releases. No official Sagnis release is published until the rebranding, core-update policy, and installation validation gates tracked in [#2](https://github.com/sagnis/sagnis-dev/issues/2) are complete.
 
