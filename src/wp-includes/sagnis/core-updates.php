@@ -196,3 +196,5 @@ add_filter( 'default_site_option_auto_update_core_major', 'sagnis_default_disabl
 add_action( 'wp_install', 'sagnis_disable_auto_updates_by_default_on_install' );
 add_action( 'admin_init', 'sagnis_unschedule_core_version_checks' );
 add_action( 'admin_notices', 'sagnis_core_update_policy_notice' );
+
+require_once __DIR__ . '/core-upgrader.php';
