@@ -121,7 +121,8 @@ Long-form versions are valuable in tags, assets, manifests, support, and diagnos
 Implementation rules:
 
 - The admin footer always denotes the effective update channel, including `Stable`. For example: `Release 1.2.1 · Alpha · WordPress 7.2.1 compatibility`.
-- If the channel that supplied the installed build differs from the site's current update subscription, distinguish them rather than displaying a misleading single label: `Release 1.2.1 · Alpha build · Stable updates`. Record the installed build's originating channel in verified installation metadata; do not infer it from the product version.
+- If the channel that supplied the installed build differs from the site's current update subscription, distinguish them rather than displaying a misleading single label: `Release 1.2.1 · Alpha build · Stable updates`. Record the installed build's originating channel (`channel_origin`, strictly `alpha|beta|stable`, never `rc`) in verified installation metadata; do not infer it from the product version. `sagnis_origin_channel()` reports only this raw originating channel; `sagnis_get_update_channel()` resolves the effective subscription (see §6.6) without recursion between these helpers or `sagnis_version_metadata()`.
+- When neither `SAGNIS_UPDATE_CHANNEL` nor a valid saved `sagnis_update_channel` option is set, the Updates card and compact channel labels reflect the origin-derived default subscription and label it as a default (for example `Current default: Alpha`), explaining that offers come from that channel because the site was installed from it and can be overridden with an explicit save.
 - Footer channel and stage labels use the `sagnis-admin` text domain and remain present in Sagnis, stock, and custom branding modes because they report functional update state rather than promotional branding.
 - Keep `version`, `build_id`, `built_at`, `source_commit`, `channel`, and `stage` as structured fields.
 - Use central formatters for base, contextual, and full rendering; do not scatter `substr()` calls through templates.
@@ -324,15 +325,17 @@ Automation may prepare branches, PRs, artifacts, and verification evidence. It n
 Recommended website layout:
 
 ```text
-/updates/builds/<full-artifact-version>.json   immutable signed build manifest (verbatim manifest.json bytes)
-/updates/channels/alpha.json                   signed Alpha pointer (verbatim channel-pointer.json bytes)
-/updates/channels/beta.json                    signed Beta pointer (verbatim channel-pointer.json bytes)
-/updates/channels/stable.json                  signed current Stable pointer (verbatim channel-pointer.json bytes)
-/updates/channels/stable-X.Y.json              signed supported-line Stable pointer
-/updates/manual/<channel>.json                 legacy unsigned manual feed (never overwritten with signed envelopes)
-/updates/index.json                            unsigned convenience index only
-/updates/latest.json                           website/default-download alias only
+/updates/builds/<artifact_version>.json          immutable signed build manifest (verbatim manifest.json bytes)
+/updates/channels/alpha.json                     signed Alpha pointer (verbatim channel-pointer.json bytes)
+/updates/channels/beta.json                      signed Beta pointer (verbatim channel-pointer.json bytes)
+/updates/channels/stable.json                    signed current Stable pointer (verbatim channel-pointer.json bytes)
+/updates/channels/stable-<X.Y>.json              signed supported-line Stable pointer (verbatim channel-pointer.json bytes)
+/updates/manual/<channel>.json                   legacy unsigned manual feed (never overwritten with signed envelopes)
+/updates/index.json                              unsigned convenience index only
+/updates/latest.json                             website/default-download alias only
 ```
+
+Canonical client fetch URLs on the website are `https://sagnis.org/updates/channels/<pointer-key>.json` and `https://sagnis.org/updates/builds/<artifact_version>.json` (where `pointer.manifest_url` points directly).
 
 Official published product releases carry exactly four assets: `sagnis-<artifact_version>.zip`, `sagnis-<artifact_version>.zip.sha256`, `manifest.json` (signed `release_manifest`), and `channel-pointer.json` (signed `channel_pointer`). Website publication copies the exact raw bytes of `manifest.json` and `channel-pointer.json` from the published release — it never signs, parses-and-reserializes, or otherwise re-encodes signed envelopes. Immutable build manifest files are never overwritten with different bytes.
 
@@ -341,7 +344,18 @@ Reserved non-product metadata mirror (fallback + renewal storage only, never pro
 - Build manifest mirrors: `https://github.com/sagnis/sagnis-dev/releases/download/update-metadata/<artifact_version>.json` (exact signed manifest bytes; immutable — never overwritten with different bytes).
 - Current pointer mirrors: `https://github.com/sagnis/sagnis-dev/releases/download/update-metadata/<pointer-key>-latest.json` where `<pointer-key>` is `alpha`, `beta`, `stable`, or `stable-<line>`.
 
-Official release discovery ignores tags `update-metadata` and `ci-artifacts` and only considers official `v*` product tags. Installed clients use only their selected channel/line pointer. They never use `latest.json` as a cross-channel update authority. Default website CTA selection keeps Strict Stable > Beta > Alpha priority (and never regresses to an older build on another or the same channel), independently of signed pointers.
+Official release discovery ignores tags `update-metadata` and `ci-artifacts` and only considers official `v*` product tags. Installed clients fetch only their selected channel/line pointer. They never use `latest.json` as a cross-channel update authority. Default website CTA selection keeps Strict Stable > Beta > Alpha priority (and never regresses to an older build on another or the same channel), independently of signed pointers.
+
+Client transport and URL rules:
+
+- Pointer fetch uses HTTP GET via `wp_remote_get` with `timeout` default `8` bounded `2`–`15` via `sagnis.update_http_timeout`, `redirection: 2`, `reject_unsafe_urls: true`, `blocking: true`, `Accept: application/json`, optional `If-None-Match` when an ETag is cached for that exact URL, and `User-Agent: SagnisUpdateCheck/<base_version>` (no cookies, no request body, no site URL in headers or parameters).
+- Fetch URLs are validated before any HTTP request: strict `https://`, no userinfo, query, fragment, or non-443 port, and host on the `sagnis.org` / `www.sagnis.org` allowlist (plus `sagnis.update_allowed_manifest_hosts` filtered entries; IP literals and `localhost` are stripped even if injected via filter). `github.com` is permitted only for the exact constructed `update-metadata` mirror URLs above; unsigned `api.github.com` responses are never accepted.
+- Selected pointer key is `alpha`, `beta`, or `stable` for the effective channel. `stable` defaults deterministically to the `stable` pointer; the optional `sagnis.stable_line_pointer` filter can return a validated `X.Y` line string to read `stable-<X.Y>` (pointer key `stable-<X.Y>`), in which case `pointer.line` must equal `<X.Y>`. Sequence options and caches are keyed independently per pointer key.
+- Pointer anti-replay rule per pointer key (`sagnis_last_seq_<pointer-key>` non-autoloaded integer option plus last accepted target fingerprint): lower sequence than last seen is always rejected; equal sequence is accepted only when `version`, `build_id`, and `artifact_version` are identical to the last accepted target (idempotent re-fetch / cache refresh); higher sequence is accepted and persisted only for signature-verified pointers matching the selected channel/stage/line. Force-check (`update_core` capability plus `sagnis-force-check` nonce) bypasses only the time cache TTL, never signature, sequence, or yank checks.
+- Manifest fetch retrieves `pointer.manifest_url` and verifies it as `release_manifest` with `sagnis_update_verify_release_manifest`, requiring exact `version`, `build_id`, and `artifact_version` equality with the pointer. A validly signed manifest whose IDs mismatch the pointer fails closed immediately. On primary transport/HTTP or signature verification failure, fallback fetches the constructed `update-metadata/<artifact_version>.json` URL and re-runs full signature verification and exact ID matching.
+- Verified envelopes and payloads are cached in a per-pointer-key site transient (`sagnis_signed_update_<pointer-key>`) with TTL `1800` seconds for positive available/up-to-date results and `1200` seconds for negative/unavailable results, filterable via `sagnis.update_cache_ttl` bounded to `60`–`86400` seconds. Every cache read re-runs signature, expiry, schema, exact ID-match, and sequence verification and cross-checks cached summaries; any tamper invalidates the cache and fails closed without offering a forged update. HTTP `304` responses re-use and re-verify cached envelopes rather than trusting them blindly.
+- Never fall back to unsigned GitHub Releases API metadata or the legacy unsigned `/updates/manual/` feed for an offer.
+>>>>>>> 8adbce0 (Add signed exact-channel update discovery and origin channel default (#94, #128))
 
 ### 6.2 Immutable build manifest
 
@@ -406,19 +420,29 @@ The maintainer-selected 14-day pointer expiry requires renewal even when no prod
 - When renewing an expired prior pointer, tooling verifies its pinned-key signature and full schema (ignoring only elapsed `expires_at` on the *old* pointer via the explicit rollover helper) before carrying sequence and yanks; the runtime verifier's expired-pointer rejection for clients is unchanged. If a fetched prior pointer fails signature verification, renewal aborts rather than resetting yanks or sequence.
 - An expired pointer produces a clear unavailable/stale status and manual-release fallback, never acceptance of an unsigned offer or an automatic downgrade.
 
+<<<<<<< HEAD
 Pre-signing official builds (specifically `v1.0.0-build.20261223202905`) are signed retroactively from their **existing immutable ZIP** via `tools/release/backfill-release-manifest.php` and `backfill-release-manifest.yml` (`environment: release` approval), uploading only `<artifact_version>.json` to `update-metadata` and never modifying official release assets. Website `update-release-links.yml` `mode: backfill` then copies that signed manifest verbatim to `/updates/builds/<artifact_version>.json` without changing `latest.json`, default hero CTA, channel pointers, or manual feeds.
 
 ### 6.6 Channel switching
+=======
+### 6.6 Channel defaulting and switching (#128 supersedes prompt-only default)
+>>>>>>> 8adbce0 (Add signed exact-channel update discovery and origin channel default (#94, #128))
 
-Changing channels is an explicit migration:
+Effective channel resolution in `sagnis_get_update_channel()` follows this strict precedence:
 
-- Show the current channel, target channel, target build, Sagnis feature differences, and WordPress baseline.
-- Require capability checks and a nonce.
-- Verify the target channel pointer and build manifest independently.
-- Apply downgrade and database-schema safety checks.
-- Never silently rewrite the saved channel preference during an ordinary update.
-- `SAGNIS_UPDATE_CHANNEL` may override the stored option for managed hosting.
-- Until a channel has been explicitly selected or overridden by constant/filter, the Updates card prompts the administrator to choose a channel and makes no update offer. This avoids silently deriving a channel from a build's origin after promotions or manual ZIP installs. A persistent selection is never recomputed from the installed version on later requests.
+1. **Valid `SAGNIS_UPDATE_CHANNEL` constant** (`alpha`, `beta`, or `stable`) wins over everything (managed hosting). An invalid constant value (including `rc`) is treated as unset and is never written anywhere; resolution continues to the next rule.
+2. **Valid saved `sagnis_update_channel` option** (`alpha`, `beta`, or `stable`, stored non-autoloaded by an explicit admin save) always beats build origin. Once an administrator has explicitly saved a channel, later upgrades, manual ZIP installs, promotions, and origin changes never overwrite or recompute it on reads.
+3. **Default from installed build's origin channel** (`channel_origin` from `sagnis_build_info()` merged with the validated `channel_origin` in the `sagnis_installed_build` option, strictly `alpha` | `beta` | `stable`; `rc` and other values are ignored as unknown). The origin default is filtered by `sagnis.default_update_channel` (return value validated against `alpha|beta|stable`, invalid values falling back to the raw origin) and derived **on the fly** — reads, admin page loads, and update checks **never** call `update_option('sagnis_update_channel', ...)` implicitly. `sagnis_update_channel_source()` reports `constant`, `option`, `origin`, or `unset` so UI copy can explain default vs explicit state.
+4. **Unknown or missing origin channel** (e.g. local development build from `main` with `channel_origin = ''` or missing `build-info.php` origin metadata and no valid `sagnis_installed_build` option) resolves to `''` (**unset**) with `source = unset`. The Updates card shows the "choose a channel" prompt, renders zero update offers, and performs zero discovery HTTP. Never guess `stable` or `alpha` when origin is unknown.
+5. **Outer `sagnis.update_channel` filter** is applied on the resolved value from steps 1–4 and its return value validated against `alpha|beta|stable`, falling back to the unfiltered resolved value when invalid.
+
+`sagnis_raw_origin_channel()` reads `sagnis_build_info()` and `get_option('sagnis_installed_build')` directly (with a recursion-depth guard) and never calls `sagnis_version_metadata()` or `sagnis_get_update_channel()`; `sagnis_origin_channel()` returns only `alpha|beta|stable` or `''`. Official channel artifacts carry `channel_origin` in `build-info.php` and native install/verified upgrade flows (#95) record the originating channel into `sagnis_installed_build` on verified installs.
+
+Changing channels or setting an explicit override is an explicit administrator migration/save:
+
+- The channel selector form saves an explicit `sagnis_update_channel` option via `sagnis_save_update_channel()` with `manage_options` + `update_core` capability checks, strict `alpha|beta|stable` validation, and a verified `sagnis-update-channel` nonce. The selected `<option>` reflects the effective channel (including an origin default), with UI copy explaining whether the current channel is origin-defaulted, explicitly saved, constant-controlled, or unset.
+- Cross-channel switching shows the current channel, target channel, target build, Sagnis feature differences, and WordPress baseline; verifies the target channel pointer and build manifest independently; and applies downgrade and database-schema safety checks. Per-pointer last-seen sequence counters (`alpha`, `beta`, `stable`, `stable-<X.Y>`) remain independent so switching channels never trips another channel's anti-replay counter.
+- Never silently rewrite an explicitly saved channel preference during an ordinary update.
 
 Because versions from different channels are not assumed to form one feature ordering, channel switching must not rely on `version_compare()` alone.
 

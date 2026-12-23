@@ -159,7 +159,7 @@ $GLOBALS['enqueued']       = array();
 $GLOBALS['http_calls']     = 0;
 $GLOBALS['transients']     = array(
 	'sagnis_github_core_releases' => array( 'ok' => false, 'latest' => null, 'sha256' => null, 'http_code' => 404, 'checked_at' => 1700000000 ),
-	'sagnis_manual_release_feed_alpha' => array( 'ok' => false, 'channel' => 'alpha', 'latest' => null, 'sha256' => null, 'http_code' => 404, 'checked_at' => 1700000000 ),
+	'sagnis_signed_update_alpha' => array( 'ok' => false, 'signed' => true, 'channel' => 'alpha', 'pointer_key' => 'alpha', 'state' => 'unavailable', 'latest' => null, 'sha256' => null, 'http_code' => 503, 'checked_at' => time(), 'cache_ttl' => 1200 ),
 );
 
 function t53_assert( $cond, $msg ) {
