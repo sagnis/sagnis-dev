@@ -12,6 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/brand-tokens.php';
+
 /**
  * Filters strings on update-core.php.
  *
@@ -53,7 +55,6 @@ function sagnis_filter_updates_screen_gettext( $translation, $text ) {
 	$about_link = '<a href="' . esc_url( admin_url( 'about.php' ) ) . '">About Sagnis</a>';
 
 	$map = array(
-		'WordPress Updates' => 'Sagnis Updates',
 		'You have the latest version of WordPress.' => 'Core updates are performed manually from verified Sagnis releases.',
 		'An updated version of WordPress is available.' => 'A Sagnis core update may be available from Sagnis Releases.',
 		'This site will not receive automatic updates for new versions of WordPress.' => 'Sagnis core does not receive automatic updates. Update Sagnis manually using a verified release ZIP.',
@@ -61,13 +62,22 @@ function sagnis_filter_updates_screen_gettext( $translation, $text ) {
 		'<strong>WordPress</strong> &mdash; Updating your WordPress installation is a simple one-click procedure: just <strong>click on the &#8220;Update now&#8221; button</strong> when you are notified that a new version is available.' => '<strong>Sagnis Core</strong> &mdash; Core updates are installed manually by downloading and installing a verified Sagnis release ZIP from GitHub Releases (check its SHA-256 checksum first). Plugin and theme updates can be run from this screen.',
 		'In most cases, WordPress will automatically apply maintenance and security updates in the background for you.' => 'Sagnis alpha does not apply automatic core updates in the background.',
 		'<a href="%1$s">Learn more about WordPress %2$s</a>.' => '<a href="%1$s">Learn more about Sagnis</a> (WordPress compatibility %2$s).',
-		'<a href="https://wordpress.org/documentation/article/dashboard-updates-screen/">Documentation on Updating WordPress</a>' => '<a href="' . esc_url( $docs_url ) . '">Sagnis Documentation</a>',
-		'<a href="https://wordpress.org/documentation/article/plugins-themes-auto-updates/">Documentation on Auto-updates</a>' => '<a href="' . esc_url( $docs_url ) . '">Sagnis Documentation</a>',
-		'<a href="https://developer.wordpress.org/advanced-administration/wordpress/common-errors/">Common Errors</a>' => '<a href="' . esc_url( $docs_url ) . '">Common Errors (Sagnis Docs)</a>',
-		'<a href="https://wordpress.org/support/forums/">Support forums</a>' => '<a href="' . esc_url( sagnis_support_url() ) . '">Sagnis support and issues</a>',
 		'Auto-updates can be enabled or disabled for WordPress major versions and for each individual theme or plugin. Themes or plugins with auto-updates enabled will display the estimated date of the next auto-update. Auto-updates depends on the WP-Cron task scheduling system.' => 'Core auto-updates are disabled in Sagnis and core updates are performed manually with verified release ZIPs. Auto-updates can be enabled per plugin or theme from their respective screens, and are disabled by default on new installs. Auto-updates depend on the WP-Cron task scheduling system.',
-		'Please note: Third-party themes and plugins, or custom code, may override WordPress scheduling.' => 'Please note: Third-party themes and plugins, or custom code, may override Sagnis scheduling.',
 	);
+
+	$token_rules = array(
+		'Please note: Third-party themes and plugins, or custom code, may override WordPress scheduling.' => 'brand',
+		'<a href="https://wordpress.org/documentation/article/plugins-themes-auto-updates/">Documentation on Auto-updates</a>' => array( 'url' => $docs_url ),
+		'<a href="https://wordpress.org/support/forums/">Support forums</a>' => array( 'url' => sagnis_support_url() ),
+		'WordPress Updates' => 'brand',
+		'<a href="https://wordpress.org/documentation/article/dashboard-updates-screen/">Documentation on Updating WordPress</a>' => array( 'url' => $docs_url ),
+		'<a href="https://developer.wordpress.org/advanced-administration/wordpress/common-errors/">Common Errors</a>' => array( 'url' => $docs_url ),
+	);
+
+	$token_result = sagnis_apply_brand_token_rules( $translation, $text, $token_rules );
+	if ( null !== $token_result ) {
+		return $token_result;
+	}
 
 	return isset( $map[ $text ] ) ? $map[ $text ] : $translation;
 }

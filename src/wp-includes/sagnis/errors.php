@@ -9,6 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/brand-tokens.php';
+
 /**
  * Filters default error title and troubleshooting label via gettext.
  *
@@ -23,8 +25,13 @@ function sagnis_filter_error_gettext( $translation, $text ) {
 		return $translation;
 	}
 
-	if ( 'WordPress &rsaquo; Error' === $text ) {
-		return 'Sagnis &rsaquo; Error';
+	$token_rules = array(
+		'WordPress &rsaquo; Error' => 'brand',
+	);
+
+	$token_result = sagnis_apply_brand_token_rules( $translation, $text, $token_rules );
+	if ( null !== $token_result ) {
+		return $token_result;
 	}
 
 	if ( 'Learn more about troubleshooting WordPress.' === $text ) {

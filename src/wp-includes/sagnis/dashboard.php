@@ -9,6 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/brand-tokens.php';
+
 /**
  * Filters Dashboard contextual help strings via scoped gettext.
  *
@@ -37,12 +39,20 @@ function sagnis_filter_dashboard_gettext( $translation, $text ) {
 	$about_link = '<a href="' . esc_url( admin_url( 'about.php' ) ) . '">About Sagnis</a>';
 
 	$map = array(
-		'Welcome to your WordPress Dashboard!' => 'Welcome to your Sagnis Dashboard!',
 		'The Dashboard is the first place you will come to every time you log into your site. It is where you will find all your WordPress tools. If you need help, just click the &#8220;Help&#8221; tab above the screen title.' => 'Sagnis is an enhancement layer on top of WordPress Core: it keeps familiar publishing tools while removing dashboard clutter and unnecessary background requests. Core updates are manual in this alpha, and plugin and theme updates work normally. Learn what changes and why on the ' . $about_link . ' screen (or click the &#8220;Help&#8221; tab above for screen-specific help).',
 		'The left-hand navigation menu provides links to all of the WordPress administration screens, with submenu items displayed on hover. You can minimize this menu to a narrow icon strip by clicking on the Collapse Menu arrow at the bottom.' => 'The left-hand navigation menu provides links to all administration screens, with submenu items displayed on hover. You can minimize this menu to a narrow icon strip by clicking on the Collapse Menu arrow at the bottom.',
 		'Links in the Toolbar at the top of the screen connect your dashboard and the front end of your site, and provide access to your profile and helpful WordPress information.' => 'Links in the Toolbar at the top of the screen connect your dashboard and the front end of your site, and provide access to your profile, Sagnis documentation, and helpful administration links.',
 		'<strong>At a Glance</strong> &mdash; Displays a summary of the content on your site and identifies which theme and version of WordPress you are using.' => '<strong>At a Glance</strong> &mdash; Displays a summary of the content on your site and identifies your active theme. Your footer and the Updates screen show the Sagnis release version separately from WordPress compatibility.',
 	);
+
+	$token_rules = array(
+		'Welcome to your WordPress Dashboard!' => 'brand',
+	);
+
+	$token_result = sagnis_apply_brand_token_rules( $translation, $text, $token_rules );
+	if ( null !== $token_result ) {
+		return $token_result;
+	}
 
 	return isset( $map[ $text ] ) ? $map[ $text ] : $translation;
 }

@@ -390,7 +390,7 @@ __test_assert( str_contains( $last_inline['data'], 'SAGNIS.md' ), 'Editor i18n s
 // Profile help text and documentation links.
 $GLOBALS['pagenow'] = 'profile.php';
 $shortcut_html = sagnis_filter_profile_gettext( '', '<a href="https://wordpress.org/documentation/article/keyboard-shortcuts-classic-editor/#keyboard-shortcuts-for-comments">Documentation on Keyboard Shortcuts</a>' );
-__test_assert( ! str_contains( $shortcut_html, 'wordpress.org' ) && str_contains( $shortcut_html, 'Sagnis Documentation' ), 'Profile keyboard shortcuts doc link points to Sagnis docs.' );
+__test_assert( ! str_contains( $shortcut_html, 'wordpress.org' ) && str_contains( $shortcut_html, sagnis_docs_url() ) && str_contains( $shortcut_html, 'Documentation on Keyboard Shortcuts' ), 'Profile keyboard shortcuts doc link points to Sagnis docs while preserving link label for localization.' );
 $forum_html = sagnis_filter_profile_gettext( '', '<a href="https://wordpress.org/support/forums/">Support forums</a>' );
 __test_assert( str_contains( $forum_html, 'github.com/sagnis/sagnis-dev/issues' ), 'Profile support link points to Sagnis issues.' );
 __test_assert( ! str_contains( sagnis_filter_profile_gettext( '', 'Your profile contains information about you (your &#8220;account&#8221;) as well as some personal options related to using WordPress.' ), 'WordPress' ), 'Profile help intro mentions Sagnis.' );

@@ -178,10 +178,12 @@ foreach ( $gettext_cbs as $cb ) {
 	t74_assert( is_callable( $cb ), $ref->getName() . ' is callable.' );
 }
 $GLOBALS['pagenow'] = 'update-core.php';
-$u_map = array( 'Current version: %s', 'WordPress Updates', '<a href="%1$s">Learn more about WordPress %2$s</a>.' );
+// Token rule (#79): replaces brand inside localized $translation, keeping localized sentence.
+t74_assert( 'Mise à jour de Sagnis' === sagnis_filter_updates_screen_gettext( 'Mise à jour de WordPress', 'WordPress Updates' ), 'Updates token rule translates brand inside localized $translation.' );
+$u_map = array( 'Current version: %s', '<a href="%1$s">Learn more about WordPress %2$s</a>.' );
 foreach ( $u_map as $msgid ) {
-	$out = sagnis_filter_updates_screen_gettext( 'AUSTRALISKEITUOTAS ' . $msgid, $msgid );
-	t74_assert( is_string( $out ) && ! str_contains( $out, 'AUSTRALISKEITUOTAS' ) && substr_count( $out, '%s' ) === substr_count( $msgid, '%s' ) && substr_count( $out, '%1$s' ) === substr_count( $msgid, '%1$s' ) && substr_count( $out, '%2$s' ) === substr_count( $msgid, '%2$s' ), "updates-ui override for [{$msgid}] keys on \$text and preserves exact %s/%1\$s/%2\$s placeholder counts." );
+	$out = sagnis_filter_updates_screen_gettext( 'SIM_TRANS ' . $msgid, $msgid );
+	t74_assert( is_string( $out ) && ! str_contains( $out, 'SIM_TRANS' ) && substr_count( $out, '%s' ) === substr_count( $msgid, '%s' ) && substr_count( $out, '%1$s' ) === substr_count( $msgid, '%1$s' ) && substr_count( $out, '%2$s' ) === substr_count( $msgid, '%2$s' ), "Full-sentence map override for [{$msgid}] keys on \$text and preserves placeholder counts." );
 }
 
 // ---------------------------------------------------------------------------
