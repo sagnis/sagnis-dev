@@ -21,3 +21,8 @@ msgstr "Sagnis"
 
 msgid "Sagnis &rsaquo; Error"
 msgstr "Sagnis &rsaquo; Error"
+
+msgid "Sagnis has %s item"
+msgid_plural "Sagnis has %s items"
+msgstr[0] "Sagnis tiene %s elemento"
+msgstr[1] "Sagnis tiene %s elementos"
