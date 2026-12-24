@@ -30,6 +30,8 @@ Pack contents are domain-isolated, traversal-free, and never contain PHP or core
 ```bash
 for f in tests/sagnis/issue{76,77,78}-tests.php; do php "$f"; done
 php tools/i18n/make-pot.php --check
+# Add --localization to the packaged release smoke for core-pack, RTL, and fallback checks.
+node tests/release/smoke.mjs --localization dist/sagnis-<artifact-version>.zip
 ```
 
 Initial catalog translations should be reviewed for terminology, placeholders, plural forms, RTL layout, and attribution before adding more locales.
