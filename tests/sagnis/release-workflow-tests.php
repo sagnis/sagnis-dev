@@ -116,6 +116,8 @@ $check( strpos( $close_script, 'gh issue comment' ) < strpos( $close_script, 'gh
 
 $verify_runs = implode( "\n", array_map( static fn( $s ) => $s['run'] ?? '', $jobs['verify']['steps'] ) );
 $check( false !== strpos( $verify_runs, 'env -u GH_TOKEN -u GITHUB_TOKEN curl' ), 'public verification uses anonymous curl' );
+$verify_envs = implode( "\n", array_map( static fn( $s ) => isset( $s['env'] ) ? json_encode( $s['env'] ) : '', $jobs['verify']['steps'] ) );
+$check( false !== strpos( $verify_envs, '"GH_API_TOKEN":"${{ github.token }}"' ) && substr_count( $verify_runs, '-H "Authorization: Bearer ${GH_API_TOKEN}"' ) === 2 && false === strpos( $verify_runs, 'env -u GH_TOKEN -u GITHUB_TOKEN curl -fsSL "https://api.github.com/' ), 'public api.github.com metadata checks authenticate with github.token to avoid shared-runner 403 rate limits while release asset downloads stay anonymous' );
 $check( false !== strpos( $verify_runs, 'releases/tags/${TAG}' ) && false === strpos( $verify_runs, 'releases?per_page=10' ), 'verify checks exact published tag, not global releases ranking' );
 $check( false !== strpos( $verify_runs, 'verify-discovery.php' ) && false !== strpos( $verify_runs, '"${CHANNEL}"' ), 'verify runs exact-channel discovery helper' );
 $check( false !== strpos( $yaml_raw, 'inputs[channel]' ) && false !== strpos( $yaml_raw, 'inputs[tag]' ) && false !== strpos( $yaml_raw, 'inputs[version]' ), 'website dispatch passes channel, full tag and base version' );
