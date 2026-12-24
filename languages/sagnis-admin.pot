@@ -605,7 +605,7 @@ msgid "WordPress source"
 msgstr ""
 
 #: src/wp-includes/sagnis/release-check.php:601
-msgid "WordPress.org core replacement, version checks, and auto-updates remain disabled. Plugin and theme updates continue independently."
+msgid "WordPress.org core replacement, version checks, and automatic updates remain disabled. Sagnis signed automatic updates are separate and opt-in (off by default). Plugin and theme updates continue independently."
 msgstr ""
 
 #: src/wp-includes/sagnis/versioning.php:264

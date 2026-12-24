@@ -474,8 +474,11 @@ $rel_eq = t22_rel( '1.1.0', '20261223140000', 61 );
 t22_serve_pair( t22_sign( t22_ptr( $rel_eq, 'alpha', 202 ) ), t22_sign( $rel_eq ) );
 $r_eq = sagnis_get_release_status( true, 'alpha' );
 t22_assert( 'up-to-date' === $r_eq['state'] && false === sagnis_get_auto_update_eligibility( 'alpha' )['eligible'], 'equal Build ID on same base is up-to-date not offered' );
+$t22_uptodate_html_early = t22_render_card();
+t22_assert( false !== strpos( $t22_uptodate_html_early, 'Sagnis signed automatic updates are separate and opt-in (off by default)' ) && false === strpos( $t22_uptodate_html_early, 'version checks, and auto-updates remain disabled' ), 'up-to-date footer distinguishes disabled WordPress.org auto-updates from opt-in Sagnis auto-updates' );
 $html_uptodate = t22_render_card();
 t22_assert( false !== strpos( $html_uptodate, 'notice-success' ) && false !== strpos( $html_uptodate, 'latest available build on your selected channel' ), 'up-to-date card uses green notice-success' );
+t22_assert( false !== strpos( $html_uptodate, 'Sagnis signed automatic updates are separate and opt-in (off by default)' ) && false === strpos( $html_uptodate, 'version checks, and auto-updates remain disabled' ), 'rendered up-to-date card uses clarified auto-update footer wording' );
 t22_assert( ! t22_card_has_primary_update( $html_uptodate ) && false === strpos( $html_uptodate, 'button-primary' ), 'up-to-date card has no primary Update button' );
 
 // Older Build ID on same base and lower base never offered.

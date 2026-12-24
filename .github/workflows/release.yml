@@ -28,9 +28,9 @@ on:
         default: false
         type: boolean
       check_milestone:
-        description: 'Gate milestone that must have zero open issues (none disables milestone check; planning label only)'
+        description: 'Gate milestone title that must have zero open issues (quote titles with spaces, e.g. "alpha 1.0.0 3"; none disables check)'
         required: false
-        default: 'MVP'
+        default: 'none'
         type: string
 
 concurrency:

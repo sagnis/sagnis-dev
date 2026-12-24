@@ -2,7 +2,7 @@
 
 Official Sagnis releases use `.github/workflows/release.yml` and follow the canonical rollout-branch and version-train architecture in [`versioning-and-release-strategy.md`](versioning-and-release-strategy.md) (§3.5). Signed native update security, verification, yank, rollback, and key runbooks are in [`core-updates.md`](core-updates.md). Releases are **manual-dispatch only** and are never cut by pushing a tag.
 
-> **Status:** `release.yml` releases only from `alpha`, `beta`, and `stable` for non-dry runs and enforces protected branch rules. Protected release branches and `release` environment policies are configured (#105 ruleset `30358011`). The first Alpha build `v1.0.0-build.20261223202905` (base `1.0.0`, ticket #67, gate `MVP`) is already published and historical; its notes on GitHub are manual-only and never edited. The `1.0.0` version train is active: first signed-native Alpha `v1.0.0-build.20261223233242` (base `1.0.0`, ticket #100 closed by `verify`, gate `alpha.2` at 0 open, `alpha` commit `b1edb73227261089ceb6de378d75aa640d082467`) is published with 4 signed assets and live signed Alpha pointer at `https://sagnis.org/updates/channels/alpha.json`. Subsequent Alpha/Beta builds on `1.0.0` cut via `main → alpha` (or `beta`) promotion PRs and fresh canonical `release` tickets.
+> **Status:** `release.yml` releases only from `alpha`, `beta`, and `stable` for non-dry runs and enforces protected branch rules. Protected release branches and `release` environment policies are configured (#105 ruleset `30358011`). The first Alpha build `v1.0.0-build.20261223202905` (base `1.0.0`, ticket #67, gate `alpha 1.0.0 1`, originally `MVP` at release time) is already published and historical; its notes on GitHub are manual-only and never edited. The `1.0.0` version train is active: first signed-native Alpha `v1.0.0-build.20261223233242` (base `1.0.0`, ticket #100 closed by `verify`, gate `alpha 1.0.0 2` (originally `alpha.2`) at 0 open, `alpha` commit `b1edb73227261089ceb6de378d75aa640d082467`) is published with 4 signed assets and live signed Alpha pointer at `https://sagnis.org/updates/channels/alpha.json`. Subsequent Alpha/Beta builds on `1.0.0` cut via `main → alpha` (or `beta`) promotion PRs and fresh canonical `release` tickets.
 
 ## 1. Core conventions
 
@@ -63,11 +63,11 @@ Official Sagnis releases use `.github/workflows/release.yml` and follow the cano
 
 - One open issue labeled **`release`**, with **no milestone**, per official release.
 - Current planning-gate tickets:
-  - **#67** — first Alpha build (`MVP` gate).
-  - **#100** — next Alpha build (`alpha.2` planning gate, includes #6).
-  - **#101** — following Alpha build (`alpha.3` planning gate).
+  - **#67** — completed first Alpha build (closed by `verify`; gate milestone #3 renamed from `MVP` to **`alpha 1.0.0 1`**).
+  - **#100** — completed second/signed-native Alpha build (closed by `verify`; gate milestone #5 renamed from `alpha.2` to **`alpha 1.0.0 2`**).
+  - **#101** — next Alpha build on the `1.0.0` train (`alpha 1.0.0 3` planning gate; **open**).
   - **#102** — first Beta-channel build (`beta.1` planning gate).
-- Milestone names `MVP`, `alpha.2`, `alpha.3`, and `beta.1` are **planning labels**, not product versions.
+- Milestone names (`alpha 1.0.0 1`, `alpha 1.0.0 2`, `alpha 1.0.0 3`, `beta.1`, or future renamed gates) are **planning labels**, not product versions. Completed gates are closed on GitHub and renamed to the `alpha 1.0.0 <N>` pattern. Because `alpha 1.0.0 <N>` titles contain spaces, always quote the `gh` `-f` argument as `-f "check_milestone=alpha 1.0.0 3"`. `release.yml` `check_milestone` input defaults to `'none'` (never silently uses a closed/old milestone name); pass the active gate explicitly for real releases and gate dry runs.
 - Pass the ticket number explicitly as `release_issue`. `release.yml` refuses `0`, `#2`, pull requests, and issues missing the `release` label.
 - **Only the `verify` job** comments on and closes `release_issue`, after non-draft publication and public verification. Exactly one `gh issue close` exists in the workflow and closes only `"${RELEASE_ISSUE}"`. It never closes #2, #97, or any gate issue.
 - Do not add a `release` ticket to its own gate milestone: its emptiness check would self-block forever.
@@ -136,49 +136,39 @@ Optional secret `SAGNIS_WEBSITE_ACTIONS_TOKEN` on `sagnis-dev` enables automatic
 ## 3. Pre-release checklist
 
 1. Foundation tickets **#103–#105** are closed for the first Alpha (and equivalent #105 branch setup remains valid for later channels).
-2. Target gate milestone (`MVP`, `alpha.2`, `alpha.3`, or `beta.1`) has **zero open issues** by counter and direct query.
+2. Target gate milestone (e.g. `alpha 1.0.0 3` or `beta.1`) has **zero open issues** by counter and direct query.
 3. Source branch (`alpha`, `beta`, or `stable`) contains the release-prep commit merged via approved PR and has green `package.yml` on its tip.
 4. `version` input is the exact base `SAGNIS_VERSION` on that branch and `docs/releases/<base>.md` exists and is non-empty.
 5. Release notes match real merged scope and policy:
    - later signed builds of the `1.0.0` train (from the signed-updates Alpha build after #6/#96): Ed25519-signed channel pointers and build manifests, exact channel subscriptions with origin-derived default, native 1-click verified updates and DB-schema-guarded rollback, manual verified ZIP + `.zip.sha256` fallback always available, offline `verify-manifest.php`, Sagnis auto-updates opt-in OFF by default (Stable patch-only on same minor), WordPress.org core replacement/version checks/auto-updates blocked, plugin/theme updates from WordPress.org independent, zero plugins bundled, and native `sodium` recommended with bundled `sodium_compat` fallback (Playground supported);
    - first published Alpha `v1.0.0-build.20261223202905` (historical, already published — do not rewrite its published notes): manual verified channel ZIP/checksum links only; shared train notes must clearly distinguish this first manual build from later signed builds of base `1.0.0`;
    - localization: stock core language packs restored (never claimed as Sagnis innovation), `sagnis` and `sagnis-admin` domains, scoped brand tokens on `gettext` translations, normal English source fallback when a Sagnis catalog is absent (Sagnis catalogs #76–#78 / #77 remain `beta.1` scope);
-   - roadmap items (#48 multisite, #49 multilingual content, #28 upstream auto tracking, #135 Site Health Sodium status check, #77 catalogs) labeled roadmap, never claimed shipped (#6 signed updates **are** shipped in later builds of this train once merged).
+   - roadmap items (#48 multisite, #49 multilingual content, #28 upstream auto tracking, #135 Site Health Sodium status check, #77 catalogs) labeled roadmap, never claimed shipped (#6 signed updates **are** shipped on this train from `1.0.0-build.20261223233242` onward).
 6. Run localization smoke on the built package: switch to a locale with an official WordPress pack and verify core UI translates while Sagnis branding and domain fallbacks behave as documented.
-7. Canonical release ticket is open with `release` label and `milestone: none` (`#67` for the completed first Alpha; **`#100`** for the next `1.0.0` Alpha build). Never pass `#2`, `#97`, or a pull request as `release_issue`.
+7. Canonical release ticket is open with `release` label and `milestone: none` (`#67` and `#100` are closed historical; **`#101`** is the open ticket for the next `1.0.0` Alpha build). Never pass `#2`, `#97`, or a pull request as `release_issue`.
 
 ## 4. Safe pipeline dry runs
 
 Dry runs never create a tag, Draft release, published release, issue comment, or issue close. They upload the ZIP and `.sha256` as workflow artifacts for 14 days.
 
-First Alpha branch dry run (use on `alpha` once #105 promotes it):
-
-```bash
-gh workflow run release.yml --repo sagnis/sagnis-dev --ref alpha \
-  -f version=1.0.0 \
-  -f release_issue=67 \
-  -f dry_run=true \
-  -f check_milestone=MVP
-```
-
-Main development dry run (allowed on `main`, uses active train base `1.0.0` and active release ticket `#100` without closing anything):
+Main development dry run (allowed on `main`, uses active train base `1.0.0` and current release ticket `#101` without closing anything or requiring milestone gate pass — `dry_run=true` makes gate failures warnings only):
 
 ```bash
 gh workflow run release.yml --repo sagnis/sagnis-dev --ref main \
   -f version=1.0.0 \
-  -f release_issue=100 \
+  -f release_issue=101 \
   -f dry_run=true \
   -f check_milestone=none
 ```
 
-Next Alpha planning-gate dry run on `alpha` after the release-prep PR is promoted `main → alpha` and `alpha.2` is empty (`version=1.0.0` stays fixed on this train):
+Next Alpha planning-gate dry run on `alpha` after the release-prep PR is promoted `main → alpha` and `alpha 1.0.0 3` has zero open issues (`version=1.0.0` stays fixed on this train; quote the milestone title with spaces):
 
 ```bash
 gh workflow run release.yml --repo sagnis/sagnis-dev --ref alpha \
   -f version=1.0.0 \
-  -f release_issue=100 \
+  -f release_issue=101 \
   -f dry_run=true \
-  -f check_milestone=alpha.2
+  -f "check_milestone=alpha 1.0.0 3"
 ```
 
 Watch a run:
@@ -190,17 +180,19 @@ gh run watch <run-id> --repo sagnis/sagnis-dev --exit-status --interval 15
 
 ## 5. Real release run (explicit maintainer approval only)
 
-First Alpha (`v1.0.0-build.20261223202905`, ticket `#67`) is already published and closed — never re-run it or pass `#67` as `release_issue`.
+First Alpha (`v1.0.0-build.20261223202905`, ticket `#67`) is already published and closed — never re-run it or pass `#67` or closed `#100` as `release_issue`.
 
-Next signed Alpha build on the `1.0.0` train (ticket **#100**, gate **`alpha.2`**, base `version=1.0.0`, `--ref alpha` — tag generated by workflow is `v1.0.0-build.<UTC>` with `prerelease: true`):
+Next signed Alpha build on the `1.0.0` train (ticket **#101**, gate **`alpha 1.0.0 3`**, base `version=1.0.0` unchanged on the `1.0.0` train, `--ref alpha` — tag and Build ID are generated by the workflow as `v1.0.0-build.<UTC>` with `prerelease: true`; release ticket #101 stays milestone-less and open until `verify` closes it):
 
 ```bash
 gh workflow run release.yml --repo sagnis/sagnis-dev --ref alpha \
   -f version=1.0.0 \
-  -f release_issue=100 \
+  -f release_issue=101 \
   -f dry_run=false \
-  -f check_milestone=alpha.2
+  -f "check_milestone=alpha 1.0.0 3"
 ```
+
+Historical completed Alpha invocations (never re-run — tickets closed and milestones renamed/closed): first Alpha used `release_issue=67` (`MVP`, now `alpha 1.0.0 1`); second Alpha used `release_issue=100` (`alpha.2`, now `alpha 1.0.0 2`).
 
 First Beta build (stage `beta`, strict `auto` or `beta` only) uses branch `beta`, ticket #102 and gate `beta.1`:
 
