@@ -326,7 +326,13 @@ $required = array_filter( array_map( static fn( $line ) => trim( trim( $line ), 
 $fixture = sys_get_temp_dir() . '/sagnis-pkg104-' . getmypid();
 $build_dir = $fixture . '/build';
 $dist_dir  = $fixture . '/dist';
-foreach ( array_merge( $required, array( 'wp-content/plugins/index.php' ) ) as $rel ) {
+$catalog_files = array();
+foreach ( array( 'lt_LT', 'es_ES', 'ar' ) as $locale ) {
+	foreach ( array( 'sagnis', 'sagnis-admin' ) as $domain ) {
+		$catalog_files[] = 'wp-includes/sagnis/languages/' . $domain . '-' . $locale . '.mo';
+	}
+}
+foreach ( array_merge( $required, $catalog_files, array( 'wp-content/plugins/index.php' ) ) as $rel ) {
 	$full = $build_dir . '/' . $rel;
 	if ( ! is_dir( dirname( $full ) ) ) { mkdir( dirname( $full ), 0777, true ); }
 	if ( 'wp-includes/sagnis/brand.php' === $rel ) {

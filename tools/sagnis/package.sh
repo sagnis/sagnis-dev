@@ -63,6 +63,16 @@ for file in "${required_files[@]}"; do
 	fi
 done
 
+for locale in lt_LT es_ES ar; do
+	for domain in sagnis sagnis-admin; do
+		file="wp-includes/sagnis/languages/${domain}-${locale}.mo"
+		if [[ ! -f "${BUILD_DIR}/${file}" ]]; then
+			echo "Build output is missing ${file}. Run 'npm run build' first." >&2
+			exit 1
+		fi
+	done
+done
+
 # Version guard: base X.Y.Z or full <base>-build.<UTC> must match SAGNIS_VERSION.
 # Channel/prerelease suffixes (for example -alpha.1) are rejected. Non-semver test labels are exempt.
 sagnis_version_in_build="$(sed -n "s/.*define( *'SAGNIS_VERSION', *'\([^']*\)' *);.*/\1/p" "${BUILD_DIR}/wp-includes/sagnis/brand.php" | head -n 1)"
