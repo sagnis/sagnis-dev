@@ -1,8 +1,8 @@
 # Sagnis core updates: architecture, security model, and maintainer runbook
 
 **Status:** Implemented in the `1.0.0` release train (#92, #93, #94, #128, #95, #136, #96).  
-**Applies to:** Later `1.0.0` Alpha builds (from `1.0.0-build.<UTC>` after #6 merges), and subsequent builds promoted through `alpha` → `beta` → `stable`.  
-**Historical first Alpha:** The first published Alpha build `1.0.0-build.20261223202905` (tag `v1.0.0-build.20261223202905`) predates signing and carries only the release ZIP and `.zip.sha256` checksum; its clients use manual verified ZIP updates. Later `1.0.0` builds on the same train add signed native updates. Capability (`update_mode`) is therefore per build artifact, never inferred from base version `1.0.0` alone.
+**Applies to:** `1.0.0` train builds from `1.0.0-build.20261223233242` onward, and subsequent builds promoted through `alpha` → `beta` → `stable`.
+**Historical first Alpha:** The first published Alpha build `1.0.0-build.20261223202905` (tag `v1.0.0-build.20261223202905`) predates signing and carries only the release ZIP and `.zip.sha256` checksum on GitHub Releases; its installed clients use manual verified ZIP updates. Its signed manifest has been backfilled at `https://sagnis.org/updates/builds/1.0.0-build.20261223202905.json` (and mirror) for rollback resolution by newer clients. Builds from `1.0.0-build.20261223233242` onward publish signed release assets and live signed channel pointers (`/updates/channels/alpha.json` is live). Capability (`update_mode`) is per build artifact, never inferred from base version `1.0.0` alone.
 
 Related documents: [`versioning-and-release-strategy.md`](versioning-and-release-strategy.md) (version trains, branches, channels), [`releasing.md`](releasing.md) (release workflow runbook), [`calls-home.md`](calls-home.md) (WordPress.org data minimization).
 
@@ -522,7 +522,7 @@ Rule: if `$t < $c` (target DB schema older than current database schema), rollba
 
 1. **Native verified rollback (admin UI):** Dashboard → Updates (`update-core.php`) → "Sagnis Rollback and Automatic Updates" card → select artifact version from dropdown (`sagnis_get_rollback_candidate_artifacts()` plus current artifact) → "Install selected build" (POST with `sagnis_rollback_nonce`, `update_core` capability). Runs full signed manifest verification, yank-policy check, DB guard, SHA-256/size staging verification, package tree validation, and file apply. Requires working native Sodium or `sodium_compat` (`sagnis_core_upgrade_has_sodium()`).
 2. **WP-CLI verified rollback:** `wp sagnis rollback --artifact=1.0.0-build.<UTC>` (or reinstall current with `--artifact=<current_artifact>`); forward update `wp sagnis update [--version=1.0.0] [--build-id=<14-digit>]`.
-3. **Rollback to first Alpha `1.0.0-build.20261223202905`:** its immutable ZIP is valid, and once backfilled its signed `release_manifest` lives at `https://sagnis.org/updates/builds/1.0.0-build.20261223202905.json` (mirror `.../update-metadata/1.0.0-build.20261223202905.json`) and `sagnis_rollback_manifest_urls()` fetches that signed manifest automatically. Until backfilled/served on an allowlisted URL, rollback to it fails closed with `sagnis_rollback_manifest_unverified` — use manual verified ZIP fallback below instead.
+3. **Rollback to first Alpha `1.0.0-build.20261223202905`:** its immutable ZIP is valid and its signed `release_manifest` backfill is **live** at `https://sagnis.org/updates/builds/1.0.0-build.20261223202905.json` (mirror `.../update-metadata/1.0.0-build.20261223202905.json`); `sagnis_rollback_manifest_urls()` fetches and Ed25519-verifies that signed manifest automatically. General rule: if any pre-signing build has not yet been backfilled/served on an allowlisted URL, rollback to it fails closed with `sagnis_rollback_manifest_unverified` — use manual verified ZIP fallback below instead.
 
 ### 10.3 Manual verified ZIP fallback (always available)
 

@@ -2,7 +2,7 @@
 
 Official Sagnis releases use `.github/workflows/release.yml` and follow the canonical rollout-branch and version-train architecture in [`versioning-and-release-strategy.md`](versioning-and-release-strategy.md) (§3.5). Signed native update security, verification, yank, rollback, and key runbooks are in [`core-updates.md`](core-updates.md). Releases are **manual-dispatch only** and are never cut by pushing a tag.
 
-> **Status:** `release.yml` releases only from `alpha`, `beta`, and `stable` for non-dry runs and enforces protected branch rules. Protected release branches and `release` environment policies are configured (#105 ruleset `30358011`). The first Alpha build `v1.0.0-build.20261223202905` (base `1.0.0`, ticket #67, gate `MVP`) is already published and historical; its notes on GitHub are manual-only and never edited. The `1.0.0` version train is now active: next Alpha builds (ticket **#100**, gate `alpha.2`) add signed Ed25519 native updates (#6) on base `1.0.0` via a `main → alpha` promotion PR.
+> **Status:** `release.yml` releases only from `alpha`, `beta`, and `stable` for non-dry runs and enforces protected branch rules. Protected release branches and `release` environment policies are configured (#105 ruleset `30358011`). The first Alpha build `v1.0.0-build.20261223202905` (base `1.0.0`, ticket #67, gate `MVP`) is already published and historical; its notes on GitHub are manual-only and never edited. The `1.0.0` version train is active: first signed-native Alpha `v1.0.0-build.20261223233242` (base `1.0.0`, ticket #100 closed by `verify`, gate `alpha.2` at 0 open, `alpha` commit `b1edb73227261089ceb6de378d75aa640d082467`) is published with 4 signed assets and live signed Alpha pointer at `https://sagnis.org/updates/channels/alpha.json`. Subsequent Alpha/Beta builds on `1.0.0` cut via `main → alpha` (or `beta`) promotion PRs and fresh canonical `release` tickets.
 
 ## 1. Core conventions
 
@@ -231,11 +231,11 @@ Then:
    # Optional: add -f require_signed=true to fail unless manifest.json + channel-pointer.json are present (expected for post-#6 releases).
    ```
 
-   Review and merge the website PR. Signed assets are published verbatim to `updates/builds/<artifact_version>.json` and `updates/channels/alpha.json`, unsigned manual feed `updates/manual/alpha.json` is updated for legacy clients, and website `release.json` gets `update_mode: signed-native` when the release has both signed assets (existing first Alpha `release.json` keeps `update_mode` absent / manual). Also ensure any backfilled first Alpha manifest step (§10.1) and pointer freshness (§10.2) are maintained.
+   Review and merge the website PR. Signed assets are published verbatim to `updates/builds/<artifact_version>.json` and `updates/channels/alpha.json`, unsigned manual feed `updates/manual/alpha.json` is updated for legacy clients, and website `release.json` gets `update_mode: signed-native` when the current hero release has both signed assets (currently `1.0.0-build.20261223233242` is `signed-native`; historical first Alpha entries in manual feeds keep manual capability). Also ensure pre-signing manifest backfill (§10.1 — first Alpha `1.0.0-build.20261223202905` backfill is already complete and live) and pointer freshness (§10.2) are maintained.
 
 ## 6. Website channel feeds and links
 
-Pre-#6 clients read **unsigned manual download feeds** (distinct from future signed #6 pointers):
+Pre-signing clients read **unsigned manual download feeds** (distinct from signed `/updates/channels/` pointers):
 
 - `https://sagnis.org/updates/manual/alpha.json`
 - `https://sagnis.org/updates/manual/beta.json`
@@ -357,7 +357,9 @@ Client runtime verification (`sagnis_update_verify_channel_pointer`) always reje
 
 Neither workflow below is run during development or PR CI. Both require explicit maintainer approval on the protected `release` environment and use `SAGNIS_RELEASE_SIGNING_KEY` only inside that protected signing step.
 
-### 10.1 Backfill the first published Alpha build
+### 10.1 Backfill the first published Alpha build (completed — kept as runbook reference)
+
+**Completed:** first Alpha `v1.0.0-build.20261223202905` signed manifest backfill has been run and merged; its verbatim signed manifest is live at `https://sagnis.org/updates/builds/1.0.0-build.20261223202905.json` and `update-metadata/1.0.0-build.20261223202905.json` and verified offline with `verify-manifest.php`. Keep this procedure as reference for any pre-signing builds.
 
 First published Alpha `v1.0.0-build.20261223202905` (base `1.0.0`, Build ID `20261223202905`, ZIP SHA-256 `fbb0d5d191bed1941e0dac6f69d49668bd256117fae5c45be162bcfb365d8960`) predates signing. After merging the #93 PRs:
 
@@ -410,7 +412,7 @@ Pointers expire after 14 days. Run pointer refresh **at most 7 days apart** (the
      -f channels=alpha,beta,stable
    ```
 
-   Approve `release` on the run page. The workflow attempts to dispatch website `mode=refresh` automatically when `SAGNIS_WEBSITE_ACTIONS_TOKEN` is set; otherwise (or to run manually) run:
+   Approve `release` on the run page — until unattended refresh via #143 follow-up automation exists, a maintainer must approve the scheduled Mon/Thu runs (or trigger this run manually) within the ≤7-day window so `alpha` (and later `beta`/`stable`) pointers never expire after 14 days. The workflow attempts to dispatch website `mode=refresh` automatically when `SAGNIS_WEBSITE_ACTIONS_TOKEN` is set; otherwise (or to run manually) run:
 
    ```bash
    gh workflow run update-release-links.yml --repo sagnis/website \
