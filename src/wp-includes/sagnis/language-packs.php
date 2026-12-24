@@ -14,19 +14,6 @@ function sagnis_language_pack_allowed_locales() {
 	return array( 'lt_LT', 'es_ES', 'ar' );
 }
 
-/** Add initial Sagnis locales to the core installer/settings selector. */
-function sagnis_filter_available_languages( $languages, $dir = null ) {
-	$default_dir = defined( 'WP_LANG_DIR' ) ? WP_LANG_DIR : null;
-	if ( null !== $dir && null !== $default_dir && rtrim( (string) $dir, '/\\' ) !== rtrim( (string) $default_dir, '/\\' ) ) {
-		return $languages;
-	}
-	$languages = is_array( $languages ) ? $languages : array();
-	return array_values( array_unique( array_merge( $languages, sagnis_language_pack_allowed_locales() ) ) );
-}
-if ( function_exists( 'add_filter' ) ) {
-	add_filter( 'get_available_languages', 'sagnis_filter_available_languages', 10, 2 );
-}
-
 function sagnis_language_pack_locale( $locale ) {
 	return is_string( $locale ) && preg_match( '/^[a-z]{2,3}(?:_[A-Z]{2,3})?$/', $locale ) ? $locale : '';
 }
