@@ -23,7 +23,7 @@ php tools/i18n/build-language-packs.php --check
 
 The command writes bundled `sagnis-<locale>.mo` and `sagnis-admin-<locale>.mo` files under `src/wp-includes/sagnis/languages/`, plus a pack ZIP and sidecar manifest under `languages/packs/`. Each pack contains only the two `.mo` files and `manifest.json`; the manifest records the Sagnis version, WordPress compatibility baseline, locale, byte sizes, and SHA-256 hashes. The release workflow's signed release assets provide the distribution authenticity boundary; the pack manifest detects corruption and accidental mismatch.
 
-Pack contents are domain-isolated, traversal-free, and never contain PHP or core executable files. Installation must verify the release signature and manifest hashes before copying catalogs into `WP_LANG_DIR`; missing or invalid catalogs leave the site on its existing locale and English fallback.
+Pack contents are domain-isolated, traversal-free, and never contain PHP or core executable files. After the containing release has passed its signed release verification, Sagnis installs a pack with `sagnis_install_language_pack()`; it verifies the manifest and every catalog hash, stages privately, copies both domains atomically into `WP_LANG_DIR`, and restores the previous catalogs if either write fails. Missing or invalid catalogs leave the site on its existing locale and English fallback.
 
 ## Verification
 
