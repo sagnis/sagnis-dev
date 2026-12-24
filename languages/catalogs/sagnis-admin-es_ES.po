@@ -1,0 +1,37 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Sagnis 1.0.0\n"
+"Language: es_ES\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "About Sagnis"
+msgstr "Acerca de Sagnis"
+
+msgid "Core Updates"
+msgstr "Actualizaciones del núcleo"
+
+msgid "Alpha"
+msgstr "Alfa"
+
+msgid "Beta"
+msgstr "Beta"
+
+msgid "Build ID"
+msgstr "ID de compilación"
+
+msgid "Core updates are verified Ed25519-signed Sagnis builds from your selected channel, with native 1-click install and manual verified ZIP fallback."
+msgstr "Las actualizaciones del núcleo son compilaciones de Sagnis verificadas y firmadas con Ed25519 desde tu canal seleccionado, con instalación nativa en un clic y un ZIP verificado manual como alternativa."
+
+msgid "Download verified ZIP"
+msgstr "Descargar ZIP verificado"
+
+msgid "Choose a channel below to override this default; saving stores an explicit preference."
+msgstr "Elige un canal abajo para cambiar esta opción predeterminada; al guardar se almacenará una preferencia explícita."
+
+msgid "Sagnis has %s item"
+msgid_plural "Sagnis has %s items"
+msgstr[0] "Sagnis tiene %s elemento"
+msgstr[1] "Sagnis tiene %s elementos"

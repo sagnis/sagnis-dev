@@ -1,0 +1,29 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Sagnis 1.0.0\n"
+"Language: lt_LT\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=9 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Learn more about troubleshooting your site."
+msgstr "Sužinokite daugiau apie svetainės trikčių šalinimą."
+
+msgid "A Sagnis Commenter"
+msgstr "Sagnis komentatorius"
+
+msgid "Welcome to Sagnis. This is your first post. Edit or delete it, then start writing!"
+msgstr "Sveiki atvykę į Sagnis. Tai jūsų pirmasis įrašas. Redaguokite arba ištrinkite jį ir pradėkite rašyti!"
+
+msgid "Sagnis"
+msgstr "Sagnis"
+
+msgid "Sagnis &rsaquo; Error"
+msgstr "Sagnis &rsaquo; klaida"
+
+msgid "Sagnis has %s item"
+msgid_plural "Sagnis has %s items"
+msgstr[0] "Sagnis turi %s elementą"
+msgstr[1] "Sagnis turi %s elementus"
+msgstr[2] "Sagnis turi %s elementų"

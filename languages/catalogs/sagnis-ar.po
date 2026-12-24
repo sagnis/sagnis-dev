@@ -1,0 +1,32 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Sagnis 1.0.0\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
+
+msgid "Learn more about troubleshooting your site."
+msgstr "تعرّف على المزيد حول استكشاف أخطاء موقعك وإصلاحها."
+
+msgid "A Sagnis Commenter"
+msgstr "معلّق Sagnis"
+
+msgid "Welcome to Sagnis. This is your first post. Edit or delete it, then start writing!"
+msgstr "مرحبًا بك في Sagnis. هذا أول تدوينة لك. حرّرها أو احذفها، ثم ابدأ الكتابة!"
+
+msgid "Sagnis"
+msgstr "Sagnis"
+
+msgid "Sagnis &rsaquo; Error"
+msgstr "خطأ في Sagnis"
+
+msgid "Sagnis has %s item"
+msgid_plural "Sagnis has %s items"
+msgstr[0] "لدى Sagnis %s عنصر"
+msgstr[1] "لدى Sagnis عنصر واحد"
+msgstr[2] "لدى Sagnis عنصران"
+msgstr[3] "لدى Sagnis %s عناصر"
+msgstr[4] "لدى Sagnis %s عنصرًا"
+msgstr[5] "لدى Sagnis %s عنصر"

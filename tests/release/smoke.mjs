@@ -31,6 +31,7 @@ import assert from 'node:assert/strict';
 
 const require = createRequire(import.meta.url);
 const FORBIDDEN_PORT = 9400;
+const localizationMode = process.argv.includes('--localization');
 
 const argv = process.argv.slice(2);
 if (argv.includes('--help') || argv.includes('-h')) {
@@ -139,7 +140,15 @@ async function main() {
 
 	const probePhp = `<?php
 require_once __DIR__ . '/wp-load.php';
+require_once ABSPATH . 'wp-admin/includes/file.php';
+require_once ABSPATH . 'wp-admin/includes/translation-install.php';
 global $wp_version;
+$requested_locale = isset( $_GET['set_locale'] ) ? sanitize_text_field( wp_unslash( $_GET['set_locale'] ) ) : '';
+$language_pack = false;
+if ( in_array( $requested_locale, array( 'lt_LT', 'es_ES', 'ar' ), true ) ) {
+    $language_pack = (bool) wp_download_language_pack( $requested_locale );
+    update_option( 'WPLANG', $requested_locale );
+}
 $offers = get_site_transient( 'update_core' );
 $offers_count = ( is_object( $offers ) && isset( $offers->updates ) && is_array( $offers->updates ) ) ? count( $offers->updates ) : 0;
 $http = wp_remote_get( 'https://api.wordpress.org/core/version-check/1.7/', array( 'timeout' => 5 ) );
@@ -151,6 +160,7 @@ if ( false === $plugin_entries ) { $plugin_entries = array(); }
 header( 'Content-Type: application/json' );
 echo wp_json_encode( array(
 	'sagnis_version'       => defined( 'SAGNIS_VERSION' ) ? SAGNIS_VERSION : null,
+    'language_pack'        => $language_pack,
 	'wp_version'           => (string) $wp_version,
 	'update_core_offers'   => $offers_count,
 	'core_http_error_code' => $http_error_code,
@@ -324,6 +334,44 @@ echo wp_json_encode( array(
 		adminPage.on('request', (req) => {
 			if (req.url().includes('s.w.org')) swOrgRequests.push(req.url());
 		});
+		if (localizationMode) {
+			const localeProbe = async (locale) => {
+				const res = await fetchWithTimeout(base + '/sagnis-release-smoke-probe.php?set_locale=' + locale, 120000);
+				const raw = await res.text();
+				if (!raw.trim().startsWith('{')) { const dbg = fs.existsSync(path.join(wpDir, 'wp-content', 'debug.log')) ? fs.readFileSync(path.join(wpDir, 'wp-content', 'debug.log'), 'utf8').slice(-2000) : ''; throw new Error(`${locale} locale probe returned HTTP ${res.status}: ${raw.slice(0, 300)}\nDEBUG:${dbg}`); }
+				const data = JSON.parse(raw);
+				check(data.language_pack === true, `${locale} official WordPress language pack installed`);
+				await adminPage.goto(base + '/wp-admin/update-core.php', { waitUntil: 'domcontentloaded' });
+				const text = await adminPage.locator('body').innerText();
+				return { text, dir: await adminPage.locator('html').getAttribute('dir'), offers: data.update_core_offers, coreError: data.core_http_error_code };
+			};
+			const settings = await adminPage.goto(base + '/wp-admin/options-general.php', { waitUntil: 'domcontentloaded' });
+			const languageOptions = await adminPage.locator('#WPLANG option').evaluateAll((els) => els.map((el) => el.value));
+			check(languageOptions.includes('lt_LT') && languageOptions.includes('es_ES') && languageOptions.includes('ar'), 'language selector exposes lt_LT, es_ES, and ar');
+			const ar = await localeProbe('ar');
+			check(ar.text.includes('تحديثات النواة') && ar.dir === 'rtl', `Arabic Sagnis update UI and RTL direction render (dir=${ar.dir}, translated=${ar.text.includes('تحديثات النواة')})`);
+			check(ar.offers === 0 && ar.coreError === 'sagnis_core_updates_disabled', 'WordPress.org core replacement remains blocked after Arabic locale install');
+			await adminPage.goto(base + '/wp-admin/options-general.php', { waitUntil: 'domcontentloaded' });
+			check(await adminPage.locator('#WPLANG').inputValue() === 'ar', 'Settings preserves the selected Arabic site locale');
+			await adminPage.goto(base + '/wp-admin/profile.php', { waitUntil: 'domcontentloaded' });
+			check(await adminPage.locator('#locale').count() > 0, 'Profile exposes the user locale selector');
+			const mobileCtx = await browser.newContext({ viewport: { width: 375, height: 812 } });
+			const mobilePage = await mobileCtx.newPage();
+			await mobilePage.goto(base + '/wp-admin/update-core.php', { waitUntil: 'domcontentloaded' });
+			const mobileLayout = await mobilePage.evaluate(() => ({ dir: document.documentElement.dir, width: document.documentElement.scrollWidth, viewport: document.documentElement.clientWidth }));
+			check(mobileLayout.dir === 'rtl' && mobileLayout.width <= mobileLayout.viewport + 1, `Arabic RTL mobile layout has no horizontal overflow (scroll=${mobileLayout.width}, viewport=${mobileLayout.viewport})`);
+			await mobileCtx.close();
+			const lt = await localeProbe('lt_LT');
+			check(lt.text.includes('Pagrindiniai atnaujinimai'), 'Lithuanian Sagnis update UI renders');
+			await adminPage.goto(base + '/wp-login.php', { waitUntil: 'domcontentloaded' });
+			const loginLayout = await adminPage.evaluate(() => ({ dir: document.documentElement.dir, width: document.documentElement.scrollWidth, viewport: document.documentElement.clientWidth }));
+			check(loginLayout.width <= loginLayout.viewport + 1, `Localized login has no horizontal overflow (scroll=${loginLayout.width}, viewport=${loginLayout.viewport})`);
+			const fallback = await fetchWithTimeout(base + '/sagnis-release-smoke-probe.php?set_locale=fr_FR', 30000);
+			await adminPage.goto(base + '/wp-admin/update-core.php', { waitUntil: 'domcontentloaded' });
+			const fallbackText = await adminPage.locator('body').innerText();
+			check(fallbackText.includes('Core Updates'), 'Unsupported locale falls back to English Sagnis source strings');
+		}
+
 		await adminPage.goto(base + '/wp-admin/about.php', { waitUntil: 'domcontentloaded' });
 		await adminPage.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
 		await adminPage.waitForTimeout(500);

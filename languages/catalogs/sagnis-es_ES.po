@@ -1,0 +1,28 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Sagnis 1.0.0\n"
+"Language: es_ES\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Learn more about troubleshooting your site."
+msgstr "Obtén más información sobre cómo solucionar problemas de tu sitio."
+
+msgid "A Sagnis Commenter"
+msgstr "Comentarista de Sagnis"
+
+msgid "Welcome to Sagnis. This is your first post. Edit or delete it, then start writing!"
+msgstr "Te damos la bienvenida a Sagnis. Esta es tu primera entrada. Edítala o elimínala y empieza a escribir."
+
+msgid "Sagnis"
+msgstr "Sagnis"
+
+msgid "Sagnis &rsaquo; Error"
+msgstr "Sagnis &rsaquo; Error"
+
+msgid "Sagnis has %s item"
+msgid_plural "Sagnis has %s items"
+msgstr[0] "Sagnis tiene %s elemento"
+msgstr[1] "Sagnis tiene %s elementos"

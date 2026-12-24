@@ -19,12 +19,12 @@
 		"runtime": {
 			"name": "node",
 			"version": ">=24.18.0"
-	},
+		},
 		"packageManager": {
 			"name": "npm",
 			"version": ">=11.16.0",
 			"onFail": "error"
-	}
+		}
 	},
 	"author": "The WordPress Contributors",
 	"license": "GPL-2.0-or-later",
@@ -168,6 +168,6 @@
 		"patches:apply": "bash tools/sagnis/patches.sh apply",
 		"patches:verify": "bash tools/sagnis/patches.sh verify",
 		"patches:check-apply": "bash tools/sagnis/patches.sh check-apply",
-		"test:sagnis": "node branding/verify-assets.mjs && bash tools/sagnis/patches.sh verify && php tests/sagnis/brand-tests.php && php tests/sagnis/admin-color-tests.php && php tests/sagnis/issue11-tests.php && php tests/sagnis/issue13-tests.php && php tests/sagnis/issue22-tests.php && php tests/sagnis/issue41-tests.php && php tests/sagnis/issue43-tests.php && php tests/sagnis/bootstrap-v1-tests.php && php tests/sagnis/issue45-tests.php && php tests/sagnis/issue53-tests.php && php tests/sagnis/release-workflow-tests.php && php tests/sagnis/issue74-tests.php && php tests/sagnis/issue79-tests.php && php tests/sagnis/issue75-tests.php && php tests/sagnis/issue35-tests.php && php tests/sagnis/issue29-tests.php && php tests/sagnis/issue103-tests.php && php tests/sagnis/issue6a-tests.php && php tests/sagnis/issue6d-tests.php && php tests/sagnis/issue6e-tests.php"
+		"test:sagnis": "node branding/verify-assets.mjs && bash tools/sagnis/patches.sh verify && php tests/sagnis/brand-tests.php && php tests/sagnis/admin-color-tests.php && php tests/sagnis/issue11-tests.php && php tests/sagnis/issue13-tests.php && php tests/sagnis/issue22-tests.php && php tests/sagnis/issue41-tests.php && php tests/sagnis/issue43-tests.php && php tests/sagnis/bootstrap-v1-tests.php && php tests/sagnis/issue45-tests.php && php tests/sagnis/issue53-tests.php && php tests/sagnis/release-workflow-tests.php && php tests/sagnis/issue74-tests.php && php tests/sagnis/issue79-tests.php && php tests/sagnis/issue76-tests.php && php tests/sagnis/issue77-tests.php && php tests/sagnis/issue78-tests.php && php tests/sagnis/issue7-tests.php && php tests/sagnis/issue75-tests.php && php tests/sagnis/issue35-tests.php && php tests/sagnis/issue29-tests.php && php tests/sagnis/issue103-tests.php && php tests/sagnis/issue6a-tests.php && php tests/sagnis/issue6d-tests.php && php tests/sagnis/issue6e-tests.php"
 	}
 }
