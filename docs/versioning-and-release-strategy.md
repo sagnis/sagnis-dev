@@ -565,7 +565,7 @@ Proposed mapping:
 
 - Historical `MVP` scope → first Alpha build of product version `1.0.0` (completed; milestone #3 is now closed as `alpha 1.0.0 1`).
 - #6 scope → the signed-native Alpha capability shipped in `1.0.0-build.20261223233242` and later builds.
-- Updater-target/hardening scope → the current published Alpha build `1.0.0-build.20261224005038`.
+- Updater-target/hardening scope → the current published Alpha build `1.0.0-build.20261224224019`.
 - Current localization milestone → first Beta promotion/build.
 - Stable `v1.0.0` → promotion only after the complete `1.0` feature and verification scope passes.
 
@@ -576,14 +576,14 @@ The milestone names themselves may remain as planning labels, but their version-
 Ticket text and milestone descriptions were aligned on 2026-12-23:
 
 - **#103, #104, #105 (historically in `MVP`):** sequenced versioning-foundation gates—identity/UI/baseline metadata, branch-aware release pipeline/manual channel feeds, and protected-branch/environment/dry-run proof. These are completed foundation work; the first Alpha gate is now the closed `alpha 1.0.0 1` milestone.
-- **#67, #100, and #101:** completed milestone-less release tickets for the first, signed-native, and current Alpha builds; #101 was closed by post-publication verification. **#102** remains the planned first Beta-channel release ticket. Future Alpha releases require a new canonical ticket.
+- **#67, #100, and #101:** completed milestone-less release tickets for the first, signed-native, and current Alpha builds; #158 was closed by post-publication verification. **#102** remains the planned first Beta-channel release ticket. Future Alpha releases require a new canonical ticket.
 - **#92 (6A):** replace channel-in-version assumptions and global version-only policy with product version + Build ID verification, artifact types, exact pointer/manifest matching, per-channel sequence, and per-build yanks.
 - **#93 (6B):** sign channel-independent build manifests; publish per-channel pointers; support coordinated multi-branch releases and 14-day pointer renewal.
 - **#94 (6C):** replace stability-ceiling/global-latest behavior with exact channel/line subscriptions, persistent channel selection, explicit migration, Build ID comparison, and supported-line Stable pointers.
 - **#95 (6D):** permit a newer Build ID with the same product version, reject cross-channel packages, and retain signature-before-unpack, DB-upgrade, preservation, and rollback requirements.
 - **#96 (6E):** rewrite copy/release-prep duties around versions, builds, channels, upstream transitions, and this design document.
 - **#97:** rewrite cross-release verification to cover both feature graduation and coordinated upstream fan-out on real published artifacts.
-- **#98/#99:** replaced fixed `alpha.3`/`beta.1` version-bump instructions with build/promotion preparation and website/docs requirements; the current Alpha gate has been exercised and the published build is `1.0.0-build.20261224005038`.
+- **#98/#99:** replaced fixed `alpha.3`/`beta.1` version-bump instructions with build/promotion preparation and website/docs requirements; the current Alpha gate has been exercised and the published build is `1.0.0-build.20261224224019`.
 - **#28:** expand from a `main`-only rebase spike into the branch-matrix detector/integrator described above.
 
 ### 10.3 Code/workflow assumptions recorded at design drafting (historical baseline; superseded by merged #104, #128, #92–#95)
