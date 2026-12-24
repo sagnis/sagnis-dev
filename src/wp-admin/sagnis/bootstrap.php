@@ -174,7 +174,7 @@ function sagnis_admin_body_class( $classes ) {
 }
 
 /**
- * Hides the WordPress.org Events and News widget for the English-only MVP.
+ * Hides the WordPress.org Events and News widget for the early Alpha release.
  *
  * Removes dashboard_primary via the documented dashboard setup action so it
  * also disappears from Screen Options. A Sagnis-specific news module is planned

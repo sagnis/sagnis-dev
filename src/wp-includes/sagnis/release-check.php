@@ -598,7 +598,7 @@ function sagnis_release_render_sagnis_update_card( $current, $compat, $channel_l
 		echo '<p><a class="button" href="' . esc_url( sagnis_release_github_releases_url() ) . '">' . esc_html__( 'Manual releases page', 'sagnis-admin' ) . '</a></p>';
 	}
 
-	echo '<p style="color:#3D2D22;">' . esc_html__( 'WordPress.org core replacement, version checks, and auto-updates remain disabled. Plugin and theme updates continue independently.', 'sagnis-admin' );
+	echo '<p style="color:#3D2D22;">' . esc_html__( 'WordPress.org core replacement, version checks, and automatic updates remain disabled. Sagnis signed automatic updates are separate and opt-in (off by default). Plugin and theme updates continue independently.', 'sagnis-admin' );
 	if ( ! empty( $result['checked_at'] ) ) {
 		echo ' ' . esc_html( 'Channel check last run (UTC): ' . gmdate( 'Y-m-d H:i:s', (int) $result['checked_at'] ) . '.' );
 	}

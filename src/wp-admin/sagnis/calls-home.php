@@ -118,7 +118,7 @@ function sagnis_site_health_background_updates_test() {
 }
 
 /**
- * Site Health direct test for Sagnis version and manual core update policy.
+ * Site Health direct test for Sagnis version and verified core update policy.
  *
  * @return array Site Health test result array.
  */

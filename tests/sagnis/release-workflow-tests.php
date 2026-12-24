@@ -31,7 +31,7 @@ $check( true === ( $inputs['version']['required'] ?? false ), 'base version inpu
 $check( true === ( $inputs['release_issue']['required'] ?? false ), 'release_issue required' );
 $check( ! array_key_exists( 'prerelease', $inputs ), 'legacy prerelease input removed; derived from branch' );
 $check( false === ( $inputs['dry_run']['default'] ?? null ) && 'boolean' === $inputs['dry_run']['type'], 'dry_run boolean default false' );
-$check( 'MVP' === ( $inputs['check_milestone']['default'] ?? '' ), 'check_milestone defaults MVP' );
+$check( 'none' === ( $inputs['check_milestone']['default'] ?? '' ), 'check_milestone defaults none so closed/renamed gate titles are never used implicitly' );
 $check( 'auto' === ( $inputs['stage']['default'] ?? '' ), 'stage defaults auto' );
 $check( array( 'auto', 'beta' ) === ( $inputs['stage']['options'] ?? array() ) && false === strpos( $yaml_raw, '- rc' ) && false === strpos( $yaml_raw, '"${STAGE}" != "rc"' ), 'rc stage option and logic removed from release.yml (stages alpha/beta/stable only)' );
 $check( array() === $wf['permissions'], 'top-level permissions empty' );
@@ -116,6 +116,8 @@ $check( strpos( $close_script, 'gh issue comment' ) < strpos( $close_script, 'gh
 
 $verify_runs = implode( "\n", array_map( static fn( $s ) => $s['run'] ?? '', $jobs['verify']['steps'] ) );
 $check( false !== strpos( $verify_runs, 'env -u GH_TOKEN -u GITHUB_TOKEN curl' ), 'public verification uses anonymous curl' );
+$verify_envs = implode( "\n", array_map( static fn( $s ) => isset( $s['env'] ) ? json_encode( $s['env'] ) : '', $jobs['verify']['steps'] ) );
+$check( false !== strpos( $verify_envs, '"GH_API_TOKEN":"${{ github.token }}"' ) && substr_count( $verify_runs, '-H "Authorization: Bearer ${GH_API_TOKEN}"' ) === 2 && false === strpos( $verify_runs, 'env -u GH_TOKEN -u GITHUB_TOKEN curl -fsSL "https://api.github.com/' ), 'public api.github.com metadata checks authenticate with github.token to avoid shared-runner 403 rate limits while release asset downloads stay anonymous' );
 $check( false !== strpos( $verify_runs, 'releases/tags/${TAG}' ) && false === strpos( $verify_runs, 'releases?per_page=10' ), 'verify checks exact published tag, not global releases ranking' );
 $check( false !== strpos( $verify_runs, 'verify-discovery.php' ) && false !== strpos( $verify_runs, '"${CHANNEL}"' ), 'verify runs exact-channel discovery helper' );
 $check( false !== strpos( $yaml_raw, 'inputs[channel]' ) && false !== strpos( $yaml_raw, 'inputs[tag]' ) && false !== strpos( $yaml_raw, 'inputs[version]' ), 'website dispatch passes channel, full tag and base version' );
@@ -364,7 +366,7 @@ foreach ( $it as $entry ) { $entry->isDir() ? rmdir( $entry->getPathname() ) : u
 rmdir( $fixture );
 
 $releasing_doc = (string) file_get_contents( $root . '/docs/releasing.md' );
-foreach ( array( 'release_issue', 'dry_run', 'SAGNIS_WEBSITE_ACTIONS_TOKEN', 'sagnis.org', 'update-release-links.yml', '790d8bafc313b3d151e7bb8f0e87749a56c2038e', 'gettext', 'check_milestone=alpha.2', 'manifest.json', 'channel-pointer.json', 'update-metadata', 'backfill-release-manifest.yml', 'refresh-channel-pointers.yml', 'v1.0.0-build.20261223202905', 'sagnis-primary-2026', 'stable-<line>' ) as $needle ) {
+foreach ( array( 'release_issue', 'dry_run', 'SAGNIS_WEBSITE_ACTIONS_TOKEN', 'sagnis.org', 'update-release-links.yml', '790d8bafc313b3d151e7bb8f0e87749a56c2038e', 'gettext', 'release_issue=101' && false !== strpos( $releasing_doc, 'check_milestone="alpha 1.0.0 3"' ), 'manifest.json', 'channel-pointer.json', 'update-metadata', 'backfill-release-manifest.yml', 'refresh-channel-pointers.yml', 'v1.0.0-build.20261223202905', 'sagnis-primary-2026', 'stable-<line>' ) as $needle ) {
 	$check( false !== strpos( $releasing_doc, $needle ), "releasing doc mentions {$needle}" );
 }
 $strategy_doc = (string) file_get_contents( $root . '/docs/versioning-and-release-strategy.md' );

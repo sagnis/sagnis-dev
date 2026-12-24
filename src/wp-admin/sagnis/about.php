@@ -197,7 +197,7 @@ function sagnis_render_about_body() {
 					<li><?php esc_html_e( 'Sodium status Site Health check (#135, targeted for 1.0): a dedicated Site Health status card reporting native versus sodium_compat Ed25519 verification backend. (The #29 Site Health checks for hidden administrator accounts and filtered plugin lists already shipped.)' ); ?></li>
 				</ul>
 				<p>
-					<?php esc_html_e( 'Restoring stock WordPress core UI language packs (#7, part of #74) restores a native WordPress capability we paused for MVP — it is a limitation being removed, not a new Sagnis feature. Sagnis-authored interface catalogs (#76–#78, tracked by #77) are planned for the Beta milestone (planning label beta.1, not a version).' ); ?>
+					<?php esc_html_e( 'Standard stock WordPress core UI language packs (#7, part of #74) are available through the normal WordPress language-pack flow. This restores a native WordPress capability and is not presented as a new Sagnis feature. Sagnis-authored interface catalogs (#76–#78, tracked by #77) remain planned for the Beta milestone (planning label beta.1, not a version).' ); ?>
 				</p>
 			</div>
 			<div class="column has-subtle-background-color">

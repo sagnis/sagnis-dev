@@ -555,15 +555,15 @@ Positioning remains unchanged: roadmap items are never described as shipped, res
 
 ## 10. Compatibility with current tickets and release plans
 
-No public release has been cut, so adopting this model now avoids a public version migration. It does, however, require changes **before the first Alpha artifact**.
+At the time this model was drafted, no public release had been cut; that historical assumption is now superseded by the published `1.0.0` Alpha builds. The model remains the canonical rule for future trains and requires its synchronization steps before opening a new train.
 
 ### 10.1 Immediate release chain
 
-The current names `1.0.0-alpha.1`, `alpha.2`, `alpha.3`, and `1.0.0-beta.1` do not implement this model.
+The historical names `1.0.0-alpha.1`, `alpha.2`, `alpha.3`, and `1.0.0-beta.1` did not implement this model; the active Alpha gate uses the renamed planning label `alpha 1.0.0 3`.
 
 Proposed mapping:
 
-- Current `MVP` scope → first Alpha build of product version `1.0.0`.
+- Historical `MVP` scope → first Alpha build of product version `1.0.0` (completed; milestone #3 is now closed as `alpha 1.0.0 1`).
 - Current #6 scope → a subsequent appropriately bumped Alpha build.
 - Current updater-target/hardening scope → another Alpha build.
 - Current localization milestone → first Beta promotion/build.
@@ -575,7 +575,7 @@ The milestone names themselves may remain as planning labels, but their version-
 
 Ticket text and milestone descriptions were aligned on 2026-12-23:
 
-- **#103, #104, #105 (new, in `MVP`):** sequenced versioning-foundation gates—identity/UI/baseline metadata, branch-aware release pipeline/manual channel feeds, and protected-branch/environment/dry-run proof. They intentionally block the first Alpha until landed and verified.
+- **#103, #104, #105 (historically in `MVP`):** sequenced versioning-foundation gates—identity/UI/baseline metadata, branch-aware release pipeline/manual channel feeds, and protected-branch/environment/dry-run proof. These are completed foundation work; the first Alpha gate is now the closed `alpha 1.0.0 1` milestone.
 - **#67, #100, #101, and #102:** rewritten in place as milestone-less canonical release tickets for first Alpha, next Alpha, following Alpha, and first Beta channel builds. Titles name rollout channel/planning gate rather than a fixed product version.
 - **#92 (6A):** replace channel-in-version assumptions and global version-only policy with product version + Build ID verification, artifact types, exact pointer/manifest matching, per-channel sequence, and per-build yanks.
 - **#93 (6B):** sign channel-independent build manifests; publish per-channel pointers; support coordinated multi-branch releases and 14-day pointer renewal.
@@ -583,7 +583,7 @@ Ticket text and milestone descriptions were aligned on 2026-12-23:
 - **#95 (6D):** permit a newer Build ID with the same product version, reject cross-channel packages, and retain signature-before-unpack, DB-upgrade, preservation, and rollback requirements.
 - **#96 (6E):** rewrite copy/release-prep duties around versions, builds, channels, upstream transitions, and this design document.
 - **#97:** rewrite cross-release verification to cover both feature graduation and coordinated upstream fan-out on real published artifacts.
-- **#98/#99:** replace fixed `alpha.3`/`beta.1` version-bump instructions with build/promotion preparation and website/docs requirements.
+- **#98/#99:** replaced fixed `alpha.3`/`beta.1` version-bump instructions with build/promotion preparation and website/docs requirements; the active Alpha gate is `alpha 1.0.0 3`.
 - **#28:** expand from a `main`-only rebase spike into the branch-matrix detector/integrator described above.
 
 ### 10.3 Code/workflow assumptions recorded at design drafting (historical baseline; superseded by merged #104, #128, #92–#95)
@@ -600,7 +600,7 @@ Ticket text and milestone descriptions were aligned on 2026-12-23:
 1. **Land this design document** in the repository, linked from `SAGNIS.md` and `docs/releasing.md` (issue model and milestone descriptions already aligned).
 2. **Implement and merge #103, then #104** in isolated worktree PRs with maintainer merge approval: product version + Build ID + channel metadata, UI/baseline metadata, generalized release workflow, manual channel feeds, and manual release checker.
 3. **Complete #105:** protected `alpha`/`beta`/`stable` branches, `release` environment deployment rules for release branches, promotion PRs, and successful dry-run proof on `alpha` with zero public release mutations.
-4. **Confirm `MVP` is empty and run final gate checks** before requesting explicit maintainer go-ahead for the first real Alpha release from branch `alpha` using release ticket **#67**.
+4. **Historical first-Alpha gate:** `MVP` was confirmed empty (milestone #3 is now the closed `alpha 1.0.0 1` gate) before the first real Alpha release from branch `alpha` using release ticket **#67**. For the active train, use the current quoted gate title and ticket from `docs/releasing.md`.
 5. **Cut the first suffix-free Alpha build** only with explicit maintainer approval, then promote and verify it.
 6. **Implement the signed updater (#6)** against Build IDs and exact channel pointers.
 7. **Implement upstream fan-out (#28)** and test a synthetic upstream patch/minor/major across every active branch before relying on it for a real security release.
