@@ -1,0 +1,17 @@
+{
+    "schema_version": 1,
+    "pack_version": "1.0.0",
+    "sagnis_version": "1.0.0",
+    "wp_compat": "7.2",
+    "locale": "ar",
+    "files": {
+        "sagnis-ar.mo": {
+            "sha256": "3ae9578a71f39f036ce8df0b9f950fba30963d9478336b6d1c71111c6a2a657b",
+            "size": 744
+        },
+        "sagnis-admin-ar.mo": {
+            "sha256": "4dc3cbc64a214681996264f40dfe4ac5c6ab0dbdcd69fcb64ed8edf9dca35553",
+            "size": 1137
+        }
+    }
+}
