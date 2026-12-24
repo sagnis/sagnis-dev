@@ -30,3 +30,8 @@ msgstr "Descargar ZIP verificado"
 
 msgid "Choose a channel below to override this default; saving stores an explicit preference."
 msgstr "Elige un canal abajo para cambiar esta opción predeterminada; al guardar se almacenará una preferencia explícita."
+
+msgid "Sagnis has %s item"
+msgid_plural "Sagnis has %s items"
+msgstr[0] "Sagnis tiene %s elemento"
+msgstr[1] "Sagnis tiene %s elementos"

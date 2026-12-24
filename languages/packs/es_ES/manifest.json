@@ -6,12 +6,12 @@
     "locale": "es_ES",
     "files": {
         "sagnis-es_ES.mo": {
-            "sha256": "66aac425d301994458403195e8bdd1a5da5971fad3f72e67dbed6ca6696f7fab",
-            "size": 711
+            "sha256": "b38c262785b6abe8a1b6200151ec49887c900d7505ab53e8fd88bbfe9104a3c5",
+            "size": 817
         },
         "sagnis-admin-es_ES.mo": {
-            "sha256": "446ffc689e8ecdc1735135cc164cb12a13f35db31d62627e857d479d42770028",
-            "size": 1076
+            "sha256": "475a71365c4089ddd438b684df735d38f8ad9207a07bf221b0e1fd2e1b9b2ed2",
+            "size": 1182
         }
     }
 }

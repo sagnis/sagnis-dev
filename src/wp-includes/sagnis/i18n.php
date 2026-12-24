@@ -267,6 +267,29 @@ function sagnis_i18n_t( $msgid, $domain = 'sagnis' ) {
 }
 
 /**
+ * Non-recursive plural translation lookup in a Sagnis domain catalog.
+ *
+ * @param string $single Singular source string.
+ * @param string $plural Plural source string.
+ * @param int    $number Quantity used by the locale's plural rules.
+ * @param string $domain Sagnis text domain.
+ * @return string
+ */
+function sagnis_i18n_n( $single, $plural, $number, $domain = 'sagnis' ) {
+	if ( ! is_string( $single ) || ! is_string( $plural ) ) {
+		return $number === 1 ? $single : $plural;
+	}
+	$domain = sagnis_i18n_valid_domain( $domain );
+	$locale = function_exists( 'get_locale' ) ? (string) get_locale() : 'en_US';
+	$mo     = sagnis_i18n_mo( $domain, $locale );
+	if ( null === $mo ) {
+		return $number === 1 ? $single : $plural;
+	}
+	$translated = $mo->translate_plural( $single, $plural, (int) $number );
+	return is_string( $translated ) && '' !== $translated ? $translated : ( $number === 1 ? $single : $plural );
+}
+
+/**
  * load_textdomain_mofile callback mapping Sagnis text domains to bundled .mo paths.
  *
  * @param string $mofile Existing .mo path core resolved.

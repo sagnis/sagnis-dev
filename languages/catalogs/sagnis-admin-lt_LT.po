@@ -5,7 +5,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=9 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
 msgid "About Sagnis"
 msgstr "Apie Sagnis"
@@ -30,3 +30,9 @@ msgstr "Atsisiųsti patikrintą ZIP"
 
 msgid "Choose a channel below to override this default; saving stores an explicit preference."
 msgstr "Pasirinkite kanalą žemiau, kad pakeistumėte šią numatytąją parinktį; išsaugojus pasirinkimas bus įrašytas."
+
+msgid "Sagnis has %s item"
+msgid_plural "Sagnis has %s items"
+msgstr[0] "Sagnis turi %s elementą"
+msgstr[1] "Sagnis turi %s elementus"
+msgstr[2] "Sagnis turi %s elementų"
