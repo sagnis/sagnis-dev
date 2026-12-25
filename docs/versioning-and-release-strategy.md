@@ -565,7 +565,7 @@ Proposed mapping:
 
 - Historical `MVP` scope → first Alpha build of product version `1.0.0` (completed; milestone #3 is now closed as `alpha 1.0.0 1`).
 - #6 scope → the signed-native Alpha capability shipped in `1.0.0-build.20261223233242` and later builds.
-- Updater-target/hardening scope → the current published Alpha build `1.0.0-build.20261224224019`.
+- Updater-target/hardening scope → the current published Alpha build `1.0.0-build.20261225121135`; Alpha 6 verification is complete for the next candidate.
 - Current localization milestone → first Beta promotion/build.
 - Stable `v1.0.0` → promotion only after the complete `1.0` feature and verification scope passes.
 
@@ -583,7 +583,7 @@ Ticket text and milestone descriptions were aligned on 2026-12-23:
 - **#95 (6D):** permit a newer Build ID with the same product version, reject cross-channel packages, and retain signature-before-unpack, DB-upgrade, preservation, and rollback requirements.
 - **#96 (6E):** rewrite copy/release-prep duties around versions, builds, channels, upstream transitions, and this design document.
 - **#97:** rewrite cross-release verification to cover both feature graduation and coordinated upstream fan-out on real published artifacts.
-- **#98/#99:** replaced fixed `alpha.3`/`beta.1` version-bump instructions with build/promotion preparation and website/docs requirements; the current Alpha gate has been exercised and the published build is `1.0.0-build.20261224224019`.
+- **#98/#99:** replaced fixed `alpha.3`/`beta.1` version-bump instructions with build/promotion preparation and website/docs requirements; the current Alpha gate has been exercised and the published build is `1.0.0-build.20261225121135`.
 - **#28:** expand from a `main`-only rebase spike into the branch-matrix detector/integrator described above.
 
 ### 10.3 Code/workflow assumptions recorded at design drafting (historical baseline; superseded by merged #104, #128, #92–#95)

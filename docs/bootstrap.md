@@ -54,7 +54,7 @@ What `src/wp-includes/sagnis/bootstrap.php` does at require time:
 
 ## 3. Multisite coexistence (Bootstrap v1 and future multisite foundation)
 
-Even though early `alpha.1` sites install single-site by default, Bootstrap v1 loads **before** `is_multisite()` initialization and `ms-default-filters.php`, so it must coexist cleanly when multisite is enabled:
+Current Alpha sites still install single-site by default; the planned multisite-by-default foundation will change that in a later Alpha. Bootstrap v1 loads **before** `is_multisite()` initialization and `ms-default-filters.php`, so it must coexist cleanly when multisite is enabled:
 
 - `tests/sagnis/bootstrap-v1-tests.php` runs with WordPress's **real `plugin.php` / `WP_Hook` engine**, loads Sagnis `bootstrap.php`, and then includes the real `src/wp-includes/ms-default-filters.php` afterwards.
 - It verifies that:
