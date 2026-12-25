@@ -184,6 +184,13 @@ function sagnis_hide_wordpress_news_widget() {
 	remove_meta_box( 'dashboard_primary', 'dashboard', 'side' );
 }
 
+/**
+ * Hides Quick Draft while retaining normal post creation and draft access.
+ */
+function sagnis_hide_quick_draft_widget() {
+	remove_meta_box( 'dashboard_quick_press', 'dashboard', 'side' );
+}
+
 require_once __DIR__ . '/about.php';
 require_once __DIR__ . '/privacy.php';
 require_once __DIR__ . '/info-pages.php';
@@ -192,4 +199,5 @@ require_once __DIR__ . '/calls-home.php';
 add_action( 'admin_enqueue_scripts', 'sagnis_admin_enqueue_styles' );
 add_action( 'admin_init', 'sagnis_replace_welcome_panel_hook', 5 );
 add_action( 'wp_dashboard_setup', 'sagnis_hide_wordpress_news_widget', 99 );
+add_action( 'wp_dashboard_setup', 'sagnis_hide_quick_draft_widget', 99 );
 add_filter( 'admin_body_class', 'sagnis_admin_body_class' );

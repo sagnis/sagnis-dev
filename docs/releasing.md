@@ -143,7 +143,7 @@ Optional secret `SAGNIS_WEBSITE_ACTIONS_TOKEN` on `sagnis-dev` enables automatic
    - later signed builds of the `1.0.0` train (from the signed-updates Alpha build after #6/#96): Ed25519-signed channel pointers and build manifests, exact channel subscriptions with origin-derived default, native 1-click verified updates and DB-schema-guarded rollback, manual verified ZIP + `.zip.sha256` fallback always available, offline `verify-manifest.php`, Sagnis auto-updates opt-in OFF by default (Stable patch-only on same minor), WordPress.org core replacement/version checks/auto-updates blocked, plugin/theme updates from WordPress.org independent, zero plugins bundled, and native `sodium` recommended with bundled `sodium_compat` fallback (Playground supported);
    - first published Alpha `v1.0.0-build.20261223202905` (historical, already published — do not rewrite its published notes): manual verified channel ZIP/checksum links only; shared train notes must clearly distinguish this first manual build from later signed builds of base `1.0.0`;
    - localization: stock core language packs restored (never claimed as Sagnis innovation), `sagnis` and `sagnis-admin` domains, scoped brand tokens on `gettext` translations, normal English source fallback when a Sagnis catalog is absent (Sagnis catalogs are initially shipped for `lt_LT`, `es_ES`, and `ar`, with normal English fallback);
-   - roadmap items (#48 multisite, #49 multilingual content, #28 upstream auto tracking, #135 Site Health Sodium status check) labeled roadmap, never claimed shipped (#6 signed updates **are** shipped on this train from `1.0.0-build.20261223233242` onward, including current build `1.0.0-build.20261224224019`).
+   - roadmap items (#48 multisite, #49 multilingual content, #28 upstream auto tracking) labeled roadmap, never claimed shipped; Alpha 5 default hardening (#16, #17, #18, #20, #25, #135) is included only after its candidate is published (#6 signed updates **are** shipped on this train from `1.0.0-build.20261223233242` onward, including current build `1.0.0-build.20261224224019`).
 6. Run localization smoke on the built package: switch to a locale with an official WordPress pack and verify core UI translates while Sagnis branding and domain fallbacks behave as documented.
 7. A new canonical release ticket must be open with `release` label and `milestone: none` for each future release (`#67`, `#100`, and **#101** are closed historical tickets). Never pass `#2`, `#97`, or a pull request as `release_issue`.
 
@@ -189,7 +189,7 @@ gh workflow run release.yml --repo sagnis/sagnis-dev --ref alpha \
   -f version=1.0.0 \
   -f release_issue=<open-release-ticket> \
   -f dry_run=false \
-  -f "check_milestone=alpha 1.0.0 4"
+  -f "check_milestone=alpha 1.0.0 5"
 ```
 
 Historical completed Alpha invocations (never re-run — tickets closed and milestones renamed/closed): first Alpha used `release_issue=67` (`MVP`, now `alpha 1.0.0 1`); second Alpha used `release_issue=100` (`alpha.2`, now `alpha 1.0.0 2`).
