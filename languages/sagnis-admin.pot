@@ -185,6 +185,14 @@ msgstr ""
 msgid "Downloaded package size does not match the signed manifest. Installation aborted before unpacking."
 msgstr ""
 
+#: src/wp-includes/sagnis/site-health.php:56
+msgid "Ed25519 verification is not working because PHP Sodium and the bundled sodium_compat library are unavailable or failing. Sagnis will not download or install a build without successful signature verification."
+msgstr ""
+
+#: src/wp-includes/sagnis/site-health.php:44
+msgid "Ed25519 verification is working through PHP Sodium or the bundled sodium_compat library. Signed Sagnis builds can be verified before installation."
+msgstr ""
+
 #: src/wp-includes/sagnis/core-upgrader.php:1437
 msgid "Files were updated, but the WordPress database upgrade step did not complete cleanly. Run the database upgrader manually from wp-admin/upgrade.php before continuing."
 msgstr ""
@@ -425,12 +433,28 @@ msgstr ""
 msgid "Sagnis is an enhancement layer on top of WordPress Core: it keeps familiar publishing tools while removing dashboard clutter and unnecessary background requests. Core updates install Ed25519-signed builds from your selected channel (native or manual verified ZIP fallback), and plugin and theme updates work normally. Learn what changes and why on the <a href=\"https://example.test/wp-admin/about.php\">About Sagnis</a> screen (or click the &#8220;Help&#8221; tab above for screen-specific help)."
 msgstr ""
 
+#: src/wp-includes/sagnis/site-health.php:38
+msgid "Sagnis signed updates are available"
+msgstr ""
+
+#: src/wp-includes/sagnis/site-health.php:50
+msgid "Sagnis signed updates are unavailable"
+msgstr ""
+
+#: src/wp-includes/sagnis/site-health.php:20
+msgid "Sagnis signed-update verification"
+msgstr ""
+
 #: src/wp-includes/sagnis/core-upgrader.php:597
 msgid "Save automatic update setting"
 msgstr ""
 
 #: src/wp-includes/sagnis/versioning.php:414
 msgid "Save channel"
+msgstr ""
+
+#: src/wp-includes/sagnis/site-health.php:41 src/wp-includes/sagnis/site-health.php:53
+msgid "Security"
 msgstr ""
 
 #: src/wp-includes/sagnis/core-upgrader.php:684
