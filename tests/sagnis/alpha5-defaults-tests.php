@@ -59,10 +59,13 @@ alpha5_assert( false === apply_filters( 'enable_update_services_configuration', 
 alpha5_assert( '' === apply_filters( 'option_ping_sites', 'https://rpc.pingomatic.com/' ), 'Stored ping services are suppressed by default.' );
 alpha5_assert( 'closed' === apply_filters( 'default_option_default_comment_status', 'open', 'default_comment_status' ), 'New comments default to closed.' );
 alpha5_assert( 'closed' === apply_filters( 'default_option_default_ping_status', 'open', 'default_ping_status' ), 'New pingbacks default to closed.' );
+alpha5_assert( 0 === apply_filters( 'default_option_default_pingback_flag', 1, 'default_pingback_flag' ), 'Pingbacks are disabled by default.' );
+alpha5_assert( 0 === apply_filters( 'default_option_use_trackback', 1, 'use_trackback' ), 'Trackbacks are disabled by default.' );
 alpha5_assert( false === apply_filters( 'wp_enable_random_content_redirect', true ), 'Random content redirects are disabled by default.' );
 
 do_action( 'wp_install', 1 );
 alpha5_assert( 'closed' === get_option( 'default_comment_status' ) && 'closed' === get_option( 'default_ping_status' ), 'Fresh-install discussion options are persisted as closed.' );
+alpha5_assert( 0 === get_option( 'default_pingback_flag' ) && 0 === get_option( 'use_trackback' ), 'Fresh-install pingback and trackback options are persisted as disabled.' );
 
 do_action( 'init' );
 do_action( 'init' );
