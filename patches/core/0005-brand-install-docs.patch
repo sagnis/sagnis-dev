@@ -188,13 +188,17 @@ index 8f96fb0..6615d84 100644
   *
   * Change this to true to enable the display of notices during development.
   * It is strongly recommended that plugin and theme developers use WP_DEBUG
-@@ -91,6 +91,10 @@ define( 'WP_DEBUG', false );
+@@ -91,6 +91,14 @@ define( 'WP_DEBUG', false );
  
  
  
 +// Sagnis branding theme: 'sagnis' (default), 'stock' (normal WordPress look with accurate versions), or a custom folder slug
 +// from wp-content/sagnis/branding/<slug>/ containing theme.json and its assets. See wp-content/sagnis/branding/README.md.
 +// define( 'SAGNIS_BRANDING_MODE', 'stock' );
++
++// Enable email-based Gravatar avatar lookups and their settings in Settings -> Discussion.
++// Sagnis uses a local Mystery Person avatar by default and does not contact Gravatar.
++// define( 'SAGNIS_ENABLE_GRAVATAR', true );
 +
  /* That's all, stop editing! Happy publishing. */
  

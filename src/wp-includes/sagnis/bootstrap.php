@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 require_once __DIR__ . '/brand.php';
 sagnis_i18n_register_hooks();
 require_once __DIR__ . '/identity.php';
+require_once __DIR__ . '/avatar.php';
 require_once __DIR__ . '/core-updates.php';
 require_once __DIR__ . '/installer.php';
 require_once __DIR__ . '/language-packs.php';
