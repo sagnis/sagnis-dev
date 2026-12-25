@@ -54,7 +54,7 @@ function sagnis_render_welcome_panel() {
 	if ( ! sagnis_branding_is_sagnis() ) {
 		$theme  = sagnis_branding_theme();
 		$brand  = (string) $theme['brand_name'];
-		$tag    = isset( $theme['tagline'] ) && '' !== $theme['tagline'] ? (string) $theme['tagline'] : __( 'Manage your posts and pages, customize your site, and review updates from one place. Core updates are manual so upstream packages never overwrite your installation automatically.' );
+		$tag    = isset( $theme['tagline'] ) && '' !== $theme['tagline'] ? (string) $theme['tagline'] : __( 'Manage your posts and pages, customize your site, and review updates from one place. Core updates install verified signed builds (or manual ZIPs) so upstream packages never overwrite your installation automatically.' );
 		$accent = isset( $theme['accent_color'] ) && preg_match( '/^#[0-9A-Fa-f]{6}$/', (string) $theme['accent_color'] ) ? (string) $theme['accent_color'] : '';
 		$badge_style = '' !== $accent ? ' style="background-color:' . esc_attr( $accent ) . ';"' : '';
 		?>
@@ -89,7 +89,7 @@ function sagnis_render_welcome_panel() {
 				</div>
 				<div class="sagnis-wp-card">
 					<h3><?php esc_html_e( 'Updates &amp; maintenance' ); ?></h3>
-					<p class="sagnis-wp-card-note"><?php esc_html_e( 'Core updates are installed manually. Plugin and theme updates are managed on the Updates screen.' ); ?></p>
+					<p class="sagnis-wp-card-note"><?php esc_html_e( 'Core updates install verified signed builds (manual ZIP fallback). Plugin and theme updates are managed on the Updates screen.' ); ?></p>
 					<ul>
 						<li><a href="<?php echo esc_url( admin_url( 'update-core.php' ) ); ?>"><?php esc_html_e( 'Updates screen' ); ?></a></li>
 						<li><a href="<?php echo esc_url( admin_url( 'plugins.php' ) ); ?>"><?php esc_html_e( 'Installed plugins' ); ?></a></li>
@@ -116,7 +116,7 @@ function sagnis_render_welcome_panel() {
 			</div>
 			<div class="sagnis-wp-hero-text">
 				<h2><?php esc_html_e( 'Welcome to Sagnis!' ); ?></h2>
-				<p>Sagnis is an enhancement layer on top of WordPress Core — quieter background behavior, fewer unnecessary calls home, and controlled manual core updates, fully compatible with the WordPress plugin and theme ecosystem.</p>
+				<p>Sagnis is an enhancement layer on top of WordPress Core — quieter background behavior, fewer unnecessary calls home, and signed native core updates from your chosen channel, fully compatible with the WordPress plugin and theme ecosystem.</p>
 				<span class="sagnis-wp-badge">Sagnis <?php echo esc_html( sagnis_version() ); ?> &middot; WordPress <?php echo esc_html( $compat ); ?> compatibility</span>
 			</div>
 		</div>
@@ -140,7 +140,7 @@ function sagnis_render_welcome_panel() {
 			</div>
 			<div class="sagnis-wp-card">
 				<h3>Updates &amp; maintenance</h3>
-				<p class="sagnis-wp-card-note">Core updates in alpha are installed manually with verified Sagnis release ZIPs.</p>
+				<p class="sagnis-wp-card-note">Core updates install verified Ed25519-signed builds from your selected channel, with manual verified ZIP fallback and auto-updates off by default.</p>
 				<ul>
 					<li><a href="<?php echo esc_url( admin_url( 'update-core.php' ) ); ?>">Updates screen</a></li>
 					<li><a href="<?php echo esc_url( sagnis_releases_url() ); ?>" target="_blank" rel="noopener noreferrer">Download Sagnis releases</a></li>
@@ -174,7 +174,7 @@ function sagnis_admin_body_class( $classes ) {
 }
 
 /**
- * Hides the WordPress.org Events and News widget for the English-only MVP.
+ * Hides the WordPress.org Events and News widget for the early Alpha release.
  *
  * Removes dashboard_primary via the documented dashboard setup action so it
  * also disappears from Screen Options. A Sagnis-specific news module is planned
@@ -182,6 +182,13 @@ function sagnis_admin_body_class( $classes ) {
  */
 function sagnis_hide_wordpress_news_widget() {
 	remove_meta_box( 'dashboard_primary', 'dashboard', 'side' );
+}
+
+/**
+ * Hides Quick Draft while retaining normal post creation and draft access.
+ */
+function sagnis_hide_quick_draft_widget() {
+	remove_meta_box( 'dashboard_quick_press', 'dashboard', 'side' );
 }
 
 require_once __DIR__ . '/about.php';
@@ -192,4 +199,5 @@ require_once __DIR__ . '/calls-home.php';
 add_action( 'admin_enqueue_scripts', 'sagnis_admin_enqueue_styles' );
 add_action( 'admin_init', 'sagnis_replace_welcome_panel_hook', 5 );
 add_action( 'wp_dashboard_setup', 'sagnis_hide_wordpress_news_widget', 99 );
+add_action( 'wp_dashboard_setup', 'sagnis_hide_quick_draft_widget', 99 );
 add_filter( 'admin_body_class', 'sagnis_admin_body_class' );

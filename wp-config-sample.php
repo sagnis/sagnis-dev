@@ -95,6 +95,10 @@ define( 'WP_DEBUG', false );
 // from wp-content/sagnis/branding/<slug>/ containing theme.json and its assets. See wp-content/sagnis/branding/README.md.
 // define( 'SAGNIS_BRANDING_MODE', 'stock' );
 
+// Enable email-based Gravatar avatar lookups and their settings in Settings -> Discussion.
+// Sagnis uses a local Mystery Person avatar by default and does not contact Gravatar.
+// define( 'SAGNIS_ENABLE_GRAVATAR', true );
+
 /* That's all, stop editing! Happy publishing. */
 
 /** Absolute path to the WordPress directory. */

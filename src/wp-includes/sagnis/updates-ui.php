@@ -29,18 +29,18 @@ function sagnis_filter_updates_screen_gettext( $translation, $text ) {
 	}
 
 	if ( ! sagnis_branding_is_sagnis() ) {
-		// Neutral manual-update labels; keep upstream documentation/support links ($translation)
+		// Neutral update labels; keep upstream documentation/support links ($translation)
 		// and %s placeholders untouched rather than substituting Sagnis links.
 		$neutral_map = array(
 			'WordPress Updates' => 'Core Updates',
 			'Current version: %s' => 'WordPress compatibility version: %s',
-			'You have the latest version of WordPress.' => 'Core updates are performed manually using a verified release ZIP.',
-			'An updated version of WordPress is available.' => 'A new release version may be available for manual download from GitHub Releases.',
-			'This site will not receive automatic updates for new versions of WordPress.' => 'Core does not receive automatic updates. Update manually using a verified release ZIP.',
-			'On this screen, you can update to the latest version of WordPress, as well as update your themes, plugins, and translations.' => 'Core is updated manually from a verified release ZIP so WordPress.org packages cannot overwrite it, while plugin and theme updates still run from this screen.',
-			'<strong>WordPress</strong> &mdash; Updating your WordPress installation is a simple one-click procedure: just <strong>click on the &#8220;Update now&#8221; button</strong> when you are notified that a new version is available.' => '<strong>Core</strong> &mdash; Core updates are installed manually by downloading and installing a verified release ZIP from GitHub Releases (check its SHA-256 checksum first). Plugin and theme updates can be run from this screen.',
-			'In most cases, WordPress will automatically apply maintenance and security updates in the background for you.' => 'Automatic core updates are disabled in the background.',
-			'Auto-updates can be enabled or disabled for WordPress major versions and for each individual theme or plugin. Themes or plugins with auto-updates enabled will display the estimated date of the next auto-update. Auto-updates depends on the WP-Cron task scheduling system.' => 'Core auto-updates are disabled and core updates are performed manually with verified release ZIPs. Auto-updates can be enabled per plugin or theme from their respective screens, and are disabled by default on new installs. Auto-updates depend on the WP-Cron task scheduling system.',
+			'You have the latest version of WordPress.' => 'Core updates are installed from verified signed channel builds, with manual verified ZIP fallback.',
+			'An updated version of WordPress is available.' => 'A new core release version may be available on your selected channel.',
+			'This site will not receive automatic updates for new versions of WordPress.' => 'Core automatic updates are opt-in and off by default. Verified signed builds can be installed natively or from a manual verified ZIP.',
+			'On this screen, you can update to the latest version of WordPress, as well as update your themes, plugins, and translations.' => 'Core is updated from Ed25519-verified signed builds (native or manual verified ZIP) so WordPress.org packages cannot overwrite it, while plugin and theme updates still run from this screen.',
+			'<strong>WordPress</strong> &mdash; Updating your WordPress installation is a simple one-click procedure: just <strong>click on the &#8220;Update now&#8221; button</strong> when you are notified that a new version is available.' => '<strong>Core</strong> &mdash; Core updates install verified signed builds natively after signature and SHA-256 checks, with manual verified ZIP fallback. Plugin and theme updates can be run from this screen.',
+			'In most cases, WordPress will automatically apply maintenance and security updates in the background for you.' => 'Automatic core updates are off by default unless you opt in.',
+			'Auto-updates can be enabled or disabled for WordPress major versions and for each individual theme or plugin. Themes or plugins with auto-updates enabled will display the estimated date of the next auto-update. Auto-updates depends on the WP-Cron task scheduling system.' => 'Core automatic updates are opt-in and off by default for verified signed channel builds; manual verified ZIP updates remain available. Auto-updates can be enabled per plugin or theme from their respective screens, and are disabled by default on new installs. Auto-updates depend on the WP-Cron task scheduling system.',
 			'Please note: Third-party themes and plugins, or custom code, may override WordPress scheduling.' => 'Please note: Third-party themes and plugins, or custom code, may override scheduled tasks.',
 		);
 
@@ -57,14 +57,14 @@ function sagnis_filter_updates_screen_gettext( $translation, $text ) {
 	$about_link = '<a href="' . esc_url( admin_url( 'about.php' ) ) . '">About Sagnis</a>';
 
 	$map = array(
-		'You have the latest version of WordPress.' => 'Core updates are performed manually from verified Sagnis releases.',
-		'An updated version of WordPress is available.' => 'A Sagnis core update may be available from Sagnis Releases.',
-		'This site will not receive automatic updates for new versions of WordPress.' => 'Sagnis core does not receive automatic updates. Update Sagnis manually using a verified release ZIP.',
-		'On this screen, you can update to the latest version of WordPress, as well as update your themes, plugins, and translations.' => 'Sagnis is an enhancement layer on top of WordPress Core (' . $about_link . ') with its own release version and controlled core updates. Core is updated manually from verified Sagnis ZIPs so WordPress.org cannot overwrite it, while plugin and theme updates still run from this screen.',
-		'<strong>WordPress</strong> &mdash; Updating your WordPress installation is a simple one-click procedure: just <strong>click on the &#8220;Update now&#8221; button</strong> when you are notified that a new version is available.' => '<strong>Sagnis Core</strong> &mdash; Core updates are installed manually by downloading and installing a verified Sagnis release ZIP from GitHub Releases (check its SHA-256 checksum first). Plugin and theme updates can be run from this screen.',
-		'In most cases, WordPress will automatically apply maintenance and security updates in the background for you.' => 'Sagnis alpha does not apply automatic core updates in the background.',
+		'You have the latest version of WordPress.' => 'Core updates are verified Ed25519-signed Sagnis builds from your selected channel, with native 1-click install and manual verified ZIP fallback.',
+		'An updated version of WordPress is available.' => 'A Sagnis core update may be available on your subscribed channel.',
+		'This site will not receive automatic updates for new versions of WordPress.' => 'Sagnis core auto-updates are off by default and opt-in only. When enabled, Stable installs patch builds on the same minor line and Alpha/Beta install newer same-channel builds; manual verified ZIPs remain available.',
+		'On this screen, you can update to the latest version of WordPress, as well as update your themes, plugins, and translations.' => 'Sagnis is an enhancement layer on top of WordPress Core (' . $about_link . ') with its own release version and signed channel updates. Core updates install Ed25519-verified builds natively (or from manual verified ZIPs) so WordPress.org packages cannot overwrite Sagnis, while plugin and theme updates still run from this screen.',
+		'<strong>WordPress</strong> &mdash; Updating your WordPress installation is a simple one-click procedure: just <strong>click on the &#8220;Update now&#8221; button</strong> when you are notified that a new version is available.' => '<strong>Sagnis Core</strong> &mdash; Core updates install Ed25519-verified builds natively after SHA-256 and signature checks, or you can install a manual verified ZIP from GitHub Releases. Plugin and theme updates can be run from this screen.',
+		'In most cases, WordPress will automatically apply maintenance and security updates in the background for you.' => 'Sagnis automatic core updates do not run in the background unless you explicitly opt in for your selected channel.',
 		'<a href="%1$s">Learn more about WordPress %2$s</a>.' => '<a href="%1$s">Learn more about Sagnis</a> (WordPress compatibility %2$s).',
-		'Auto-updates can be enabled or disabled for WordPress major versions and for each individual theme or plugin. Themes or plugins with auto-updates enabled will display the estimated date of the next auto-update. Auto-updates depends on the WP-Cron task scheduling system.' => 'Core auto-updates are disabled in Sagnis and core updates are performed manually with verified release ZIPs. Auto-updates can be enabled per plugin or theme from their respective screens, and are disabled by default on new installs. Auto-updates depend on the WP-Cron task scheduling system.',
+		'Auto-updates can be enabled or disabled for WordPress major versions and for each individual theme or plugin. Themes or plugins with auto-updates enabled will display the estimated date of the next auto-update. Auto-updates depends on the WP-Cron task scheduling system.' => 'Core auto-updates in Sagnis are off by default and opt-in only for signed channel builds (Stable patch-only on the same minor line); manual verified ZIPs are always available and WordPress.org core auto-updates stay disabled. Plugin and theme auto-updates can be enabled per item and are off by default on new installs. Auto-updates depend on the WP-Cron task scheduling system.',
 	);
 
 	$token_rules = array(

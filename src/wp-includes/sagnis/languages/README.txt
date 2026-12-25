@@ -11,5 +11,4 @@ Generate/verify them with: php tools/i18n/make-pot.php (or --check for CI).
 
 WordPress also allows dropping .mo overrides in wp-content/languages/ (WP_LANG_DIR),
 which take precedence over bundled copies. Locales without a Sagnis .mo file fall back
-to English source strings via normal WordPress gettext behavior. Sagnis-authored
-locale translations are planned for beta.1 (#77).
+to English source strings via normal WordPress gettext behavior. Initial Sagnis-authored locale catalogs are bundled for `lt_LT`, `es_ES`, and `ar` (#77). Missing entries and unsupported locales fall back to English. Build trusted distribution packs with `php tools/i18n/build-language-packs.php`; verify them with `--check`.

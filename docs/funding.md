@@ -2,7 +2,14 @@
 
 Sagnis accepts voluntary sponsorships through the project's **GitHub Sponsors organization profile** at **<https://github.com/sponsors/sagnis>**. Sponsorship supports Sagnis's continued development as open-source software licensed under **GPL-2.0-or-later**.
 
-Sagnis is an independent open-source project and is not endorsed by, sponsored by, or affiliated with the WordPress Foundation. WordPress is a registered trademark of the WordPress Foundation.
+Sagnis is currently developed as an independent, noncommercial open-source
+project. It is not endorsed by, sponsored by, or affiliated with the WordPress
+Foundation. WordPress is a registered trademark of the WordPress Foundation.
+
+For infrastructure and open-source program applications, see the public
+[sponsorship readiness brief](sponsorship-readiness.md). It describes the
+project's current Alpha maturity, public benefit, and conservative resource
+estimates.
 
 ## What sponsorship funds
 
@@ -11,6 +18,13 @@ Sponsorship income is used for project costs and work such as:
 - Development, testing, code review, release engineering, and documentation of Sagnis releases.
 - Project infrastructure: `sagnis.org` domain and hosting, build and test environments, package/release distribution, and future Sagnis-operated update infrastructure.
 - Project tooling and services needed to build, verify, and maintain secure packages.
+- In-kind infrastructure such as CI capacity, artifact storage, public demos,
+  staging, and release-verification environments.
+
+Sponsorship and donated infrastructure must support Sagnis itself rather than
+private client hosting or unrelated commercial workloads. Sagnis retains
+administrative control and will keep a practical migration path from any
+provider.
 
 ## What sponsorship does not buy
 

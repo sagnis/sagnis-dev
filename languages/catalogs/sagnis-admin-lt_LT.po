@@ -1,0 +1,38 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Sagnis 1.0.0\n"
+"Language: lt_LT\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=9 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "About Sagnis"
+msgstr "Apie Sagnis"
+
+msgid "Core Updates"
+msgstr "Pagrindiniai atnaujinimai"
+
+msgid "Alpha"
+msgstr "Alfa"
+
+msgid "Beta"
+msgstr "Beta"
+
+msgid "Build ID"
+msgstr "Versijos kūrimo ID"
+
+msgid "Core updates are verified Ed25519-signed Sagnis builds from your selected channel, with native 1-click install and manual verified ZIP fallback."
+msgstr "Pagrindiniai atnaujinimai yra patikrintos Ed25519 parašu pasirašytos Sagnis versijos iš jūsų pasirinkto kanalo; galimas diegimas vienu spustelėjimu arba patikrintas ZIP failas."
+
+msgid "Download verified ZIP"
+msgstr "Atsisiųsti patikrintą ZIP"
+
+msgid "Choose a channel below to override this default; saving stores an explicit preference."
+msgstr "Pasirinkite kanalą žemiau, kad pakeistumėte šią numatytąją parinktį; išsaugojus pasirinkimas bus įrašytas."
+
+msgid "Sagnis has %s item"
+msgid_plural "Sagnis has %s items"
+msgstr[0] "Sagnis turi %s elementą"
+msgstr[1] "Sagnis turi %s elementus"
+msgstr[2] "Sagnis turi %s elementų"

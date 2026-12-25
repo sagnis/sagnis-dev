@@ -25,6 +25,18 @@ function sagnis_should_replace_about_body( $replaced ) {
 }
 
 /**
+ * Compact full-build identity line for About headers in every branding mode.
+ * Shown alongside base product version because multiple builds share one base SemVer.
+ */
+function sagnis_about_full_build_html() {
+	if ( ! function_exists( 'sagnis_artifact_version' ) ) {
+		return '';
+	}
+	$line = sprintf( __( 'Full build: %s', 'sagnis-admin' ), sagnis_artifact_version() );
+	return '<p class="sagnis-about-full-build" style="overflow-wrap:anywhere;">' . esc_html( $line ) . '</p>';
+}
+
+/**
  * Renders the Sagnis About page content while reusing core About layout classes.
  */
 function sagnis_render_about_body() {
@@ -47,6 +59,7 @@ function sagnis_render_about_body() {
 			</div>
 			<p class="sagnis-about-tagline"><?php esc_html_e( 'An enhancement layer on top of WordPress Core.' ); ?></p>
 			<p><?php echo sagnis_version_compact_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
+			<?php echo sagnis_about_full_build_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 		</div>
 
 		<nav class="about__header-navigation nav-tab-wrapper wp-clearfix" aria-label="<?php esc_attr_e( 'Secondary menu' ); ?>">
@@ -116,10 +129,10 @@ function sagnis_render_about_body() {
 			<div class="column has-subtle-background-color">
 				<h3><?php esc_html_e( 'Controlled core updates and clear versions' ); ?></h3>
 				<p>
-					<?php esc_html_e( 'Sagnis reports its own release version separately from its WordPress compatibility version. Automatic core updates and WordPress.org core version checks are disabled so an upstream package cannot overwrite Sagnis with stock WordPress.' ); ?>
+					<?php esc_html_e( 'Sagnis reports its own release version separately from its WordPress compatibility version. WordPress.org core version checks, upstream core replacement, and WordPress.org auto-updates are disabled so an upstream package cannot overwrite Sagnis with stock WordPress. Sagnis automatic core updates are opt-in and off by default.' ); ?>
 				</p>
 				<p>
-					<?php esc_html_e( 'In alpha and beta, core updates are manual verified ZIPs from GitHub Releases, checked against published SHA-256 checksums. The Updates screen shows a Sagnis release card with download and checksum links, and falls back to manual release links if GitHub is unreachable.' ); ?>
+					<?php esc_html_e( 'Core updates follow your exact channel subscription (alpha, beta, or stable) using Ed25519-signed channel pointers and release manifests. The Updates screen verifies signatures, sequence, yank policy, and SHA-256 before offering a native 1-click update; a manual verified ZIP plus checksum download and offline verification remain available as fallback. Verification works with the native PHP Sodium extension (recommended for speed) or bundled sodium_compat (including in WordPress Playground).' ); ?>
 				</p>
 				<p>
 					<a class="button button-primary" href="<?php echo esc_url( sagnis_releases_url() ); ?>"><?php esc_html_e( 'Sagnis Releases' ); ?></a>
@@ -164,9 +177,9 @@ function sagnis_render_about_body() {
 					?>
 				</p>
 				<ul>
-					<li><?php esc_html_e( 'Default English (en_US) UI with core language packs restored: you can install stock WordPress interface language packs, while Sagnis-specific strings use the sagnis text domain and fall back to English where no Sagnis catalog exists yet.' ); ?></li>
+					<li><?php esc_html_e( 'Default English (en_US) UI with core language packs restored: you can install stock WordPress interface language packs, while Sagnis-specific strings use the sagnis and sagnis-admin text domains and fall back to English where no Sagnis catalog exists yet.' ); ?></li>
 					<li><?php esc_html_e( 'Single-site installs by default: WordPress multisite is not yet the underlying platform.' ); ?></li>
-					<li><?php esc_html_e( 'Manual core updates: Sagnis core is updated from verified release ZIPs rather than automatic background updates.' ); ?></li>
+					<li><?php esc_html_e( 'Controlled native updates: Sagnis builds update natively from verified Ed25519-signed metadata with manual ZIP fallback; automatic background updates stay off unless you opt in.' ); ?></li>
 				</ul>
 			</div>
 		</div>
@@ -181,10 +194,10 @@ function sagnis_render_about_body() {
 					<li><?php esc_html_e( 'Multisite under the hood (#48): every Sagnis site runs on WordPress multisite underneath as its platform foundation, even when presenting as one site.' ); ?></li>
 					<li><?php esc_html_e( 'Native multilingual content (#49): multiple languages for posts and pages, linked translations, and language URLs built on that multisite foundation — without requiring a multilingual plugin.' ); ?></li>
 					<li><?php esc_html_e( 'Prompt core freshness (#28): policy to rebase onto the latest stable WordPress core releases as soon as possible, including security and maintenance releases.' ); ?></li>
-					<li><?php esc_html_e( 'Ongoing security hardening: for example, a planned Site Health check for hidden administrator accounts or filtered plugin lists (#29, targeted for 1.0).' ); ?></li>
+					<li><?php esc_html_e( 'Sodium status Site Health check (#135, targeted for 1.0): a dedicated Site Health status card reporting native versus sodium_compat Ed25519 verification backend. (The #29 Site Health checks for hidden administrator accounts and filtered plugin lists already shipped.)' ); ?></li>
 				</ul>
 				<p>
-					<?php esc_html_e( 'Restoring stock WordPress core UI language packs (#7, part of #74) restores a native WordPress capability we paused for MVP — it is a limitation being removed, not a new Sagnis feature. Sagnis-authored interface catalogs (#77) are planned for beta.1.' ); ?>
+					<?php esc_html_e( 'Standard stock WordPress core UI language packs (#7, part of #74) are available through the normal WordPress language-pack flow. This restores a native WordPress capability and is not presented as a new Sagnis feature. Sagnis-authored interface catalogs are initially bundled for Lithuanian (lt_LT), Spanish (es_ES), and Arabic (ar); missing entries and unsupported locales fall back to English through normal gettext behavior.' ); ?>
 				</p>
 			</div>
 			<div class="column has-subtle-background-color">
@@ -256,6 +269,7 @@ function sagnis_render_stock_about_body( $release_version, $wp_compat ) {
 				<?php echo esc_html( sprintf( 'Release version %1$s · WordPress compatibility version %2$s', $release_version, $wp_compat ) ); ?>
 			</p>
 			<p><?php echo sagnis_version_compact_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
+			<?php echo sagnis_about_full_build_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 		</div>
 
 		<nav class="about__header-navigation nav-tab-wrapper wp-clearfix" aria-label="<?php esc_attr_e( 'Secondary menu' ); ?>">
@@ -274,14 +288,14 @@ function sagnis_render_stock_about_body( $release_version, $wp_compat ) {
 					<?php echo esc_html( sprintf( 'WordPress compatibility version: %s', $wp_compat ) ); ?>
 				</p>
 				<p>
-					<?php esc_html_e( 'This installation runs on a WordPress-compatible core with its own release version and update policy. Core updates are installed manually from verified release ZIPs rather than through WordPress.org automatic core replacement.' ); ?>
+					<?php esc_html_e( 'This installation runs on a WordPress-compatible core with its own release version and update policy. Core updates install Ed25519-verified signed builds from the selected channel (native or manual verified ZIP fallback) rather than through WordPress.org core replacement; automatic core updates are off by default.' ); ?>
 				</p>
 				<p><a class="button" href="<?php echo esc_url( admin_url( 'update-core.php' ) ); ?>"><?php esc_html_e( 'Updates Screen' ); ?></a></p>
 			</div>
 			<div class="column has-subtle-background-color">
 				<h2><?php esc_html_e( 'Functional differences' ); ?></h2>
 				<ul>
-					<li><?php esc_html_e( 'WordPress.org core replacement updates and automatic core updates are disabled so upstream packages cannot overwrite this distribution.' ); ?></li>
+					<li><?php esc_html_e( 'WordPress.org core replacement updates and WordPress.org automatic core updates are disabled so upstream packages cannot overwrite this distribution; Sagnis updates install verified signed builds and default to off for background auto-updates.' ); ?></li>
 					<li><?php esc_html_e( 'Outbound requests to WordPress.org are minimized, with no site URL in User-Agent headers and minimized plugin/theme update-check fields.' ); ?></li>
 					<li><?php esc_html_e( 'Plugins and themes from WordPress.org keep their own names, branding, and update behavior.' ); ?></li>
 				</ul>
@@ -348,6 +362,7 @@ function sagnis_render_custom_about_body( $theme, $release_version, $wp_compat )
 				<p class="sagnis-about-tagline"><?php echo esc_html( $tagline ); ?></p>
 			<?php endif; ?>
 			<p><?php echo sagnis_version_compact_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
+			<?php echo sagnis_about_full_build_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 		</div>
 
 		<nav class="about__header-navigation nav-tab-wrapper wp-clearfix" aria-label="<?php esc_attr_e( 'Secondary menu' ); ?>">
@@ -366,7 +381,7 @@ function sagnis_render_custom_about_body( $theme, $release_version, $wp_compat )
 					<?php echo esc_html( sprintf( 'Installed release version: %s', $release_version ) ); ?><br />
 					<?php echo esc_html( sprintf( 'WordPress compatibility version: %s', $wp_compat ) ); ?>
 				</p>
-				<p><?php esc_html_e( 'Core updates are installed manually from verified release ZIPs so upstream WordPress.org packages cannot overwrite this installation.' ); ?></p>
+				<p><?php esc_html_e( 'Core updates install Ed25519-verified signed builds from the selected channel (native or manual verified ZIP fallback) so upstream WordPress.org packages cannot overwrite this installation. Automatic core updates are opt-in and off by default.' ); ?></p>
 				<p>
 					<a class="button button-primary"<?php if ( '' !== $accent ) : ?> style="background-color:<?php echo esc_attr( $accent ); ?>;border-color:<?php echo esc_attr( $accent ); ?>;"<?php endif; ?> href="<?php echo esc_url( admin_url( 'update-core.php' ) ); ?>"><?php esc_html_e( 'Updates Screen' ); ?></a>
 					<?php if ( '' !== $link_url ) : ?>

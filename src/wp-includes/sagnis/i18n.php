@@ -72,15 +72,15 @@ function sagnis_i18n_core_registry() {
 		    'scope' => 'Inside admin panel and installer strings (dashboard, About admin page, Updates, Settings, Profile help, help tabs, installer).',
 		    'override_strings' => 
 		    array (
-		      0 => 'Core updates are performed manually from verified Sagnis releases.',
-		      1 => 'A Sagnis core update may be available from Sagnis Releases.',
-		      2 => 'Sagnis core does not receive automatic updates. Update Sagnis manually using a verified release ZIP.',
-		      3 => 'Sagnis is an enhancement layer on top of WordPress Core (<a href="https://example.test/wp-admin/about.php">About Sagnis</a>) with its own release version and controlled core updates. Core is updated manually from verified Sagnis ZIPs so WordPress.org cannot overwrite it, while plugin and theme updates still run from this screen.',
-		      4 => '<strong>Sagnis Core</strong> &mdash; Core updates are installed manually by downloading and installing a verified Sagnis release ZIP from GitHub Releases (check its SHA-256 checksum first). Plugin and theme updates can be run from this screen.',
-		      5 => 'Sagnis alpha does not apply automatic core updates in the background.',
+		      0 => 'Core updates are verified Ed25519-signed Sagnis builds from your selected channel, with native 1-click install and manual verified ZIP fallback.',
+		      1 => 'A Sagnis core update may be available on your subscribed channel.',
+		      2 => 'Sagnis core auto-updates are off by default and opt-in only. When enabled, Stable installs patch builds on the same minor line and Alpha/Beta install newer same-channel builds; manual verified ZIPs remain available.',
+		      3 => 'Sagnis is an enhancement layer on top of WordPress Core (<a href="https://example.test/wp-admin/about.php">About Sagnis</a>) with its own release version and signed channel updates. Core updates install Ed25519-verified builds natively (or from manual verified ZIPs) so WordPress.org packages cannot overwrite Sagnis, while plugin and theme updates still run from this screen.',
+		      4 => '<strong>Sagnis Core</strong> &mdash; Core updates install Ed25519-verified builds natively after SHA-256 and signature checks, or you can install a manual verified ZIP from GitHub Releases. Plugin and theme updates can be run from this screen.',
+		      5 => 'Sagnis automatic core updates do not run in the background unless you explicitly opt in for your selected channel.',
 		      6 => '<a href="%1$s">Learn more about Sagnis</a> (WordPress compatibility %2$s).',
-		      7 => 'Core auto-updates are disabled in Sagnis and core updates are performed manually with verified release ZIPs. Auto-updates can be enabled per plugin or theme from their respective screens, and are disabled by default on new installs. Auto-updates depend on the WP-Cron task scheduling system.',
-		      8 => 'Sagnis is an enhancement layer on top of WordPress Core: it keeps familiar publishing tools while removing dashboard clutter and unnecessary background requests. Core updates are manual in this alpha, and plugin and theme updates work normally. Learn what changes and why on the <a href="https://example.test/wp-admin/about.php">About Sagnis</a> screen (or click the &#8220;Help&#8221; tab above for screen-specific help).',
+		      7 => 'Core auto-updates in Sagnis are off by default and opt-in only for signed channel builds (Stable patch-only on the same minor line); manual verified ZIPs are always available and WordPress.org core auto-updates stay disabled. Plugin and theme auto-updates can be enabled per item and are off by default on new installs. Auto-updates depend on the WP-Cron task scheduling system.',
+		      8 => 'Sagnis is an enhancement layer on top of WordPress Core: it keeps familiar publishing tools while removing dashboard clutter and unnecessary background requests. Core updates install Ed25519-signed builds from your selected channel (native or manual verified ZIP fallback), and plugin and theme updates work normally. Learn what changes and why on the <a href="https://example.test/wp-admin/about.php">About Sagnis</a> screen (or click the &#8220;Help&#8221; tab above for screen-specific help).',
 		      9 => 'The left-hand navigation menu provides links to all administration screens, with submenu items displayed on hover. You can minimize this menu to a narrow icon strip by clicking on the Collapse Menu arrow at the bottom.',
 		      10 => 'Links in the Toolbar at the top of the screen connect your dashboard and the front end of your site, and provide access to your profile, Sagnis documentation, and helpful administration links.',
 		      11 => '<strong>At a Glance</strong> &mdash; Displays a summary of the content on your site and identifies your active theme. Your footer and the Updates screen show the Sagnis release version separately from WordPress compatibility.',
@@ -90,7 +90,7 @@ function sagnis_i18n_core_registry() {
 		      15 => 'In earlier versions of this platform, all importers were built-in. They are now separate plugins since most people only use them once or infrequently.',
 		      16 => 'Install %s importer now',
 		      17 => 'Core Constants',
-		      18 => 'Welcome to Sagnis, an enhancement layer on top of WordPress Core! You are installing a complete WordPress-compatible release with a quieter dashboard, fewer unnecessary calls home, and manual core updates from verified release ZIPs. This is an early alpha (1.0.0) with standard core language pack support and as a single site by default. Fill in the details below to get started.',
+		      18 => 'Welcome to Sagnis, an enhancement layer on top of WordPress Core! You are installing a complete WordPress-compatible release with a quieter dashboard, fewer unnecessary calls home, and signed native core updates (manual verified ZIP fallback also available). This is an early alpha (1.0.0) with standard core language pack support, and installs as a single site by default. Fill in the details below to get started.',
 		      19 => 'Table prefix (if you want to run more than one site in a single database)',
 		      20 => 'If you want to run multiple installations in a single database, change this.',
 		      21 => 'If this is a local website, you can set the WP_ENVIRONMENT_TYPE environment variable or constant in wp-config.php as %2$s to enable application passwords.',
@@ -264,6 +264,29 @@ function sagnis_i18n_t( $msgid, $domain = 'sagnis' ) {
 	}
 	$translated = $mo->translate( $msgid );
 	return is_string( $translated ) && '' !== $translated ? $translated : $msgid;
+}
+
+/**
+ * Non-recursive plural translation lookup in a Sagnis domain catalog.
+ *
+ * @param string $single Singular source string.
+ * @param string $plural Plural source string.
+ * @param int    $number Quantity used by the locale's plural rules.
+ * @param string $domain Sagnis text domain.
+ * @return string
+ */
+function sagnis_i18n_n( $single, $plural, $number, $domain = 'sagnis' ) {
+	if ( ! is_string( $single ) || ! is_string( $plural ) ) {
+		return $number === 1 ? $single : $plural;
+	}
+	$domain = sagnis_i18n_valid_domain( $domain );
+	$locale = function_exists( 'get_locale' ) ? (string) get_locale() : 'en_US';
+	$mo     = sagnis_i18n_mo( $domain, $locale );
+	if ( null === $mo ) {
+		return $number === 1 ? $single : $plural;
+	}
+	$translated = $mo->translate_plural( $single, $plural, (int) $number );
+	return is_string( $translated ) && '' !== $translated ? $translated : ( $number === 1 ? $single : $plural );
 }
 
 /**

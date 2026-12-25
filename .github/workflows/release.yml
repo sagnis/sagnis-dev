@@ -15,23 +15,22 @@ on:
         required: true
         type: string
       stage:
-        description: 'Beta stage only (alpha and stable channels always derive their own stage)'
+        description: 'Beta stage only (strictly auto or beta; Sagnis stages are alpha/beta/stable with no rc stage)'
         required: false
         default: 'auto'
         type: choice
         options:
           - auto
           - beta
-          - rc
       dry_run:
         description: 'Full build/test/package/smoke and workflow artifact upload; skips GitHub Releases and issue mutations'
         required: false
         default: false
         type: boolean
       check_milestone:
-        description: 'Gate milestone that must have zero open issues (none disables milestone check; planning label only)'
+        description: 'Gate milestone title that must have zero open issues (quote titles with spaces, e.g. "alpha 1.0.0 3"; none disables check)'
         required: false
-        default: 'MVP'
+        default: 'none'
         type: string
 
 concurrency:
@@ -117,10 +116,9 @@ jobs:
               CHANNEL="beta"
               PACKAGE_CHANNEL="beta"
               PRERELEASE_BOOL="true"
-              STAGE="${INPUT_STAGE}"
-              if [[ "${STAGE}" == "auto" ]]; then STAGE="beta"; fi
-              if [[ "${STAGE}" != "beta" && "${STAGE}" != "rc" ]]; then
-                echo "::error::Beta stage must be beta or rc." >&2
+              STAGE="beta"
+              if [[ "${INPUT_STAGE}" != "auto" && "${INPUT_STAGE}" != "beta" ]]; then
+                echo "::error::Beta stage must be beta (rc stage removed; stages are alpha/beta/stable)." >&2
                 exit 1
               fi
               ;;
@@ -328,10 +326,9 @@ jobs:
           unzip -p "${ARCHIVE}" wordpress/wp-includes/sagnis/build-info.php > "${BUILD_INFO_TMP}"
           php -r '$d = include $argv[1]; if (!is_array($d) || $d["version"] !== $argv[2] || $d["artifact_version"] !== $argv[3] || $d["build_id"] !== $argv[4]) { fwrite(STDERR, "build-info.php mismatch\n"); exit(1); }' "${BUILD_INFO_TMP}" "${VERSION}" "${ARTIFACT_VERSION}" "${BUILD_ID}"
 
-          ZIP_VERSION_PHP="$(unzip -p "${ARCHIVE}" wordpress/wp-includes/version.php)"
-          EXPECTED_WP_COMPAT="$(php tools/sagnis/baseline.php version)"
-          ESCAPED_WP_COMPAT="${EXPECTED_WP_COMPAT//./\.}"
-          grep -Eq "^\$wp_version = '${ESCAPED_WP_COMPAT}';" <<<"${ZIP_VERSION_PHP}" || { echo "::error::ZIP wp_version does not match baseline metadata version ${EXPECTED_WP_COMPAT}." >&2; exit 1; }
+          VERSION_PHP_TMP="${RUNNER_TEMP}/sagnis-version-${BUILD_ID}.php"
+          unzip -p "${ARCHIVE}" wordpress/wp-includes/version.php > "${VERSION_PHP_TMP}"
+          EXPECTED_WP_COMPAT="$(php tools/sagnis/baseline.php version)" php -r '$expected = getenv("EXPECTED_WP_COMPAT"); $src = (string) file_get_contents($argv[1]); $needle = chr(36) . "wp_version"; $pattern = "/^" . preg_quote($needle, "/") . "\\s*=\\s*\\x27([^\\x27]+)\\x27/m"; if (!preg_match($pattern, $src, $m) || $m[1] !== $expected) { fwrite(STDERR, "ZIP wp_version does not match baseline metadata version " . $expected . "\n"); exit(1); }' "${VERSION_PHP_TMP}"
 
           ZIP_PLUGINS="$(unzip -Z1 "${ARCHIVE}" | grep -E '^wordpress/wp-content/plugins/.' || true)"
           if [[ "${ZIP_PLUGINS}" != "wordpress/wp-content/plugins/index.php" ]]; then
@@ -385,6 +382,17 @@ jobs:
           GUTENBERG_COMMIT="$(node -e "process.stdout.write(require('./package.json').gutenberg.sha)")"
           GUTENBERG_DIGEST="$(node -e "process.stdout.write(require('./package.json').gutenberg.digest)")"
 
+          resolve_target_commit() {
+            local rel_json target_commit
+            rel_json="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft,targetCommitish)"
+            target_commit="$(jq -r '.targetCommitish' <<<"${rel_json}")"
+            if [[ "${target_commit}" =~ ^[0-9a-f]{40}$ ]]; then
+              printf '%s' "${target_commit}"
+              return 0
+            fi
+            resolve_tag_commit
+          }
+
           resolve_tag_commit() {
             local ref_json obj_type obj_sha tag_obj
             ref_json="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}")"
@@ -419,9 +427,9 @@ jobs:
               echo "::error::Release ${TAG} already exists as a NON-DRAFT release. Refusing to modify or replace published releases." >&2
               exit 1
             fi
-            EXISTING_COMMIT="$(resolve_tag_commit)"
+            EXISTING_COMMIT="$(resolve_target_commit)"
             if [[ "${EXISTING_COMMIT}" != "${GITHUB_SHA}" ]]; then
-              echo "::error::Existing draft ${TAG} targets commit ${EXISTING_COMMIT}, not current release commit ${GITHUB_SHA}." >&2
+              echo "::error::Existing draft targets commit ${EXISTING_COMMIT}, not current release commit ${GITHUB_SHA}." >&2
               echo "::error::Inspect it and remove only the draft with: gh release delete ${TAG} --repo ${GITHUB_REPOSITORY} --yes" >&2
               exit 1
             fi
@@ -454,24 +462,16 @@ jobs:
           ZIP_NAME="sagnis-${ARTIFACT_VERSION}.zip"
           ARCHIVE="dist/${ZIP_NAME}"
 
-          VIEW_JSON="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft,isPrerelease,tagName,url)"
+          VIEW_JSON="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft,isPrerelease,tagName,url,targetCommitish)"
           [[ "$(jq -r .tagName <<<"${VIEW_JSON}")" == "${TAG}" ]]
           [[ "$(jq -r .isDraft <<<"${VIEW_JSON}")" == "true" ]]
+          # GitHub creates the tag ref only on publish for new Draft tags. targetCommitish is exact here because --target passed GITHUB_SHA.
+          [[ "$(jq -r .targetCommitish <<<"${VIEW_JSON}")" == "${GITHUB_SHA}" ]]
           if [[ "${PRERELEASE_BOOL}" == "true" ]]; then
             [[ "$(jq -r .isPrerelease <<<"${VIEW_JSON}")" == "true" ]]
           else
             [[ "$(jq -r .isPrerelease <<<"${VIEW_JSON}")" == "false" ]]
           fi
-
-          REF_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}")"
-          OBJ_TYPE="$(jq -r '.object.type' <<<"${REF_JSON}")"
-          OBJ_SHA="$(jq -r '.object.sha' <<<"${REF_JSON}")"
-          while [[ "${OBJ_TYPE}" == "tag" ]]; do
-            TAG_OBJ="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${OBJ_SHA}")"
-            OBJ_TYPE="$(jq -r '.object.type' <<<"${TAG_OBJ}")"
-            OBJ_SHA="$(jq -r '.object.sha' <<<"${TAG_OBJ}")"
-          done
-          [[ "${OBJ_TYPE}" == "commit" && "${OBJ_SHA}" == "${GITHUB_SHA}" ]]
 
           DL_DIR="$(mktemp -d "${RUNNER_TEMP}/sagnis-draft-dl.XXXXXX")"
           gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" --dir "${DL_DIR}"
@@ -503,20 +503,169 @@ jobs:
       contents: write
 
     steps:
-      - name: Re-verify draft and publish
+      - name: Checkout release commit for signing and verification scripts
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Re-verify draft and download two-asset draft
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.build.outputs.tag }}
           ARTIFACT_VERSION: ${{ needs.build.outputs.artifact_version }}
           PRERELEASE_BOOL: ${{ needs.build.outputs.prerelease }}
           BUILD_COMMIT: ${{ needs.build.outputs.commit }}
+          EXPECTED_SHA256: ${{ needs.build.outputs.sha256 }}
         run: |
           set -euo pipefail
           ZIP_NAME="sagnis-${ARTIFACT_VERSION}.zip"
-          VIEW_JSON="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json tagName,isDraft,isPrerelease,assets,url)"
+          WORK_DIR="${RUNNER_TEMP}/sagnis-publish-${ARTIFACT_VERSION}"
+          rm -rf "${WORK_DIR}"
+          mkdir -p "${WORK_DIR}/draft" "${WORK_DIR}/signed"
+
+          VIEW_JSON="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json tagName,isDraft,isPrerelease,assets,url,targetCommitish)"
           [[ "$(jq -r .tagName <<<"${VIEW_JSON}")" == "${TAG}" ]]
           [[ "$(jq -r .isDraft <<<"${VIEW_JSON}")" == "true" ]]
+          [[ "$(jq -r .targetCommitish <<<"${VIEW_JSON}")" == "${BUILD_COMMIT}" ]]
+          [[ "$(jq -r .isPrerelease <<<"${VIEW_JSON}")" == "${PRERELEASE_BOOL}" ]]
 
+          EXPECTED_ASSETS="$(printf '%s\n' "${ZIP_NAME}" "${ZIP_NAME}.sha256" | sort | tr '\n' ' ')"
+          ACTUAL_ASSETS="$(jq -r '[.assets[].name] | sort | join(" ")' <<<"${VIEW_JSON}") "
+          [[ "${ACTUAL_ASSETS}" == "${EXPECTED_ASSETS}" ]] || { echo "::error::Draft assets differ from expected two files." >&2; exit 1; }
+
+          gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" --dir "${WORK_DIR}/draft"
+          ( cd "${WORK_DIR}/draft" && { sha256sum -c "${ZIP_NAME}.sha256" 2>/dev/null || shasum -a 256 -c "${ZIP_NAME}.sha256"; } )
+          ACTUAL_SHA="$( (sha256sum "${WORK_DIR}/draft/${ZIP_NAME}" 2>/dev/null || shasum -a 256 "${WORK_DIR}/draft/${ZIP_NAME}") | cut -d ' ' -f 1)"
+          [[ "${ACTUAL_SHA}" == "${EXPECTED_SHA256}" ]] || { echo "::error::Draft ZIP SHA-256 mismatch." >&2; exit 1; }
+
+          unzip -p "${WORK_DIR}/draft/${ZIP_NAME}" wordpress/wp-includes/sagnis/build-info.php > "${WORK_DIR}/build-info.php"
+          php -r '$d = include $argv[1]; if (!is_array($d) || ($d["source_commit"] ?? "") !== $argv[2]) { fwrite(STDERR, "build-info source_commit mismatch\n"); exit(1); }' "${WORK_DIR}/build-info.php" "${BUILD_COMMIT}"
+
+      - name: Sign release manifest and channel pointer with 0600 temp key
+        env:
+          SIGNING_SECRET: ${{ secrets.SAGNIS_RELEASE_SIGNING_KEY }}
+          TAG: ${{ needs.build.outputs.tag }}
+          ARTIFACT_VERSION: ${{ needs.build.outputs.artifact_version }}
+          VERSION: ${{ needs.build.outputs.base_version }}
+          BUILD_ID: ${{ needs.build.outputs.build_id }}
+          CHANNEL: ${{ needs.build.outputs.channel }}
+          BUILD_COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${SIGNING_SECRET}" ]]; then
+            echo "::error::SAGNIS_RELEASE_SIGNING_KEY is required in the release environment." >&2
+            exit 1
+          fi
+          WORK_DIR="${RUNNER_TEMP}/sagnis-publish-${ARTIFACT_VERSION}"
+          KEY_FILE="$(mktemp "${RUNNER_TEMP}/sagnis-signing-key.XXXXXX")"
+          cleanup_key() {
+            rm -f "${KEY_FILE}"
+          }
+          trap cleanup_key EXIT
+          umask 077
+          printf '%s' "${SIGNING_SECRET}" > "${KEY_FILE}"
+          unset SIGNING_SECRET
+          chmod 0600 "${KEY_FILE}"
+          [[ "$(stat -c '%a' "${KEY_FILE}")" == "600" ]]
+
+          WP_COMPAT="$(php tools/sagnis/baseline.php version)"
+          # Prior pointers are fetched unauthenticated inside sign-manifest.php and verified with pinned public keys;
+          # unsigned prior pointers or sequences are never trusted.
+          env -u GH_TOKEN -u GITHUB_TOKEN php tools/release/sign-manifest.php \
+            --zip="${WORK_DIR}/draft/sagnis-${ARTIFACT_VERSION}.zip" \
+            --checksum="${WORK_DIR}/draft/sagnis-${ARTIFACT_VERSION}.zip.sha256" \
+            --key="${KEY_FILE}" \
+            --key-id=sagnis-primary-2026 \
+            --tag="${TAG}" \
+            --channel="${CHANNEL}" \
+            --repo="${GITHUB_REPOSITORY}" \
+            --version="${VERSION}" \
+            --build-id="${BUILD_ID}" \
+            --commit="${BUILD_COMMIT}" \
+            --wp-compat="${WP_COMPAT}" \
+            --out-dir="${WORK_DIR}/signed" \
+            --prior-url="https://sagnis.org/updates/channels/${CHANNEL}.json" \
+            --prior-url="https://github.com/${GITHUB_REPOSITORY}/releases/download/update-metadata/${CHANNEL}-latest.json"
+
+      - name: Upload signed assets to Draft and verify download-back before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+          ARTIFACT_VERSION: ${{ needs.build.outputs.artifact_version }}
+          VERSION: ${{ needs.build.outputs.base_version }}
+          BUILD_ID: ${{ needs.build.outputs.build_id }}
+          CHANNEL: ${{ needs.build.outputs.channel }}
+          PRERELEASE_BOOL: ${{ needs.build.outputs.prerelease }}
+          EXPECTED_SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          WORK_DIR="${RUNNER_TEMP}/sagnis-publish-${ARTIFACT_VERSION}"
+          ZIP_NAME="sagnis-${ARTIFACT_VERSION}.zip"
+
+          BEFORE_JSON="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft,isPrerelease)"
+          [[ "$(jq -r .isDraft <<<"${BEFORE_JSON}")" == "true" ]] || { echo "::error::Release is no longer Draft; refusing to upload signed assets." >&2; exit 1; }
+
+          gh release upload "${TAG}" \
+            "${WORK_DIR}/signed/manifest.json" \
+            "${WORK_DIR}/signed/channel-pointer.json" \
+            --repo "${GITHUB_REPOSITORY}"
+
+          VIEW_JSON="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft,isPrerelease,assets,targetCommitish)"
+          [[ "$(jq -r .isDraft <<<"${VIEW_JSON}")" == "true" ]]
+          [[ "$(jq -r .isPrerelease <<<"${VIEW_JSON}")" == "${PRERELEASE_BOOL}" ]]
+
+          EXPECTED_ASSETS="$(printf '%s\n' "${ZIP_NAME}" "${ZIP_NAME}.sha256" "manifest.json" "channel-pointer.json" | sort | tr '\n' ' ')"
+          ACTUAL_ASSETS="$(jq -r '[.assets[].name] | sort | join(" ")' <<<"${VIEW_JSON}") "
+          [[ "${ACTUAL_ASSETS}" == "${EXPECTED_ASSETS}" ]] || { echo "::error::Draft must have exactly 4 assets after signing." >&2; exit 1; }
+
+          DL_BACK="${WORK_DIR}/download-back"
+          mkdir -p "${DL_BACK}"
+          gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" --dir "${DL_BACK}"
+          shopt -s nullglob dotglob
+          BACK_FILES=("${DL_BACK}"/*)
+          [[ "${#BACK_FILES[@]}" -eq 4 ]] || { echo "::error::Expected 4 downloaded draft assets, found ${#BACK_FILES[@]}." >&2; exit 1; }
+
+          cmp "${WORK_DIR}/draft/${ZIP_NAME}" "${DL_BACK}/${ZIP_NAME}"
+          cmp "${WORK_DIR}/draft/${ZIP_NAME}.sha256" "${DL_BACK}/${ZIP_NAME}.sha256"
+          cmp "${WORK_DIR}/signed/manifest.json" "${DL_BACK}/manifest.json"
+          cmp "${WORK_DIR}/signed/channel-pointer.json" "${DL_BACK}/channel-pointer.json"
+          ( cd "${DL_BACK}" && { sha256sum -c "${ZIP_NAME}.sha256" 2>/dev/null || shasum -a 256 -c "${ZIP_NAME}.sha256"; } )
+
+          php tools/release/verify-envelope.php \
+            --file="${DL_BACK}/manifest.json" \
+            --expect-type=release_manifest \
+            --expect-version="${VERSION}" \
+            --expect-artifact="${ARTIFACT_VERSION}" \
+            --expect-build="${BUILD_ID}" \
+            --expect-sha256="${EXPECTED_SHA256}"
+          php tools/release/verify-envelope.php \
+            --file="${DL_BACK}/channel-pointer.json" \
+            --expect-type=channel_pointer \
+            --expect-version="${VERSION}" \
+            --expect-artifact="${ARTIFACT_VERSION}" \
+            --expect-build="${BUILD_ID}" \
+            --expect-channel="${CHANNEL}" \
+            --expect-manifest="${DL_BACK}/manifest.json"
+
+      - name: Publish draft release and verify tag ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+          PRERELEASE_BOOL: ${{ needs.build.outputs.prerelease }}
+          BUILD_COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          set -euo pipefail
+          PRE_PUBLISH="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft)"
+          [[ "$(jq -r .isDraft <<<"${PRE_PUBLISH}")" == "true" ]]
+
+          gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --draft=false --prerelease="${PRERELEASE_BOOL}"
+          AFTER_JSON="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft,isPrerelease)"
+          [[ "$(jq -r .isDraft <<<"${AFTER_JSON}")" == "false" ]]
+          [[ "$(jq -r .isPrerelease <<<"${AFTER_JSON}")" == "${PRERELEASE_BOOL}" ]]
+
+          # Publishing creates the tag ref from targetCommitish; verify it now points at BUILD_COMMIT.
           REF_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}")"
           OBJ_TYPE="$(jq -r '.object.type' <<<"${REF_JSON}")"
           OBJ_SHA="$(jq -r '.object.sha' <<<"${REF_JSON}")"
@@ -525,16 +674,62 @@ jobs:
             OBJ_TYPE="$(jq -r '.object.type' <<<"${TAG_OBJ}")"
             OBJ_SHA="$(jq -r '.object.sha' <<<"${TAG_OBJ}")"
           done
-          [[ "${OBJ_TYPE}" == "commit" && "${OBJ_SHA}" == "${BUILD_COMMIT}" ]]
+          [[ "${OBJ_TYPE}" == "commit" && "${OBJ_SHA}" == "${BUILD_COMMIT}" ]] || { echo "::error::Published tag resolves to ${OBJ_SHA}, expected ${BUILD_COMMIT}." >&2; exit 1; }
 
-          EXPECTED_ASSETS="$(printf '%s\n' "${ZIP_NAME}" "${ZIP_NAME}.sha256" | sort | tr '\n' ' ')"
-          ACTUAL_ASSETS="$(jq -r '[.assets[].name] | sort | join(" ")' <<<"${VIEW_JSON}") "
-          [[ "${ACTUAL_ASSETS}" == "${EXPECTED_ASSETS}" ]] || { echo "::error::Draft assets differ from expected two files." >&2; exit 1; }
+  mirror-metadata:
+    name: Mirror signed metadata to update-metadata (non-product)
+    needs: [build, publish]
+    if: ${{ success() && !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
 
-          gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --draft=false --prerelease="${PRERELEASE_BOOL}"
-          AFTER_JSON="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft,isPrerelease)"
-          [[ "$(jq -r .isDraft <<<"${AFTER_JSON}")" == "false" ]]
-          [[ "$(jq -r .isPrerelease <<<"${AFTER_JSON}")" == "${PRERELEASE_BOOL}" ]]
+    steps:
+      - name: Checkout release commit for mirror verification script
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Mirror published signed manifest and current pointer to update-metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+          ARTIFACT_VERSION: ${{ needs.build.outputs.artifact_version }}
+          VERSION: ${{ needs.build.outputs.base_version }}
+          CHANNEL: ${{ needs.build.outputs.channel }}
+          EXPECTED_SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          MIRROR_WORK="$(mktemp -d "${RUNNER_TEMP}/sagnis-mirror-copy.XXXXXX")"
+          # Read signed JSON back from the published official release; never modify official release assets.
+          gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" --dir "${MIRROR_WORK}" \
+            --pattern manifest.json --pattern channel-pointer.json
+          php tools/release/verify-envelope.php \
+            --file="${MIRROR_WORK}/manifest.json" \
+            --expect-type=release_manifest \
+            --expect-version="${VERSION}" \
+            --expect-artifact="${ARTIFACT_VERSION}" \
+            --expect-sha256="${EXPECTED_SHA256}"
+          php tools/release/verify-envelope.php \
+            --file="${MIRROR_WORK}/channel-pointer.json" \
+            --expect-type=channel_pointer \
+            --expect-version="${VERSION}" \
+            --expect-artifact="${ARTIFACT_VERSION}" \
+            --expect-channel="${CHANNEL}" \
+            --expect-manifest="${MIRROR_WORK}/manifest.json"
+          php tools/release/update-metadata-mirror.php \
+            --mode=build-manifest \
+            --artifact="${ARTIFACT_VERSION}" \
+            --file="${MIRROR_WORK}/manifest.json" \
+            --repo="${GITHUB_REPOSITORY}"
+          php tools/release/update-metadata-mirror.php \
+            --mode=pointer \
+            --pointer-key="${CHANNEL}" \
+            --file="${MIRROR_WORK}/channel-pointer.json" \
+            --repo="${GITHUB_REPOSITORY}"
 
   verify:
     name: Verify public release and close release ticket
@@ -554,40 +749,68 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Verify public unauthenticated download and channel discovery
+      - name: Verify public unauthenticated download, signatures, and channel discovery
         env:
           VERSION: ${{ needs.build.outputs.base_version }}
           ARTIFACT_VERSION: ${{ needs.build.outputs.artifact_version }}
+          BUILD_ID: ${{ needs.build.outputs.build_id }}
           CHANNEL: ${{ needs.build.outputs.channel }}
           TAG: ${{ needs.build.outputs.tag }}
           PRERELEASE_BOOL: ${{ needs.build.outputs.prerelease }}
           EXPECTED_SHA256: ${{ needs.build.outputs.sha256 }}
           BUILD_COMMIT: ${{ needs.build.outputs.commit }}
+          GH_API_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           ZIP_NAME="sagnis-${ARTIFACT_VERSION}.zip"
           DL_DIR="$(mktemp -d "${RUNNER_TEMP}/sagnis-public-dl.XXXXXX")"
-          env -u GH_TOKEN -u GITHUB_TOKEN curl -fsSL --retry 3 --retry-delay 3 \
-            -o "${DL_DIR}/${ZIP_NAME}" \
-            "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${ZIP_NAME}"
-          env -u GH_TOKEN -u GITHUB_TOKEN curl -fsSL --retry 3 --retry-delay 3 \
-            -o "${DL_DIR}/${ZIP_NAME}.sha256" \
-            "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${ZIP_NAME}.sha256"
+          for ASSET in "${ZIP_NAME}" "${ZIP_NAME}.sha256" "manifest.json" "channel-pointer.json"; do
+            env -u GH_TOKEN -u GITHUB_TOKEN curl -fsSL --retry 3 --retry-delay 3 \
+              -o "${DL_DIR}/${ASSET}" \
+              "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${ASSET}"
+          done
+          shopt -s nullglob dotglob
+          DL_FILES=("${DL_DIR}"/*)
+          [[ "${#DL_FILES[@]}" -eq 4 ]] || { echo "::error::Expected 4 public release files, found ${#DL_FILES[@]}." >&2; exit 1; }
           ( cd "${DL_DIR}" && { sha256sum -c "${ZIP_NAME}.sha256" 2>/dev/null || shasum -a 256 -c "${ZIP_NAME}.sha256"; } )
           unzip -tq "${DL_DIR}/${ZIP_NAME}"
           ACTUAL_SHA="$( (sha256sum "${DL_DIR}/${ZIP_NAME}" 2>/dev/null || shasum -a 256 "${DL_DIR}/${ZIP_NAME}") | cut -d ' ' -f 1)"
           [[ "${ACTUAL_SHA}" == "${EXPECTED_SHA256}" ]] || { echo "::error::Public ZIP SHA-256 mismatch." >&2; exit 1; }
+          ZIP_SIZE="$(wc -c < "${DL_DIR}/${ZIP_NAME}" | tr -d '[:space:]')"
 
-          env -u GH_TOKEN -u GITHUB_TOKEN curl -fsSL --retry 3 \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" -o "${DL_DIR}/release.json"
-          [[ "$(jq -r .draft "${DL_DIR}/release.json")" == "false" ]]
-          [[ "$(jq -r .prerelease "${DL_DIR}/release.json")" == "${PRERELEASE_BOOL}" ]]
-          RESOLVED_SHA="$(env -u GH_TOKEN -u GITHUB_TOKEN curl -fsSL "https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${TAG}" | jq -r .sha)"
+          # Use authenticated API metadata requests (token scoped to api.github.com only) to avoid shared-runner
+          # unauthenticated 403 rate-limit failures observed on run 51464295944. Asset downloads above stay anonymous.
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 \
+            -H "Authorization: Bearer ${GH_API_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" -o "${DL_DIR}/release-meta.json"
+          [[ "$(jq -r .draft "${DL_DIR}/release-meta.json")" == "false" ]]
+          [[ "$(jq -r .prerelease "${DL_DIR}/release-meta.json")" == "${PRERELEASE_BOOL}" ]]
+          RESOLVED_SHA="$(curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -H "Authorization: Bearer ${GH_API_TOKEN}" -H "X-GitHub-Api-Version: 2022-11-28" "https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${TAG}" | jq -r .sha)"
+          [[ -n "${RESOLVED_SHA}" && "${RESOLVED_SHA}" != "null" ]] || { echo "::error::Could not resolve public tag commit via API." >&2; exit 1; }
           [[ "${RESOLVED_SHA}" == "${BUILD_COMMIT}" ]] || { echo "::error::Public tag resolves to ${RESOLVED_SHA}, expected ${BUILD_COMMIT}." >&2; exit 1; }
 
+          # Verify Ed25519 signatures and payload facts with pinned public keys (no signing secret here).
+          php tools/release/verify-envelope.php \
+            --file="${DL_DIR}/manifest.json" \
+            --expect-type=release_manifest \
+            --expect-version="${VERSION}" \
+            --expect-artifact="${ARTIFACT_VERSION}" \
+            --expect-build="${BUILD_ID}" \
+            --expect-sha256="${EXPECTED_SHA256}" \
+            --expect-size="${ZIP_SIZE}"
+          php tools/release/verify-envelope.php \
+            --file="${DL_DIR}/channel-pointer.json" \
+            --expect-type=channel_pointer \
+            --expect-version="${VERSION}" \
+            --expect-artifact="${ARTIFACT_VERSION}" \
+            --expect-build="${BUILD_ID}" \
+            --expect-channel="${CHANNEL}" \
+            --expect-manifest="${DL_DIR}/manifest.json"
+
           php tests/release/verify-discovery.php \
-            "${DL_DIR}/release.json" "${DL_DIR}/${ZIP_NAME}.sha256" \
-            "${VERSION}" "${ARTIFACT_VERSION}" "${CHANNEL}" "${GITHUB_REPOSITORY}"
+            "${DL_DIR}/release-meta.json" "${DL_DIR}/${ZIP_NAME}.sha256" \
+            "${VERSION}" "${ARTIFACT_VERSION}" "${CHANNEL}" "${GITHUB_REPOSITORY}" "1"
 
       - name: Comment on and close canonical release ticket
         env:
@@ -626,7 +849,7 @@ jobs:
             printf -- '- Target commit SHA: `%s`\n' "${BUILD_COMMIT}"
             printf -- '- Release ZIP SHA-256 (`sagnis-%s.zip`): `%s`\n' "${ARTIFACT_VERSION}" "${ZIP_SHA256}"
             printf -- '- Workflow run: %s\n\n' "${RUN_URL}"
-            printf 'Verified checks: anonymous ZIP + `.sha256` download, SHA-256 digest match, ZIP integrity, tag commit, prerelease flag, and exact-channel manual discovery rules.\n'
+            printf 'Verified checks: anonymous download of all 4 release assets (ZIP, `.sha256`, `manifest.json`, `channel-pointer.json`), SHA-256 and byte-size match, ZIP integrity, tag commit, prerelease flag, pinned-key Ed25519 signature verification of both signed envelopes and ID/channel match, and exact-channel manual discovery rules.\n'
           } > "${BODY_FILE}"
 
           gh issue comment "${RELEASE_ISSUE}" --repo "${GITHUB_REPOSITORY}" --body-file "${BODY_FILE}"

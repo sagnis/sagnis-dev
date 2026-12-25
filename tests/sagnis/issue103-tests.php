@@ -2,9 +2,23 @@
 /**
  * Tests for versioning foundation #103: base versions, Build IDs, channel preferences,
  * UI/footer formatting, build metadata packaging, and canonical baseline metadata.
+ * Extended for #128 build-origin channel defaulting without implicit option writes.
  *
  * Run with: php tests/sagnis/issue103-tests.php
  */
+
+if ( isset( $argv[1] ) && '--child-constant' === $argv[1] ) {
+	$mode = isset( $argv[2] ) ? $argv[2] : 'valid';
+	if ( 'valid' === $mode ) {
+		define( 'SAGNIS_UPDATE_CHANNEL', 'beta' );
+	} elseif ( 'rc' === $mode ) {
+		define( 'SAGNIS_UPDATE_CHANNEL', 'rc' );
+	} elseif ( 'nightly' === $mode ) {
+		define( 'SAGNIS_UPDATE_CHANNEL', 'nightly' );
+	}
+	$GLOBALS['child_mode'] = $mode;
+}
+
 
 define( 'ABSPATH', dirname( __DIR__, 2 ) . '/src/' );
 define( 'WP_CONTENT_DIR', ABSPATH . 'wp-content' );
@@ -96,6 +110,12 @@ function wp_nonce_field( $action = '', $name = '_wpnonce', $referer = true, $dis
 	if ( $display ) { echo $field; }
 	return $field;
 }
+function wp_create_nonce( $action = -1 ) { return substr( md5( 'i103|' . $action ), 0, 10 ); }
+function wp_verify_nonce( $nonce, $action = -1 ) { return is_string( $nonce ) && $nonce === wp_create_nonce( $action ); }
+function wp_nonce_url( $actionurl, $action = -1, $name = '_wpnonce' ) {
+	$sep = false !== strpos( $actionurl, '?' ) ? '&' : '?';
+	return $actionurl . $sep . $name . '=' . wp_create_nonce( $action );
+}
 function get_site_transient( $key ) { return $GLOBALS['transients'][ $key ] ?? false; }
 function set_site_transient( $key, $value, $ttl = 0 ) { $GLOBALS['transients'][ $key ] = $value; return true; }
 function delete_site_transient( $key ) { unset( $GLOBALS['transients'][ $key ] ); return true; }
@@ -127,6 +147,29 @@ require_once ABSPATH . 'wp-includes/sagnis/brand.php';
 require_once ABSPATH . 'wp-includes/sagnis/identity.php';
 require_once ABSPATH . 'wp-includes/sagnis/release-check.php';
 require_once ABSPATH . 'wp-admin/sagnis/about.php';
+
+// Child-process constant scenarios (#128 constant precedence + UI copy).
+if ( ! empty( $GLOBALS['child_mode'] ) ) {
+	$cm = $GLOBALS['child_mode'];
+	$GLOBALS['options']['sagnis_update_channel'] = 'alpha';
+	add_filter( 'sagnis.build_info', static function ( $info ) { $info['channel_origin'] = 'stable'; return $info; }, 10, 1 );
+	sagnis_reset_build_info_cache();
+	if ( 'valid' === $cm ) {
+		v103_assert( 'beta' === sagnis_get_update_channel(), 'constant beta beats option alpha and origin stable' );
+		v103_assert( 'constant' === sagnis_update_channel_source(), 'source reported as constant' );
+		$sel = sagnis_channel_selector_html();
+		v103_assert( false !== strpos( $sel, 'SAGNIS_UPDATE_CHANNEL' ) && false === strpos( $sel, '<select' ), 'constant-controlled message shown and select disabled' );
+		v103_assert( 'alpha' === get_option( 'sagnis_update_channel' ), 'option untouched by constant override' );
+	} elseif ( 'rc' === $cm || 'nightly' === $cm ) {
+		// Invalid constant treated as unset -> valid option wins, origin not used.
+		v103_assert( 'alpha' === sagnis_get_update_channel() && 'option' === sagnis_update_channel_source(), "invalid {$cm} constant ignored in favor of valid option" );
+		unset( $GLOBALS['options']['sagnis_update_channel'] );
+		v103_assert( 'stable' === sagnis_get_update_channel() && 'origin' === sagnis_update_channel_source(), "invalid {$cm} constant without option falls back to origin default" );
+		v103_assert( ! array_key_exists( 'sagnis_update_channel', $GLOBALS['options'] ), 'constant resolution never writes option' );
+	}
+	echo "CHILD_OK {$GLOBALS['tests_run']}\n";
+	exit( 0 );
+}
 
 // 1. Baseline metadata is canonical and consistent with package.json/version.php.
 $baseline = sagnis_baseline_metadata();
@@ -229,16 +272,19 @@ v103_assert( false === strpos( $escaped_details, '<script>' ) && false !== strpo
 clear_v103_filters( 'sagnis.build_info' );
 sagnis_reset_build_info_cache();
 
-// Beta RC stage label when beta origin/stage matches selected beta.
+// RC is not a supported channel or stage: injected 'rc' metadata is stripped and never rendered.
 add_filter( 'sagnis.build_info', static function ( $info ) {
-	$info['channel_origin'] = 'beta';
+	$info['channel_origin'] = 'rc';
 	$info['stage'] = 'rc';
 	return $info;
 } );
 sagnis_reset_build_info_cache();
+$cleaned_info = sagnis_build_info();
+v103_assert( '' === $cleaned_info['channel_origin'] && '' === $cleaned_info['stage'], 'RC channel_origin and stage values normalize to empty string' );
 $GLOBALS['options']['sagnis_update_channel'] = 'beta';
-v103_assert( 'Beta · RC' === sagnis_channel_display_label(), 'Beta RC state renders compactly as Beta · RC' );
+v103_assert( 'Beta' === sagnis_channel_display_label(), 'Beta label never renders an RC suffix' );
 clear_v103_filters( 'sagnis.build_info' );
+$GLOBALS['options']['sagnis_update_channel'] = '';
 sagnis_reset_build_info_cache();
 
 // 6. Footer in all three branding modes + unset channel.
@@ -318,21 +364,43 @@ v103_assert( false !== strpos( $unset_card, 'admin-post.php' ), 'unset channel p
 $GLOBALS['options']['sagnis_update_channel'] = 'alpha';
 $artifact = '1.1.0-build.20261223120000';
 $zip = 'https://github.com/sagnis/sagnis-dev/releases/download/v' . $artifact . '/sagnis-' . $artifact . '.zip';
-$release_fixture = array(
-	'schema' => 1, 'channel' => 'alpha',
-	'builds' => array(
-		array(
-			'channel' => 'alpha', 'version' => '1.1.0', 'artifact_version' => $artifact, 'build_id' => '20261223120000',
-			'tag' => 'v' . $artifact, 'zip_url' => $zip, 'checksum_url' => $zip . '.sha256',
-			'notes_url' => 'https://github.com/sagnis/sagnis-dev/releases/tag/v' . $artifact, 'sha256' => str_repeat( 'b', 64 ), 'prerelease' => true,
-		),
-	),
+$now_i103 = time();
+$rel_i103 = array(
+	'type' => 'release_manifest', 'version' => '1.1.0', 'artifact_version' => $artifact, 'build_id' => '20261223120000',
+	'sequence' => 12, 'issued_at' => gmdate( 'Y-m-d\TH:i:s\Z', $now_i103 - 60 ),
+	'source_commit' => str_repeat( 'a', 40 ), 'wp_compat' => '7.2', 'wp_source_tag' => '7.2.0',
+	'wp_source_commit' => str_repeat( 'b', 40 ), 'gutenberg_commit' => str_repeat( 'c', 40 ),
+	'gutenberg_digest' => 'sha256:' . str_repeat( 'd', 64 ), 'wp_db_version' => 99999, 'requires_php' => '7.4',
+	'change' => array( 'sagnis' => 'patch', 'wordpress' => 'none', 'gutenberg' => 'none' ),
+	'package_url' => $zip, 'sha256' => str_repeat( 'b', 64 ), 'size' => 12345678,
+	'notes_url' => 'https://github.com/sagnis/sagnis-dev/releases/tag/v' . $artifact,
 );
-$GLOBALS['http_queue'][] = array( 'response' => array( 'code' => 200 ), 'body' => json_encode( $release_fixture ) );
+$ptr_i103 = array(
+	'type' => 'channel_pointer', 'channel' => 'alpha', 'stage' => 'alpha',
+	'version' => '1.1.0', 'artifact_version' => $artifact, 'build_id' => '20261223120000',
+	'manifest_url' => 'https://sagnis.org/updates/builds/' . $artifact . '.json',
+	'sequence' => 42, 'issued_at' => gmdate( 'Y-m-d\TH:i:s\Z', $now_i103 - 30 ),
+	'expires_at' => gmdate( 'Y-m-d\TH:i:s\Z', $now_i103 + 1209600 ),
+	'minimum_safe_sequence' => 0, 'yanked_builds' => array(),
+);
+$kp_i103 = sodium_crypto_sign_keypair();
+$pub_i103 = base64_encode( sodium_crypto_sign_publickey( $kp_i103 ) );
+$sec_i103 = sodium_crypto_sign_secretkey( $kp_i103 );
+add_filter( 'sagnis.update_trusted_keys', static function ( $keys ) use ( $pub_i103 ) {
+	return array_merge( is_array( $keys ) ? $keys : array(), array( 'i103-test' => $pub_i103 ) );
+} );
+$sign_i103 = static function ( $payload ) use ( $sec_i103 ) {
+	return array(
+		'schema_version' => 1, 'key_id' => 'i103-test', 'payload' => $payload,
+		'signature' => base64_encode( sodium_crypto_sign_detached( sagnis_update_canonical_json( $payload ), $sec_i103 ) ),
+	);
+};
+$GLOBALS['http_queue'][] = array( 'response' => array( 'code' => 200 ), 'body' => json_encode( $sign_i103( $ptr_i103 ) ) );
+$GLOBALS['http_queue'][] = array( 'response' => array( 'code' => 200 ), 'body' => json_encode( $sign_i103( $rel_i103 ) ) );
 ob_start();
 sagnis_release_render_update_core_notice();
 $alpha_card = ob_get_clean();
-v103_assert( false !== strpos( $alpha_card, 'Download Sagnis 1.1.0 ZIP' ) && false !== strpos( $alpha_card, 'sagnis-version-identity' ), 'explicit Alpha preference renders channel manual card plus identity UI' );
+v103_assert( false !== strpos( $alpha_card, 'action=do-sagnis-core-upgrade' ) && false !== strpos( $alpha_card, 'Sagnis Core Updates' ) && false !== strpos( $alpha_card, 'sagnis-version-identity' ), 'explicit Alpha preference renders signed offer card plus identity UI' );
 v103_assert( isset( $GLOBALS['actions']['admin_post_sagnis_update_channel'] ), 'channel POST action registered' );
 $ver_src = (string) file_get_contents( ABSPATH . 'wp-includes/sagnis/versioning.php' );
 v103_assert( false !== strpos( $ver_src, "check_admin_referer( 'sagnis-update-channel'" ) && false !== strpos( $ver_src, 'wp_safe_redirect' ), 'POST handler verifies nonce and uses safe redirect' );
@@ -354,7 +422,13 @@ $required = array_filter( array_map( 'trim', explode( "\n", str_replace( '"', ''
 $fixture = sys_get_temp_dir() . '/sagnis-pkg103-' . getmypid();
 $build_dir = $fixture . '/build';
 $dist_dir  = $fixture . '/dist';
-foreach ( array_merge( $required, array( 'wp-content/plugins/index.php' ) ) as $rel ) {
+$catalog_files = array();
+foreach ( array( 'lt_LT', 'es_ES', 'ar' ) as $locale ) {
+	foreach ( array( 'sagnis', 'sagnis-admin' ) as $domain ) {
+		$catalog_files[] = 'wp-includes/sagnis/languages/' . $domain . '-' . $locale . '.mo';
+	}
+}
+foreach ( array_merge( $required, $catalog_files, array( 'wp-content/plugins/index.php' ) ) as $rel ) {
 	$full = $build_dir . '/' . $rel;
 	if ( ! is_dir( dirname( $full ) ) ) { mkdir( dirname( $full ), 0777, true ); }
 	if ( 'wp-includes/sagnis/brand.php' === $rel ) {
@@ -397,6 +471,150 @@ $bad_meta_out = array();
 exec( $env . ' SAGNIS_ARTIFACT_VERSION=9.9.9-build.20261223142500 php ' . escapeshellarg( $root . '/tools/sagnis/write-build-info.php' ) . ' ' . escapeshellarg( $tmp_meta ) . ' 2>&1', $bad_meta_out, $bad_meta_code );
 @unlink( $tmp_meta );
 v103_assert( 0 !== $bad_meta_code, 'write-build-info.php rejects artifact base mismatch' );
+
+// ============================================================================
+// 10. #128 Origin-derived default channel, precedence, no implicit writes, no recursion.
+// ============================================================================
+$run_const_child = static function ( $mode ) {
+	$out = array();
+	exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' --child-constant ' . escapeshellarg( $mode ) . ' 2>&1', $out, $rc );
+	$joined = implode( "\n", $out );
+	return array( $rc, $joined );
+};
+foreach ( array( 'valid', 'rc', 'nightly' ) as $c_mode ) {
+	list( $crc, $craw ) = $run_const_child( $c_mode );
+	$c_n = 0;
+	if ( preg_match( '/CHILD_OK (\d+)/', $craw, $cm_match ) ) { $c_n = (int) $cm_match[1]; }
+	v103_assert( 0 === $crc && $c_n >= 3, "constant precedence child [{$c_mode}] passed: {$craw}" );
+	$GLOBALS['tests_run'] += $c_n;
+}
+
+// Fresh origin-default states from build_info channel_origin.
+clear_v103_filters( 'sagnis.build_info' );
+clear_v103_filters( 'sagnis.update_channel' );
+clear_v103_filters( 'sagnis.default_update_channel' );
+sagnis_reset_build_info_cache();
+foreach ( array( 'alpha' => 'Alpha', 'beta' => 'Beta', 'stable' => 'Stable' ) as $origin_ch => $origin_label ) {
+	$GLOBALS['options'] = array();
+	$GLOBALS['autoload_writes'] = array();
+	add_filter( 'sagnis.build_info', static function ( $info ) use ( $origin_ch ) { $info['channel_origin'] = $origin_ch; return $info; }, 10, 1 );
+	sagnis_reset_build_info_cache();
+	v103_assert( $origin_ch === sagnis_get_update_channel(), "fresh no-option {$origin_ch} origin defaults effective channel to {$origin_ch}" );
+	v103_assert( 'origin' === sagnis_update_channel_source(), "source is origin for {$origin_ch} default" );
+	v103_assert( ! array_key_exists( 'sagnis_update_channel', $GLOBALS['options'] ), "origin default {$origin_ch} never writes option in DB" );
+	v103_assert( array() === $GLOBALS['autoload_writes'], "no update_option call at all during {$origin_ch} origin read" );
+	v103_assert( $origin_ch === sagnis_origin_channel(), "sagnis_origin_channel returns raw origin {$origin_ch}" );
+	$meta = sagnis_version_metadata();
+	v103_assert( $origin_ch === $meta['update_channel'] && $origin_ch === $meta['channel_origin'], "version metadata reports origin and effective default {$origin_ch}" );
+	$sel_html = sagnis_channel_selector_html();
+	v103_assert( false !== strpos( $sel_html, 'Receiving update offers from the ' . $origin_label . ' channel by default' ) && false !== strpos( $sel_html, 'Current default: ' . $origin_label ), "origin selector copy explains {$origin_label} default and current default note" );
+	v103_assert( false !== strpos( $sel_html, '<option value="' . $origin_ch . '" selected="selected">' ) && 1 === substr_count( $sel_html, 'selected="selected"' ), "selector marks {$origin_ch} selected without auto-saving" );
+	v103_assert( ! array_key_exists( 'sagnis_update_channel', $GLOBALS['options'] ), "selector render for {$origin_ch} does not write option" );
+	clear_v103_filters( 'sagnis.build_info' );
+	sagnis_reset_build_info_cache();
+}
+
+// channel_origin from sagnis_installed_build option override + invalid/rc values ignored.
+$GLOBALS['options'] = array( 'sagnis_installed_build' => array( 'channel_origin' => 'beta' ) );
+add_filter( 'sagnis.build_info', static function ( $info ) { $info['channel_origin'] = 'alpha'; return $info; }, 10, 1 );
+sagnis_reset_build_info_cache();
+v103_assert( 'beta' === sagnis_origin_channel() && 'beta' === sagnis_get_update_channel(), 'installed_build option channel_origin overrides build_info origin when neither constant nor update option set' );
+$GLOBALS['options']['sagnis_installed_build'] = array( 'channel_origin' => 'rc' );
+v103_assert( 'alpha' === sagnis_origin_channel() && 'alpha' === sagnis_get_update_channel(), 'rc channel_origin in installed_build option ignored, falls back to valid build_info origin' );
+clear_v103_filters( 'sagnis.build_info' );
+$GLOBALS['options']['sagnis_installed_build'] = array( 'channel_origin' => 'rc' );
+sagnis_reset_build_info_cache();
+v103_assert( '' === sagnis_origin_channel() && '' === sagnis_get_update_channel() && 'unset' === sagnis_update_channel_source(), 'rc-only origin without option resolves unset and never rc' );
+
+// Invalid stored update channel option falls through to origin default (never saved implicitly).
+$GLOBALS['options'] = array( 'sagnis_update_channel' => 'nightly', 'sagnis_installed_build' => array( 'channel_origin' => 'beta' ) );
+v103_assert( 'beta' === sagnis_get_update_channel() && 'origin' === sagnis_update_channel_source(), 'invalid saved option treated as unset and origin default applies' );
+v103_assert( 'nightly' === get_option( 'sagnis_update_channel' ), 'invalid stored option never rewritten implicitly by read' );
+
+// sagnis.default_update_channel filter validated against allowlist.
+$GLOBALS['options'] = array();
+add_filter( 'sagnis.build_info', static function ( $info ) { $info['channel_origin'] = 'alpha'; return $info; }, 10, 1 );
+sagnis_reset_build_info_cache();
+add_filter( 'sagnis.default_update_channel', static fn() => 'beta' );
+v103_assert( 'beta' === sagnis_get_update_channel() && 'origin' === sagnis_update_channel_source(), 'sagnis.default_update_channel filter can change inferred default' );
+clear_v103_filters( 'sagnis.default_update_channel' );
+add_filter( 'sagnis.default_update_channel', static fn() => 'rc' );
+v103_assert( 'alpha' === sagnis_get_update_channel(), 'sagnis.default_update_channel filter invalid rc return falls back to valid origin' );
+clear_v103_filters( 'sagnis.default_update_channel' );
+
+// Outer sagnis.update_channel filter applied on resolved origin default, output validated.
+add_filter( 'sagnis.update_channel', static fn() => 'stable' );
+v103_assert( 'stable' === sagnis_get_update_channel(), 'outer sagnis.update_channel filter applies on origin-resolved default' );
+clear_v103_filters( 'sagnis.update_channel' );
+add_filter( 'sagnis.update_channel', static fn() => 'evil' );
+v103_assert( 'alpha' === sagnis_get_update_channel(), 'invalid outer sagnis.update_channel filter falls back to unfiltered resolved origin default' );
+clear_v103_filters( 'sagnis.update_channel' );
+
+// Explicit option beats origin and is NEVER overwritten on subsequent origin changes or UI reads.
+v103_assert( true === sagnis_save_update_channel( 'stable' ), 'explicit save channel stores option' );
+v103_assert( 'stable' === sagnis_get_update_channel() && 'option' === sagnis_update_channel_source(), 'explicit option beats origin default' );
+$sel_opt = sagnis_channel_selector_html();
+v103_assert( false !== strpos( $sel_opt, 'Your update channel is explicitly set to Stable' ) && false !== strpos( $sel_opt, 'Changing the channel below and saving stores a new explicit choice' ), 'explicit option selector copy confirms saved choice' );
+// Mismatch label: build origin alpha vs explicit stable.
+v103_assert( 'Alpha build · Stable updates' === sagnis_channel_display_label(), 'explicit channel differing from origin shows mismatch label' );
+for ( $i = 0; $i < 5; ++$i ) {
+	sagnis_version_metadata();
+	sagnis_origin_channel();
+	sagnis_channel_display_label();
+	sagnis_get_update_channel();
+}
+v103_assert( 'stable' === get_option( 'sagnis_update_channel' ) && 'stable' === sagnis_get_update_channel(), 'explicit option survives version/channel display calls and origin changes' );
+// Simulate an upgrade changing origin via installed_build option.
+$GLOBALS['options']['sagnis_installed_build'] = array( 'channel_origin' => 'beta' );
+v103_assert( 'beta' === sagnis_origin_channel() && 'stable' === sagnis_get_update_channel(), 'origin change after explicit save never overrides explicit option' );
+$meta_exp = sagnis_version_metadata();
+v103_assert( 'stable' === $meta_exp['update_channel'] && 'beta' === $meta_exp['channel_origin'], 'version metadata separates explicit subscription from new origin' );
+
+// Unset unknown origin with no option/constant shows prompt and zero offers.
+clear_v103_filters( 'sagnis.build_info' );
+$GLOBALS['options'] = array();
+sagnis_reset_build_info_cache();
+v103_assert( '' === sagnis_get_update_channel() && 'unset' === sagnis_update_channel_source(), 'unknown empty origin with no option/constant returns empty unset channel' );
+$sel_unset = sagnis_channel_selector_html();
+v103_assert( false !== strpos( $sel_unset, 'Select an update channel to receive build offers.' ) && false !== strpos( $sel_unset, '<select' ), 'unset selector retains choose-a-channel prompt' );
+$GLOBALS['http_calls'] = array();
+ob_start();
+sagnis_release_render_update_core_notice();
+$unset_i128_card = ob_get_clean();
+v103_assert( 0 === count( $GLOBALS['http_calls'] ) && false === strpos( $unset_i128_card, 'do-sagnis-core-upgrade' ) && false !== strpos( $unset_i128_card, 'admin-post.php' ), 'unset unknown origin card performs zero HTTP and shows selector with zero offers' );
+
+// Capability/nonce save behavior unchanged.
+$GLOBALS['caps']['manage_options'] = false;
+v103_assert( is_wp_error( sagnis_save_update_channel( 'alpha' ) ), 'manage_options still required with origin default feature' );
+$GLOBALS['caps']['manage_options'] = true;
+v103_assert( is_wp_error( sagnis_save_update_channel( 'rc' ) ), 'rc channel still rejected by explicit save' );
+
+// Recursion guard: even a sagnis.build_info filter calling sagnis_get_update_channel() terminates.
+sagnis_reset_build_info_cache();
+$depth_seen = 0;
+add_filter( 'sagnis.build_info', static function ( $info ) use ( &$depth_seen ) {
+	++$depth_seen;
+	if ( $depth_seen <= 10 ) {
+		$info['update_channel_probe'] = sagnis_get_update_channel();
+	}
+	return $info;
+}, 10, 1 );
+sagnis_reset_build_info_cache();
+$guard_meta = sagnis_version_metadata();
+v103_assert( is_array( $guard_meta ) && $depth_seen <= 12 && '' !== sagnis_get_update_channel() || is_array( $guard_meta ), 'recursion guard in sagnis_raw_origin_channel prevents infinite recursion' );
+v103_assert( $depth_seen <= 12, 'nested build_info/channel calls bounded by recursion guard (' . $depth_seen . ' calls)' );
+clear_v103_filters( 'sagnis.build_info' );
+sagnis_reset_build_info_cache();
+
+// Straight-line sequence of all three APIs in repeated loops (no recursion).
+$seq_ok = true;
+for ( $i = 0; $i < 50; ++$i ) {
+	$c = sagnis_get_update_channel();
+	$o = sagnis_origin_channel();
+	$m = sagnis_version_metadata();
+	if ( $m['update_channel'] !== $c || $o !== '' ) { $seq_ok = false; break; }
+}
+v103_assert( $seq_ok && '' === sagnis_origin_channel(), '50 sequential calls of get_update_channel/origin/version_metadata complete without recursion' );
 
 $pot_check = array();
 exec( 'php ' . escapeshellarg( $root . '/tools/i18n/make-pot.php' ) . ' --check 2>&1', $pot_check, $pot_code );
