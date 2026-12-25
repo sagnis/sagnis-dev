@@ -89,7 +89,7 @@ An envelope must be a JSON object of at most `SAGNIS_UPDATE_MAX_MANIFEST_BYTES` 
 - **Bundled `sodium_compat` polyfill is supported** (`src/wp-includes/sodium_compat/autoload.php`). When native functions are missing, `sagnis_update_ensure_sodium_functions()` loads WordPress's bundled autoloader from `ABSPATH/wp-includes/sodium_compat/autoload.php`. Measured Ed25519 verify cost with `sodium_compat` is ~71 ms on Playground PHP.wasm — well within interactive and cron update budgets.
 - `sagnis_update_sodium_available( true )` additionally runs a known-answer Ed25519 self-test (message `sagnis-sodium-self-test-v1`, cached per request on success). `sagnis_core_upgrade_has_sodium()` checks this before any download or file write.
 - **Per-request memoization:** `sagnis_update_verify_detached_memoized()` caches verification booleans keyed by `hash('sha256', $signature . "\0" . $message . "\0" . $public_key, true)`. Cache resets/clears if over 64 entries. Repeated pointer/manifest checks on one request therefore run Ed25519 once per unique input tuple.
-- **Playground support:** because `sodium_compat` works in PHP.wasm, **signed updates work in WordPress Playground** (no native extension needed). The dedicated Site Health Sodium status test is **roadmap in `1.0` (#135)** and is **not shipped** in these builds.
+- **Playground support:** because `sodium_compat` works in PHP.wasm, **signed updates work in WordPress Playground** (no native extension needed). The dedicated Site Health Sodium status test (#135) is implemented for the next Alpha candidate and will be shipped when that candidate is published; it is not present in the current published Alpha artifact.
 
 ### 3.3 Fetch order and mirror fallback contract
 
