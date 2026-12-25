@@ -180,6 +180,8 @@ function sagnis_render_about_body() {
 					<li><?php esc_html_e( 'Default English (en_US) UI with core language packs restored: you can install stock WordPress interface language packs, while Sagnis-specific strings use the sagnis and sagnis-admin text domains and fall back to English where no Sagnis catalog exists yet.' ); ?></li>
 					<li><?php esc_html_e( 'Single-site installs by default: WordPress multisite is not yet the underlying platform.' ); ?></li>
 					<li><?php esc_html_e( 'Controlled native updates: Sagnis builds update natively from verified Ed25519-signed metadata with manual ZIP fallback; automatic background updates stay off unless you opt in.' ); ?></li>
+					<li><?php esc_html_e( 'Alpha 5 default hardening: Post via Email and Update Services are disabled by default, new comments and pingbacks/trackbacks are disabled by default, and Quick Draft and random-content redirects are disabled.' ); ?></li>
+					<li><?php esc_html_e( 'Signed-update health: Site Health reports whether Ed25519 verification works through native PHP Sodium or the bundled sodium_compat fallback.' ); ?></li>
 				</ul>
 			</div>
 		</div>
@@ -194,7 +196,6 @@ function sagnis_render_about_body() {
 					<li><?php esc_html_e( 'Multisite under the hood (#48): every Sagnis site runs on WordPress multisite underneath as its platform foundation, even when presenting as one site.' ); ?></li>
 					<li><?php esc_html_e( 'Native multilingual content (#49): multiple languages for posts and pages, linked translations, and language URLs built on that multisite foundation — without requiring a multilingual plugin.' ); ?></li>
 					<li><?php esc_html_e( 'Prompt core freshness (#28): policy to rebase onto the latest stable WordPress core releases as soon as possible, including security and maintenance releases.' ); ?></li>
-					<li><?php esc_html_e( 'Sodium status Site Health check (#135, targeted for 1.0): a dedicated Site Health status card reporting native versus sodium_compat Ed25519 verification backend. (The #29 Site Health checks for hidden administrator accounts and filtered plugin lists already shipped.)' ); ?></li>
 				</ul>
 				<p>
 					<?php esc_html_e( 'Standard stock WordPress core UI language packs (#7, part of #74) are available through the normal WordPress language-pack flow. This restores a native WordPress capability and is not presented as a new Sagnis feature. Sagnis-authored interface catalogs are initially bundled for Lithuanian (lt_LT), Spanish (es_ES), and Arabic (ar); missing entries and unsupported locales fall back to English through normal gettext behavior.' ); ?>
