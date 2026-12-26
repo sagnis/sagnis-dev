@@ -12,6 +12,8 @@ The `307` status preserves the original HTTP method, request body, cookies,
 query string, authentication, and nonce values. The compatibility route
 dispatches the original `wp_ajax_{action}` or `wp_ajax_nopriv_{action}` hook, so
 existing plugins and themes retain their callback and response behavior.
+The redirect also emits `Deprecation: true`, an `X-Sagnis-Deprecation` message,
+and a `Link` header pointing to the REST successor.
 
 Unknown actions continue to return the legacy `400`/`0` response. Sagnis does
 not intercept, rename, or rewrite third-party actions.

@@ -40,6 +40,9 @@ function sagnis_maybe_redirect_legacy_ajax() {
 	$target = '../wp-json/sagnis/v1/legacy-ajax' . $query;
 
 	header( 'Cache-Control: no-store, no-cache, must-revalidate, max-age=0' );
+	header( 'Deprecation: true' );
+	header( 'X-Sagnis-Deprecation: admin-ajax.php is deprecated; use /wp-json/sagnis/v1/legacy-ajax' );
+	header( 'Link: <' . $target . '>; rel="successor-version"' );
 	header( 'Location: ' . $target, true, 307 );
 	exit;
 }

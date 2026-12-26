@@ -24,6 +24,8 @@ $check( ! is_file( $root . '/src/wp-admin/admin-ajax.php' ), 'admin-ajax.php is 
 $check( false === strpos( $source_index, 'sagnis_prepare_legacy_ajax_request' ), 'source front controller does not initialize AJAX constants' );
 $check( false === strpos( $production_index, 'sagnis_prepare_legacy_ajax_request' ), 'production front controller does not initialize AJAX constants' );
 $check( false !== strpos( $router, "header( 'Location: ' . \$target, true, 307 );" ), 'legacy URL uses a method-preserving 307 redirect' );
+$check( false !== strpos( $router, "header( 'Deprecation: true' );" ), 'legacy URL emits the standard deprecation signal' );
+$check( false !== strpos( $router, "header( 'Link: <' . \$target . '>; rel=\"successor-version\"' );" ), 'legacy URL identifies the REST successor' );
 $check( false !== strpos( $router, "function sagnis_route_legacy_ajax_request( \$wp )" ), 'legacy URL is marked during WordPress request parsing' );
 $check( false !== strpos( (string) file_get_contents( $root . '/src/wp-includes/sagnis/bootstrap.php' ), "add_action( 'parse_request', 'sagnis_route_legacy_ajax_request', 0 );" ), 'bootstrap hooks legacy URL into WordPress request parsing' );
 $check( false !== strpos( $router, "rawurlencode( (string) \$_POST['action'] )" ), 'legacy URL carries the action when the redirect layer drops form bodies' );
