@@ -331,6 +331,12 @@ __test_assert( count( $welcome_hooks ) === 1, 'Welcome panel replacement is regi
 
 sagnis_hide_wordpress_news_widget();
 __test_assert( in_array( array( 'dashboard_primary', 'dashboard', 'side' ), $GLOBALS['removed_meta_boxes'] ?? array(), true ), 'WordPress Events and News dashboard widget is removed.' );
+__test_assert( function_exists( 'sagnis_register_news_widget' ) && function_exists( 'sagnis_render_news_widget' ), 'Sagnis Updates dashboard widget is registered in the admin module.' );
+ob_start();
+sagnis_render_news_widget();
+$news_widget_html = ob_get_clean();
+__test_assert( str_contains( $news_widget_html, 'Current Sagnis build' ) && str_contains( $news_widget_html, 'Release notes' ) && str_contains( $news_widget_html, 'Open Updates' ), 'Sagnis Updates widget renders local release and update links.' );
+__test_assert( str_contains( $news_widget_html, 'github.com/sagnis/sagnis-dev/releases' ) && ! str_contains( $news_widget_html, 'wordpress.org/news' ), 'Sagnis Updates widget has no WordPress.org news feed.' );
 
 __test_assert( true === sagnis_should_replace_about_body( false ), 'About page replacement filter enables Sagnis About content.' );
 ob_start();
