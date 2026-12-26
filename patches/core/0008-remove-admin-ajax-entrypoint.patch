@@ -1,34 +1,3 @@
-diff --git a/src/_index.php b/src/_index.php
-index cc2a532..f082875 100644
---- a/src/_index.php
-+++ b/src/_index.php
-@@ -6,6 +6,12 @@
-  * @package WordPress
-  */
- 
-+if ( ! defined( 'ABSPATH' ) ) {
-+	define( 'ABSPATH', __DIR__ . '/' );
-+}
-+require_once ABSPATH . 'wp-includes/sagnis/legacy-ajax.php';
-+sagnis_prepare_legacy_ajax_request();
-+
- /**
-  * Tells WordPress to load the WordPress theme and output it.
-  *
-diff --git a/src/index.php b/src/index.php
-index 544acab..6f5ccb9 100644
---- a/src/index.php
-+++ b/src/index.php
-@@ -11,6 +11,9 @@ if ( ! defined( 'ABSPATH' ) ) {
- 	define( 'ABSPATH', __DIR__ . '/' );
- }
- 
-+require_once ABSPATH . 'wp-includes/sagnis/legacy-ajax.php';
-+sagnis_prepare_legacy_ajax_request();
-+
- /*
-  * Load the actual index.php file if the assets were already built.
-  * Note: WPINC is not defined yet, it is defined later in wp-settings.php.
 diff --git a/src/wp-admin/admin-ajax.php b/src/wp-admin/admin-ajax.php
 deleted file mode 100644
 index e62c285..0000000

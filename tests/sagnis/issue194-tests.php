@@ -21,12 +21,11 @@ $source_index     = (string) file_get_contents( $root . '/src/index.php' );
 $production_index = (string) file_get_contents( $root . '/src/_index.php' );
 
 $check( ! is_file( $root . '/src/wp-admin/admin-ajax.php' ), 'admin-ajax.php is no longer a physical file' );
-$check( false !== strpos( $source_index, "require_once ABSPATH . 'wp-includes/sagnis/legacy-ajax.php'" ), 'source front controller loads the compatibility router' );
-$check( false !== strpos( $production_index, "require_once ABSPATH . 'wp-includes/sagnis/legacy-ajax.php'" ), 'production front controller loads the compatibility router' );
+$check( false === strpos( $source_index, 'sagnis_prepare_legacy_ajax_request' ), 'source front controller does not initialize AJAX constants' );
+$check( false === strpos( $production_index, 'sagnis_prepare_legacy_ajax_request' ), 'production front controller does not initialize AJAX constants' );
 $check( false !== strpos( $router, "header( 'Location: ' . \$target, true, 307 );" ), 'legacy URL uses a method-preserving 307 redirect' );
 $check( false !== strpos( $router, "function sagnis_route_legacy_ajax_request( \$wp )" ), 'legacy URL is marked during WordPress request parsing' );
 $check( false !== strpos( (string) file_get_contents( $root . '/src/wp-includes/sagnis/bootstrap.php' ), "add_action( 'parse_request', 'sagnis_route_legacy_ajax_request', 0 );" ), 'bootstrap hooks legacy URL into WordPress request parsing' );
-$check( false !== strpos( $router, "define( 'WP_ADMIN', true );" ), 'legacy URL defines WP_ADMIN before WordPress loads' );
 $check( false !== strpos( $router, "rawurlencode( (string) \$_POST['action'] )" ), 'legacy URL carries the action when the redirect layer drops form bodies' );
 $check( false !== strpos( $router, "'../wp-json/sagnis/v1/legacy-ajax'" ), 'redirect target is the versioned Sagnis route' );
 $check( false !== strpos( $router, "function sagnis_register_legacy_ajax_hooks()" ), 'compatibility hook registration is deferred until WordPress loads' );
