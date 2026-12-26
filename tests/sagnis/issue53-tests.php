@@ -296,6 +296,16 @@ if ( 'missing-fallback' === $mode_arg || 'traversal-fallback' === $mode_arg || '
 	t53_assert( 'sagnis' === $theme['mode'] && 'sagnis' === $theme['kind'] && sagnis_branding_is_sagnis(), 'Built-in sagnis theme selected by default.' );
 } elseif ( 'stock' === $mode_arg ) {
 	t53_assert( 'stock' === $theme['mode'] && 'stock' === $theme['kind'] && sagnis_branding_is_stock(), 'Built-in stock theme selected.' );
+	t53_assert( 'disk' === $theme['manifest_source'], 'Built-in stock theme reports disk manifest source when present.' );
+	$stock_manifest = $fixtureRoot . '/stock/theme.json';
+	$stock_contents = file_get_contents( $stock_manifest );
+	unlink( $stock_manifest );
+	sagnis_reset_branding_theme_cache();
+	$stock_fallback = sagnis_branding_theme();
+	t53_assert( 'stock' === $stock_fallback['mode'] && 'stock' === $stock_fallback['kind'] && sagnis_branding_is_stock(), 'Missing stock manifest preserves stock mode and kind.' );
+	t53_assert( 'WordPress' === $stock_fallback['brand_name'] && 'builtin-default' === $stock_fallback['manifest_source'], 'Missing stock manifest uses neutral built-in defaults.' );
+	file_put_contents( $stock_manifest, $stock_contents );
+	sagnis_reset_branding_theme_cache();
 } else {
 	t53_assert( 'custom' === $theme['kind'] && $theme['mode'] === $mode_arg, "Custom theme [$mode_arg] loaded from wp-content/sagnis/branding/." );
 }

@@ -164,6 +164,10 @@ msgstr ""
 msgid "Could not retrieve the signed build manifest from an allowlisted source."
 msgstr ""
 
+#: src/wp-admin/sagnis/news.php:42
+msgid "Current Sagnis build"
+msgstr ""
+
 #: src/wp-includes/sagnis/core-upgrader.php:819
 msgid "Current channel yank policy could not be verified, so rollback is paused for safety. No files were changed."
 msgstr ""
@@ -292,6 +296,10 @@ msgstr ""
 msgid "Once you&#8217;ve saved the download file, you can use the Import function in another Sagnis or WordPress installation to import the content from this site."
 msgstr ""
 
+#: src/wp-admin/sagnis/news.php:47
+msgid "Open Updates"
+msgstr ""
+
 #. translators: %s: WordPress compatibility version.
 #: src/wp-includes/sagnis/release-check.php:551
 msgid "PHP check OK"
@@ -346,7 +354,7 @@ msgstr ""
 msgid "Release feed is currently unavailable or failed verification. Showing your installed version below."
 msgstr ""
 
-#: src/wp-includes/sagnis/release-check.php:561
+#: src/wp-admin/sagnis/news.php:49 src/wp-includes/sagnis/release-check.php:561
 msgid "Release notes"
 msgstr ""
 
@@ -394,12 +402,28 @@ msgstr ""
 msgid "Sagnis Rollback and Automatic Updates"
 msgstr ""
 
+#: src/wp-admin/sagnis/news.php:26
+msgid "Sagnis Updates"
+msgstr ""
+
 #: src/wp-includes/sagnis/identity.php:533
 msgid "Sagnis artifact version"
 msgstr ""
 
 #: sagnis-catalog-override
 msgid "Sagnis automatic core updates do not run in the background unless you explicitly opt in for your selected channel."
+msgstr ""
+
+#: src/wp-includes/sagnis/identity.php:556
+msgid "Sagnis branding manifest source"
+msgstr ""
+
+#: src/wp-includes/sagnis/identity.php:546
+msgid "Sagnis branding mode"
+msgstr ""
+
+#: src/wp-includes/sagnis/identity.php:551
+msgid "Sagnis branding root"
 msgstr ""
 
 #. translators: %s: installed target full artifact version.
@@ -443,6 +467,10 @@ msgstr ""
 
 #: src/wp-includes/sagnis/site-health.php:20
 msgid "Sagnis signed-update verification"
+msgstr ""
+
+#: src/wp-admin/sagnis/news.php:45
+msgid "Sagnis updates are verified before installation. Automatic Sagnis updates remain opt-in."
 msgstr ""
 
 #: src/wp-includes/sagnis/core-upgrader.php:597

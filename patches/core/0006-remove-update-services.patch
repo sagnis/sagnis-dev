@@ -1,0 +1,277 @@
+diff --git a/src/wp-admin/includes/schema.php b/src/wp-admin/includes/schema.php
+index 0c16cc2..0efe08b 100644
+--- a/src/wp-admin/includes/schema.php
++++ b/src/wp-admin/includes/schema.php
+@@ -447,7 +447,6 @@ function populate_options( array $options = array() ) {
+ 		'moderation_keys'                 => '',
+ 		'active_plugins'                  => array(),
+ 		'category_base'                   => '',
+-		'ping_sites'                      => 'https://rpc.pingomatic.com/',
+ 		'comment_max_links'               => 2,
+ 		'gmt_offset'                      => $gmt_offset,
+ 
+diff --git a/src/wp-admin/includes/upgrade.php b/src/wp-admin/includes/upgrade.php
+index 6b167c9..7923315 100644
+--- a/src/wp-admin/includes/upgrade.php
++++ b/src/wp-admin/includes/upgrade.php
+@@ -884,10 +884,6 @@ function upgrade_all() {
+ 		upgrade_670();
+ 	}
+ 
+-	if ( $wp_current_db_version < 60421 ) {
+-		upgrade_682();
+-	}
+-
+ 	if ( $wp_current_db_version < 61644 ) {
+ 		upgrade_700();
+ 	}
+@@ -2442,41 +2438,6 @@ function upgrade_670() {
+ 	}
+ }
+ 
+-/**
+- * Executes changes made in WordPress 6.8.2.
+- *
+- * @ignore
+- * @since 6.8.2
+- *
+- * @global int $wp_current_db_version The old (current) database version.
+- */
+-function upgrade_682() {
+-	global $wp_current_db_version;
+-
+-	if ( $wp_current_db_version < 60421 ) {
+-		// Upgrade Ping-O-Matic and Twingly to use HTTPS.
+-		$ping_sites_value = get_option( 'ping_sites' );
+-		$ping_sites_value = explode( "\n", $ping_sites_value );
+-		$ping_sites_value = array_map(
+-			function ( $url ) {
+-				$url = trim( $url );
+-				$url = sanitize_url( $url );
+-				if (
+-					str_ends_with( trailingslashit( $url ), '://rpc.pingomatic.com/' )
+-					|| str_ends_with( trailingslashit( $url ), '://rpc.twingly.com/' )
+-				) {
+-					$url = set_url_scheme( $url, 'https' );
+-				}
+-				return $url;
+-			},
+-			$ping_sites_value
+-		);
+-		$ping_sites_value = array_filter( $ping_sites_value );
+-		$ping_sites_value = implode( "\n", $ping_sites_value );
+-		update_option( 'ping_sites', $ping_sites_value );
+-	}
+-}
+-
+ /**
+  * Executes changes made in WordPress 7.0.
+  *
+diff --git a/src/wp-admin/network/site-settings.php b/src/wp-admin/network/site-settings.php
+index beecbb3..ddda5dc 100644
+--- a/src/wp-admin/network/site-settings.php
++++ b/src/wp-admin/network/site-settings.php
+@@ -158,7 +158,6 @@ if ( ! empty( $messages ) ) {
+ 				'mailserver_url',
+ 				'mailserver_login',
+ 				'mailserver_pass',
+-				'ping_sites',
+ 				'permalink_structure',
+ 				'category_base',
+ 				'tag_base',
+diff --git a/src/wp-admin/options-writing.php b/src/wp-admin/options-writing.php
+index 1a44978..3d80e79 100644
+--- a/src/wp-admin/options-writing.php
++++ b/src/wp-admin/options-writing.php
+@@ -37,17 +37,6 @@ if ( apply_filters( 'enable_post_by_email_configuration', true ) ) {
+ 	);
+ }
+ 
+-/** This filter is documented in wp-admin/options-writing.php */
+-if ( apply_filters( 'enable_update_services_configuration', true ) ) {
+-	get_current_screen()->add_help_tab(
+-		array(
+-			'id'      => 'options-services',
+-			'title'   => __( 'Update Services' ),
+-			'content' => '<p>' . __( 'If desired, WordPress will automatically alert various services of your new posts.' ) . '</p>',
+-		)
+-	);
+-}
+-
+ get_current_screen()->set_help_sidebar(
+ 	'<p><strong>' . __( 'For more information:' ) . '</strong></p>' .
+ 	'<p>' . __( '<a href="https://wordpress.org/documentation/article/settings-writing-screen/">Documentation on Writing Settings</a>' ) . '</p>' .
+@@ -202,48 +191,6 @@ if ( apply_filters( 'enable_post_by_email_configuration', true ) ) {
+ </table>
+ <?php } ?>
+ 
+-<?php
+-/**
+- * Filters whether to enable the Update Services section in the Writing settings screen.
+- *
+- * @since 3.0.0
+- *
+- * @param bool $enable Whether to enable the Update Services settings area. Default true.
+- */
+-if ( apply_filters( 'enable_update_services_configuration', true ) ) {
+-	?>
+-<h2 id="wp-settings-section-update-services" class="title"><?php _e( 'Update Services' ); ?></h2>
+-
+-	<?php if ( '1' === get_option( 'blog_public' ) ) : ?>
+-
+-	<p><label for="ping_sites">
+-		<?php
+-		printf(
+-			/* translators: %s: Documentation URL. */
+-			__( 'When you publish a new post, WordPress automatically notifies the following site update services. For more about this, see the <a href="%s">Update Services</a> documentation article. Separate multiple service URLs with line breaks.' ),
+-			__( 'https://developer.wordpress.org/advanced-administration/wordpress/update-services/' )
+-		);
+-		?>
+-	</label></p>
+-
+-	<textarea name="ping_sites" id="ping_sites" class="large-text code" rows="3"><?php echo esc_textarea( get_option( 'ping_sites' ) ); ?></textarea>
+-
+-	<?php else : ?>
+-
+-	<p>
+-		<?php
+-		printf(
+-			/* translators: 1: Documentation URL, 2: URL to Reading Settings screen. */
+-			__( 'WordPress is not notifying any <a href="%1$s">Update Services</a> because of your site&#8217;s <a href="%2$s">visibility settings</a>.' ),
+-			__( 'https://developer.wordpress.org/advanced-administration/wordpress/update-services/' ),
+-			'options-reading.php'
+-		);
+-		?>
+-	</p>
+-
+-	<?php endif; ?>
+-<?php } // enable_update_services_configuration ?>
+-
+ <?php do_settings_sections( 'writing' ); ?>
+ 
+ <?php submit_button(); ?>
+diff --git a/src/wp-admin/options.php b/src/wp-admin/options.php
+index 8f065f6..fb7cc1f 100644
+--- a/src/wp-admin/options.php
++++ b/src/wp-admin/options.php
+@@ -200,7 +200,6 @@ if ( ! is_multisite() ) {
+ 	$allowed_options['general'][] = 'default_role';
+ 
+ 	if ( '1' === get_option( 'blog_public' ) ) {
+-		$allowed_options['writing'][] = 'ping_sites';
+ 	}
+ 
+ 	$allowed_options['media'][] = 'uploads_use_yearmonth_folders';
+diff --git a/src/wp-includes/comment.php b/src/wp-includes/comment.php
+index 6a1641c..89ae4a1 100644
+--- a/src/wp-includes/comment.php
++++ b/src/wp-includes/comment.php
+@@ -3515,28 +3515,6 @@ function do_trackbacks( $post ) {
+ 	}
+ }
+ 
+-/**
+- * Sends pings to all of the ping site services.
+- *
+- * @since 1.2.0
+- *
+- * @param int $post_id Post ID.
+- * @return int Same post ID as provided.
+- */
+-function generic_ping( $post_id = 0 ) {
+-	$services = get_option( 'ping_sites' );
+-
+-	$services = explode( "\n", $services );
+-	foreach ( (array) $services as $service ) {
+-		$service = trim( $service );
+-		if ( '' !== $service ) {
+-			weblog_ping( $service );
+-		}
+-	}
+-
+-	return $post_id;
+-}
+-
+ /**
+  * Determines whether pings should be disabled for the current environment.
+  *
+@@ -3580,7 +3558,6 @@ function wp_maybe_disable_outgoing_pings_for_environment() {
+ 	if ( wp_should_disable_pings_for_environment() ) {
+ 		remove_action( 'do_all_pings', 'do_all_pingbacks' );
+ 		remove_action( 'do_all_pings', 'do_all_trackbacks' );
+-		remove_action( 'do_all_pings', 'generic_ping' );
+ 	}
+ }
+ 
+@@ -3737,22 +3714,6 @@ function pingback( $content, $post ) {
+ 	return $ping_status;
+ }
+ 
+-/**
+- * Checks whether blog is public before returning sites.
+- *
+- * @since 2.1.0
+- *
+- * @param mixed $sites Will return if blog is public, will not return if not public.
+- * @return mixed Empty string if blog is not public, returns $sites, if site is public.
+- */
+-function privacy_ping_filter( $sites ) {
+-	if ( '0' !== get_option( 'blog_public' ) ) {
+-		return $sites;
+-	} else {
+-		return '';
+-	}
+-}
+-
+ /**
+  * Sends a Trackback.
+  *
+diff --git a/src/wp-includes/default-filters.php b/src/wp-includes/default-filters.php
+index 3c1234f..5557f22 100644
+--- a/src/wp-includes/default-filters.php
++++ b/src/wp-includes/default-filters.php
+@@ -297,7 +297,6 @@ foreach (
+ 
+ // Misc filters.
+ add_filter( 'wp_default_autoload_value', 'wp_filter_default_autoload_value_via_option_size', 5, 4 ); // Allow the value to be overridden at the default priority.
+-add_filter( 'option_ping_sites', 'privacy_ping_filter' );
+ add_filter( 'option_blog_charset', '_wp_specialchars' ); // IMPORTANT: This must not be wp_specialchars() or esc_html() or it'll cause an infinite loop.
+ add_filter( 'option_blog_charset', '_canonical_charset' );
+ add_filter( 'option_home', '_config_wp_home' );
+@@ -431,7 +430,6 @@ add_action( 'do_pings', 'do_all_pings', 10, 0 );
+ add_action( 'do_all_pings', 'do_all_pingbacks', 10, 0 );
+ add_action( 'do_all_pings', 'do_all_enclosures', 10, 0 );
+ add_action( 'do_all_pings', 'do_all_trackbacks', 10, 0 );
+-add_action( 'do_all_pings', 'generic_ping', 10, 0 );
+ 
+ // Disable pings (pingbacks, trackbacks, and ping service notifications) in non-production environments.
+ add_action( 'do_all_pings', 'wp_maybe_disable_outgoing_pings_for_environment', 1, 0 );
+diff --git a/src/wp-includes/formatting.php b/src/wp-includes/formatting.php
+index ad12579..15e9f9d 100644
+--- a/src/wp-includes/formatting.php
++++ b/src/wp-includes/formatting.php
+@@ -5084,12 +5084,6 @@ function sanitize_option( $option, $value ) {
+ 			}
+ 			break;
+ 
+-		case 'ping_sites':
+-			$value = explode( "\n", $value );
+-			$value = array_filter( array_map( 'trim', $value ) );
+-			$value = array_filter( array_map( 'sanitize_url', $value ) );
+-			$value = implode( "\n", $value );
+-			break;
+ 
+ 		case 'gmt_offset':
+ 			if ( is_numeric( $value ) ) {
+diff --git a/src/wp-includes/ms-default-filters.php b/src/wp-includes/ms-default-filters.php
+index 8682d48..e7a9336 100644
+--- a/src/wp-includes/ms-default-filters.php
++++ b/src/wp-includes/ms-default-filters.php
+@@ -107,7 +107,6 @@ add_action( 'upload_ui_over_quota', 'multisite_over_quota_message' );
+ add_action( 'phpmailer_init', 'fix_phpmailer_messageid' );
+ 
+ // Disable somethings by default for multisite.
+-add_filter( 'enable_update_services_configuration', '__return_false' );
+ if ( ! defined( 'POST_BY_EMAIL' ) || ! POST_BY_EMAIL ) { // Back compat constant.
+ 	add_filter( 'enable_post_by_email_configuration', '__return_false' );
+ }

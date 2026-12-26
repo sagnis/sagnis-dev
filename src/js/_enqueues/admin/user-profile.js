@@ -239,7 +239,7 @@
 			$submitButtons.prop( 'disabled', ! $weakCheckbox.prop( 'checked' ) );
 		} );
 
-		$pass1 = $('#pass1, #mailserver_pass');
+		$pass1 = $('#pass1');
 		if ( $pass1.length ) {
 			bindPass1();
 		} else {

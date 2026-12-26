@@ -3516,28 +3516,6 @@ function do_trackbacks( $post ) {
 }
 
 /**
- * Sends pings to all of the ping site services.
- *
- * @since 1.2.0
- *
- * @param int $post_id Post ID.
- * @return int Same post ID as provided.
- */
-function generic_ping( $post_id = 0 ) {
-	$services = get_option( 'ping_sites' );
-
-	$services = explode( "\n", $services );
-	foreach ( (array) $services as $service ) {
-		$service = trim( $service );
-		if ( '' !== $service ) {
-			weblog_ping( $service );
-		}
-	}
-
-	return $post_id;
-}
-
-/**
  * Determines whether pings should be disabled for the current environment.
  *
  * By default, all pings (outgoing pingbacks, trackbacks, and ping service
@@ -3580,7 +3558,6 @@ function wp_maybe_disable_outgoing_pings_for_environment() {
 	if ( wp_should_disable_pings_for_environment() ) {
 		remove_action( 'do_all_pings', 'do_all_pingbacks' );
 		remove_action( 'do_all_pings', 'do_all_trackbacks' );
-		remove_action( 'do_all_pings', 'generic_ping' );
 	}
 }
 
@@ -3735,22 +3712,6 @@ function pingback( $content, $post ) {
 	}
 
 	return $ping_status;
-}
-
-/**
- * Checks whether blog is public before returning sites.
- *
- * @since 2.1.0
- *
- * @param mixed $sites Will return if blog is public, will not return if not public.
- * @return mixed Empty string if blog is not public, returns $sites, if site is public.
- */
-function privacy_ping_filter( $sites ) {
-	if ( '0' !== get_option( 'blog_public' ) ) {
-		return $sites;
-	} else {
-		return '';
-	}
 }
 
 /**

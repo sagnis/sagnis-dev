@@ -1,0 +1,1749 @@
+diff --git a/src/js/_enqueues/admin/user-profile.js b/src/js/_enqueues/admin/user-profile.js
+index 23d1040..0aa90d4 100644
+--- a/src/js/_enqueues/admin/user-profile.js
++++ b/src/js/_enqueues/admin/user-profile.js
+@@ -239,7 +239,7 @@
+ 			$submitButtons.prop( 'disabled', ! $weakCheckbox.prop( 'checked' ) );
+ 		} );
+ 
+-		$pass1 = $('#pass1, #mailserver_pass');
++		$pass1 = $('#pass1');
+ 		if ( $pass1.length ) {
+ 			bindPass1();
+ 		} else {
+diff --git a/src/wp-admin/css/forms.css b/src/wp-admin/css/forms.css
+index 547cd64..e47f84d 100644
+--- a/src/wp-admin/css/forms.css
++++ b/src/wp-admin/css/forms.css
+@@ -619,52 +619,6 @@ fieldset label,
+ 	position: relative;
+ }
+ 
+-.mailserver-pass-wrap .wp-pwd {
+-	display: inline-block;
+-	margin-top: 0;
+-}
+-
+-/* rtl:ignore */
+-#mailserver_pass {
+-	padding-right: 2.5rem;
+-}
+-
+-/* rtl:ignore */
+-.mailserver-pass-wrap .button.wp-hide-pw {
+-	background: transparent;
+-	border: 1px solid transparent;
+-	box-shadow: none;
+-	font-size: 14px;
+-	line-height: 2;
+-	width: 2.5rem;
+-	min-width: 40px;
+-	margin: 0;
+-	padding: 0 9px;
+-	position: absolute;
+-	right: 0;
+-	top: 0;
+-}
+-
+-.mailserver-pass-wrap .button.wp-hide-pw:hover {
+-	background: transparent;
+-	border-color: transparent;
+-}
+-
+-.mailserver-pass-wrap .button.wp-hide-pw:focus {
+-	background: transparent;
+-	border-color: var(--wp-admin-theme-color);
+-	border-radius: 2px;
+-	box-shadow: 0 0 0 var(--wp-admin-border-width-focus, 1.5px) var(--wp-admin-theme-color);
+-	/* Only visible in Windows High Contrast mode */
+-	outline: 2px solid transparent;
+-}
+-
+-.mailserver-pass-wrap .button.wp-hide-pw:active {
+-	background: transparent;
+-	box-shadow: none;
+-	transform: none;
+-}
+-
+ #misc-publishing-actions label {
+ 	vertical-align: baseline;
+ }
+@@ -1897,15 +1851,6 @@ table.form-table td .updated p {
+ 		display: inline-block;
+ 	}
+ 
+-	.mailserver-pass-wrap .wp-pwd {
+-		display: block;
+-	}
+-
+-	/* rtl:ignore */
+-	#mailserver_pass {
+-		padding-left: 10px;
+-	}
+-
+ 	.options-general-php input[type="text"].small-text {
+ 		max-width: 6.25em;
+ 		margin: 0;
+diff --git a/src/wp-admin/includes/schema.php b/src/wp-admin/includes/schema.php
+index 0efe08b..d4a43ab 100644
+--- a/src/wp-admin/includes/schema.php
++++ b/src/wp-admin/includes/schema.php
+@@ -423,10 +423,6 @@ function populate_options( array $options = array() ) {
+ 		'comments_notify'                 => 1,
+ 		'posts_per_rss'                   => 10,
+ 		'rss_use_excerpt'                 => 0,
+-		'mailserver_url'                  => 'mail.example.com',
+-		'mailserver_login'                => 'login@example.com',
+-		'mailserver_pass'                 => '',
+-		'mailserver_port'                 => 110,
+ 		'default_category'                => 1,
+ 		'default_comment_status'          => 'open',
+ 		'default_ping_status'             => 'open',
+@@ -451,7 +447,6 @@ function populate_options( array $options = array() ) {
+ 		'gmt_offset'                      => $gmt_offset,
+ 
+ 		// 1.5.0
+-		'default_email_category'          => 1,
+ 		'recently_edited'                 => '',
+ 		'template'                        => $template,
+ 		'stylesheet'                      => $stylesheet,
+diff --git a/src/wp-admin/network/site-settings.php b/src/wp-admin/network/site-settings.php
+index ddda5dc..0c3cdc8 100644
+--- a/src/wp-admin/network/site-settings.php
++++ b/src/wp-admin/network/site-settings.php
+@@ -155,9 +155,6 @@ if ( ! empty( $messages ) ) {
+ 				'home',
+ 				'admin_email',
+ 				'new_admin_email',
+-				'mailserver_url',
+-				'mailserver_login',
+-				'mailserver_pass',
+ 				'permalink_structure',
+ 				'category_base',
+ 				'tag_base',
+diff --git a/src/wp-admin/options-writing.php b/src/wp-admin/options-writing.php
+index 3d80e79..475a9c8 100644
+--- a/src/wp-admin/options-writing.php
++++ b/src/wp-admin/options-writing.php
+@@ -26,17 +26,6 @@ get_current_screen()->add_help_tab(
+ 	)
+ );
+ 
+-/** This filter is documented in wp-admin/options.php */
+-if ( apply_filters( 'enable_post_by_email_configuration', true ) ) {
+-	get_current_screen()->add_help_tab(
+-		array(
+-			'id'      => 'options-postemail',
+-			'title'   => __( 'Post Via Email' ),
+-			'content' => '<p>' . __( 'Post via email settings allow you to send your WordPress installation an email with the content of your post. You must set up a secret email account with POP3 access to use this, and any mail received at this address will be posted, so it&#8217;s a good idea to keep this address very secret.' ) . '</p>',
+-		)
+-	);
+-}
+-
+ get_current_screen()->set_help_sidebar(
+ 	'<p><strong>' . __( 'For more information:' ) . '</strong></p>' .
+ 	'<p>' . __( '<a href="https://wordpress.org/documentation/article/settings-writing-screen/">Documentation on Writing Settings</a>' ) . '</p>' .
+@@ -127,70 +116,6 @@ do_settings_fields( 'writing', 'remote_publishing' ); // A deprecated section.
+ </table>
+ 
+ <?php
+-/** This filter is documented in wp-admin/options.php */
+-if ( apply_filters( 'enable_post_by_email_configuration', true ) ) {
+-	?>
+-<h2 id="wp-settings-section-post-via-email" class="title"><?php _e( 'Post via email' ); ?></h2>
+-<p>
+-	<?php
+-	printf(
+-		/* translators: 1, 2, 3: Examples of random email addresses. */
+-		__( 'To post to WordPress by email, you must set up a secret email account with POP3 access. Any mail received at this address will be posted, so it&#8217;s a good idea to keep this address very secret. Here are three random strings you could use: %1$s, %2$s, %3$s.' ),
+-		sprintf( '<kbd>%s</kbd>', wp_generate_password( 8, false ) ),
+-		sprintf( '<kbd>%s</kbd>', wp_generate_password( 8, false ) ),
+-		sprintf( '<kbd>%s</kbd>', wp_generate_password( 8, false ) )
+-	);
+-	?>
+-</p>
+-
+-<table class="form-table" role="presentation">
+-<tr>
+-<th scope="row"><label for="mailserver_url"><?php _e( 'Mail Server' ); ?></label></th>
+-<td><input name="mailserver_url" type="text" id="mailserver_url" value="<?php form_option( 'mailserver_url' ); ?>" class="regular-text code" />
+-<label for="mailserver_port"><?php _e( 'Port' ); ?></label>
+-<input name="mailserver_port" type="text" id="mailserver_port" value="<?php form_option( 'mailserver_port' ); ?>" class="small-text" />
+-</td>
+-</tr>
+-<tr>
+-<th scope="row"><label for="mailserver_login"><?php _e( 'Login Name' ); ?></label></th>
+-<td><input name="mailserver_login" type="text" id="mailserver_login" value="<?php form_option( 'mailserver_login' ); ?>" class="regular-text ltr" /></td>
+-</tr>
+-<tr class="mailserver-pass-wrap">
+-	<th scope="row">
+-		<label for="mailserver_pass">
+-			<?php _e( 'Password' ); ?>
+-		</label>
+-	</th>
+-	<td>
+-		<input type="hidden" value=" " /><!-- #24364 workaround -->
+-		<span class="wp-pwd">
+-			<input type="text" name="mailserver_pass" id="mailserver_pass" class="regular-text ltr" autocomplete="off" data-reveal="1" data-pw="<?php echo esc_attr( get_option( 'mailserver_pass' ) ); ?>" />
+-			<button type="button" class="button wp-hide-pw hide-if-no-js" data-toggle="0" data-start-masked="1" aria-label="<?php esc_attr_e( 'Hide password' ); ?>">
+-				<span class="dashicons dashicons-visibility" aria-hidden="true"></span>
+-			</button>
+-		</span>
+-	</td>
+-</tr>
+-<tr>
+-<th scope="row"><label for="default_email_category"><?php _e( 'Default Mail Category' ); ?></label></th>
+-<td>
+-	<?php
+-	wp_dropdown_categories(
+-		array(
+-			'hide_empty'   => 0,
+-			'name'         => 'default_email_category',
+-			'orderby'      => 'name',
+-			'selected'     => get_option( 'default_email_category' ),
+-			'hierarchical' => true,
+-		)
+-	);
+-	?>
+-</td>
+-</tr>
+-	<?php do_settings_fields( 'writing', 'post_via_email' ); ?>
+-</table>
+-<?php } ?>
+-
+ <?php do_settings_sections( 'writing' ); ?>
+ 
+ <?php submit_button(); ?>
+diff --git a/src/wp-admin/options.php b/src/wp-admin/options.php
+index fb7cc1f..16467a5 100644
+--- a/src/wp-admin/options.php
++++ b/src/wp-admin/options.php
+@@ -156,7 +156,6 @@ $allowed_options            = array(
+ 	),
+ 	'writing'    => array(
+ 		'default_category',
+-		'default_email_category',
+ 		'default_link_category',
+ 		'default_post_format',
+ 	),
+@@ -165,20 +164,6 @@ $allowed_options['misc']    = array();
+ $allowed_options['options'] = array();
+ $allowed_options['privacy'] = array();
+ 
+-/**
+- * Filters whether the post-by-email functionality is enabled.
+- *
+- * @since 3.0.0
+- *
+- * @param bool $enabled Whether post-by-email configuration is enabled. Default true.
+- */
+-if ( apply_filters( 'enable_post_by_email_configuration', true ) ) {
+-	$allowed_options['writing'][] = 'mailserver_url';
+-	$allowed_options['writing'][] = 'mailserver_port';
+-	$allowed_options['writing'][] = 'mailserver_login';
+-	$allowed_options['writing'][] = 'mailserver_pass';
+-}
+-
+ if ( ! is_utf8_charset() ) {
+ 	$allowed_options['reading'][] = 'blog_charset';
+ }
+diff --git a/src/wp-includes/PHPMailer/POP3.php b/src/wp-includes/PHPMailer/POP3.php
+deleted file mode 100644
+index 823ec8b..0000000
+--- a/src/wp-includes/PHPMailer/POP3.php
++++ /dev/null
+@@ -1,483 +0,0 @@
+-<?php
+-
+-/**
+- * PHPMailer POP-Before-SMTP Authentication Class.
+- * PHP Version 5.5.
+- *
+- * @see https://github.com/PHPMailer/PHPMailer/ The PHPMailer GitHub project
+- *
+- * @author    Marcus Bointon (Synchro/coolbru) <phpmailer@synchromedia.co.uk>
+- * @author    Jim Jagielski (jimjag) <jimjag@gmail.com>
+- * @author    Andy Prevost (codeworxtech) <codeworxtech@users.sourceforge.net>
+- * @author    Brent R. Matzelle (original founder)
+- * @copyright 2012 - 2020 Marcus Bointon
+- * @copyright 2010 - 2012 Jim Jagielski
+- * @copyright 2004 - 2009 Andy Prevost
+- * @license   https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html GNU Lesser General Public License
+- * @note      This program is distributed in the hope that it will be useful - WITHOUT
+- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+- * FITNESS FOR A PARTICULAR PURPOSE.
+- */
+-
+-namespace PHPMailer\PHPMailer;
+-
+-/**
+- * PHPMailer POP-Before-SMTP Authentication Class.
+- * Specifically for PHPMailer to use for RFC1939 POP-before-SMTP authentication.
+- * 1) This class does not support APOP authentication.
+- * 2) Opening and closing lots of POP3 connections can be quite slow. If you need
+- *   to send a batch of emails then just perform the authentication once at the start,
+- *   and then loop through your mail sending script. Providing this process doesn't
+- *   take longer than the verification period lasts on your POP3 server, you should be fine.
+- * 3) This is really ancient technology; you should only need to use it to talk to very old systems.
+- * 4) This POP3 class is deliberately lightweight and incomplete, implementing just
+- *   enough to do authentication.
+- *   If you want a more complete class there are other POP3 classes for PHP available.
+- *
+- * @author Richard Davey (original author) <rich@corephp.co.uk>
+- * @author Marcus Bointon (Synchro/coolbru) <phpmailer@synchromedia.co.uk>
+- * @author Jim Jagielski (jimjag) <jimjag@gmail.com>
+- * @author Andy Prevost (codeworxtech) <codeworxtech@users.sourceforge.net>
+- */
+-class POP3
+-{
+-    /**
+-     * The POP3 PHPMailer Version number.
+-     *
+-     * @var string
+-     * @deprecated This constant will be removed in PHPMailer 8.0. Use `PHPMailer::VERSION` instead.
+-     */
+-    const VERSION = '7.2.0';
+-
+-    /**
+-     * Default POP3 port number.
+-     *
+-     * @var int
+-     */
+-    const DEFAULT_PORT = 110;
+-
+-    /**
+-     * Default timeout in seconds.
+-     *
+-     * @var int
+-     */
+-    const DEFAULT_TIMEOUT = 30;
+-
+-    /**
+-     * POP3 class debug output mode.
+-     * Debug output level.
+-     * Options:
+-     * @see POP3::DEBUG_OFF: No output
+-     * @see POP3::DEBUG_SERVER: Server messages, connection/server errors
+-     * @see POP3::DEBUG_CLIENT: Client and Server messages, connection/server errors
+-     *
+-     * @var int
+-     */
+-    public $do_debug = self::DEBUG_OFF;
+-
+-    /**
+-     * POP3 mail server hostname.
+-     *
+-     * @var string
+-     */
+-    public $host;
+-
+-    /**
+-     * POP3 port number.
+-     *
+-     * @var int
+-     */
+-    public $port;
+-
+-    /**
+-     * POP3 Timeout Value in seconds.
+-     *
+-     * @var int
+-     */
+-    public $tval;
+-
+-    /**
+-     * POP3 username.
+-     *
+-     * @var string
+-     */
+-    public $username;
+-
+-    /**
+-     * POP3 password.
+-     *
+-     * @var string
+-     */
+-    public $password;
+-
+-    /**
+-     * Resource handle for the POP3 connection socket.
+-     *
+-     * @var resource
+-     */
+-    protected $pop_conn;
+-
+-    /**
+-     * Are we connected?
+-     *
+-     * @var bool
+-     */
+-    protected $connected = false;
+-
+-    /**
+-     * Error container.
+-     *
+-     * @var array
+-     */
+-    protected $errors = [];
+-
+-    /**
+-     * Line break constant.
+-     */
+-    const LE = "\r\n";
+-
+-    /**
+-     * Debug level for no output.
+-     *
+-     * @var int
+-     */
+-    const DEBUG_OFF = 0;
+-
+-    /**
+-     * Debug level to show server -> client messages
+-     * also shows clients connection errors or errors from server
+-     *
+-     * @var int
+-     */
+-    const DEBUG_SERVER = 1;
+-
+-    /**
+-     * Debug level to show client -> server and server -> client messages.
+-     *
+-     * @var int
+-     */
+-    const DEBUG_CLIENT = 2;
+-
+-    /**
+-     * Simple static wrapper for all-in-one POP before SMTP.
+-     *
+-     * @param string   $host        The hostname to connect to
+-     * @param int|bool $port        The port number to connect to
+-     * @param int|bool $timeout     The timeout value
+-     * @param string   $username
+-     * @param string   $password
+-     * @param int      $debug_level
+-     *
+-     * @return bool
+-     */
+-    public static function popBeforeSmtp(
+-        $host,
+-        $port = false,
+-        $timeout = false,
+-        $username = '',
+-        $password = '',
+-        $debug_level = 0
+-    ) {
+-        $pop = new self();
+-
+-        return $pop->authorise($host, $port, $timeout, $username, $password, $debug_level);
+-    }
+-
+-    /**
+-     * Authenticate with a POP3 server.
+-     * A connect, login, disconnect sequence
+-     * appropriate for POP-before SMTP authorisation.
+-     *
+-     * @param string   $host        The hostname to connect to
+-     * @param int|bool $port        The port number to connect to
+-     * @param int|bool $timeout     The timeout value
+-     * @param string   $username
+-     * @param string   $password
+-     * @param int      $debug_level
+-     *
+-     * @return bool
+-     */
+-    public function authorise($host, $port = false, $timeout = false, $username = '', $password = '', $debug_level = 0)
+-    {
+-        $this->host = $host;
+-        //If no port value provided, use default
+-        if (false === $port) {
+-            $this->port = static::DEFAULT_PORT;
+-        } else {
+-            $this->port = (int) $port;
+-        }
+-        //If no timeout value provided, use default
+-        if (false === $timeout) {
+-            $this->tval = static::DEFAULT_TIMEOUT;
+-        } else {
+-            $this->tval = (int) $timeout;
+-        }
+-        $this->do_debug = (int) $debug_level;
+-        $this->username = self::stripControls($username);
+-        $this->password = self::stripControls($password);
+-        //Reset the error log
+-        $this->errors = [];
+-        //Connect
+-        $result = $this->connect($this->host, $this->port, $this->tval);
+-        if ($result) {
+-            $login_result = $this->login($this->username, $this->password);
+-            if ($login_result) {
+-                $this->disconnect();
+-
+-                return true;
+-            }
+-        }
+-        //We need to disconnect regardless of whether the login succeeded
+-        $this->disconnect();
+-
+-        return false;
+-    }
+-
+-    /**
+-     * Connect to a POP3 server.
+-     *
+-     * @param string   $host
+-     * @param int|bool $port
+-     * @param int      $tval
+-     *
+-     * @return bool
+-     */
+-    public function connect($host, $port = false, $tval = 30)
+-    {
+-        //Are we already connected?
+-        if ($this->connected) {
+-            return true;
+-        }
+-
+-        //On Windows this will raise a PHP Warning error if the hostname doesn't exist.
+-        //Rather than suppress it with @fsockopen, capture it cleanly instead
+-        set_error_handler(function () {
+-            call_user_func_array([$this, 'catchWarning'], func_get_args());
+-        });
+-
+-        if (false === $port) {
+-            $port = static::DEFAULT_PORT;
+-        }
+-
+-        //Connect to the POP3 server
+-        $errno = 0;
+-        $errstr = '';
+-        $this->pop_conn = fsockopen(
+-            $host, //POP3 Host
+-            $port, //Port #
+-            $errno, //Error Number
+-            $errstr, //Error Message
+-            $tval
+-        ); //Timeout (seconds)
+-        //Restore the error handler
+-        restore_error_handler();
+-
+-        //Did we connect?
+-        if (false === $this->pop_conn) {
+-            //It would appear not...
+-            $this->setError(
+-                "Failed to connect to server $host on port $port. errno: $errno; errstr: $errstr"
+-            );
+-
+-            return false;
+-        }
+-
+-        //Increase the stream time-out
+-        stream_set_timeout($this->pop_conn, $tval, 0);
+-
+-        //Get the POP3 server response
+-        $pop3_response = $this->getResponse();
+-        //Check for the +OK
+-        if ($this->checkResponse($pop3_response)) {
+-            //The connection is established and the POP3 server is talking
+-            $this->connected = true;
+-
+-            return true;
+-        }
+-
+-        return false;
+-    }
+-
+-    /**
+-     * Log in to the POP3 server.
+-     * Does not support APOP (RFC 2828, 4949).
+-     *
+-     * @param string $username
+-     * @param string $password
+-     *
+-     * @return bool
+-     */
+-    public function login($username = '', $password = '')
+-    {
+-        if (!$this->connected) {
+-            $this->setError('Not connected to POP3 server');
+-            return false;
+-        }
+-        if (empty($username)) {
+-            $username = $this->username;
+-        }
+-        if (empty($password)) {
+-            $password = $this->password;
+-        }
+-        $username = self::stripControls($username);
+-        $password = self::stripControls($password);
+-        //Send the Username
+-        $this->sendString("USER $username" . static::LE);
+-        $pop3_response = $this->getResponse();
+-        if ($this->checkResponse($pop3_response)) {
+-            //Send the Password
+-            $this->sendString("PASS $password" . static::LE);
+-            $pop3_response = $this->getResponse();
+-            if ($this->checkResponse($pop3_response)) {
+-                return true;
+-            }
+-        }
+-
+-        return false;
+-    }
+-
+-    /**
+-     * Disconnect from the POP3 server.
+-     */
+-    public function disconnect()
+-    {
+-        // If could not connect at all, no need to disconnect
+-        if ($this->pop_conn === false) {
+-            return;
+-        }
+-
+-        $this->sendString('QUIT' . static::LE);
+-
+-        // RFC 1939 shows POP3 server sending a +OK response to the QUIT command.
+-        // Try to get it.  Ignore any failures here.
+-        try {
+-            $this->getResponse();
+-        } catch (Exception $e) {
+-            //Do nothing
+-        }
+-
+-        //The QUIT command may cause the daemon to exit, which will kill our connection
+-        //So ignore errors here
+-        try {
+-            @fclose($this->pop_conn);
+-        } catch (Exception $e) {
+-            //Do nothing
+-        }
+-
+-        // Clean up attributes.
+-        $this->connected = false;
+-        $this->pop_conn  = false;
+-    }
+-
+-    /**
+-     * Get a response from the POP3 server.
+-     *
+-     * @param int $size The maximum number of bytes to retrieve
+-     *
+-     * @return string
+-     */
+-    protected function getResponse($size = 128)
+-    {
+-        $response = fgets($this->pop_conn, $size);
+-        if ($this->do_debug >= self::DEBUG_SERVER) {
+-            echo 'Server -> Client: ', $response;
+-        }
+-
+-        return $response;
+-    }
+-
+-    /**
+-     * Send raw data to the POP3 server.
+-     *
+-     * @param string $string
+-     *
+-     * @return int
+-     */
+-    protected function sendString($string)
+-    {
+-        if ($this->pop_conn) {
+-            if ($this->do_debug >= self::DEBUG_CLIENT) { //Show client messages when debug >= 2
+-                echo 'Client -> Server: ', $string;
+-            }
+-
+-            return fwrite($this->pop_conn, $string, strlen($string));
+-        }
+-
+-        return 0;
+-    }
+-
+-    /**
+-     * Checks the POP3 server response.
+-     * Looks for +OK or -ERR.
+-     *
+-     * @param string $string
+-     *
+-     * @return bool
+-     */
+-    protected function checkResponse($string)
+-    {
+-        if (strpos($string, '+OK') !== 0) {
+-            $this->setError("Server reported an error: $string");
+-
+-            return false;
+-        }
+-
+-        return true;
+-    }
+-
+-    /**
+-     * Add an error to the internal error store.
+-     * Also display debug output if it's enabled.
+-     *
+-     * @param string $error
+-     */
+-    protected function setError($error)
+-    {
+-        $this->errors[] = $error;
+-        if ($this->do_debug >= self::DEBUG_SERVER) {
+-            echo '<pre>';
+-            foreach ($this->errors as $e) {
+-                print_r($e);
+-            }
+-            echo '</pre>';
+-        }
+-    }
+-
+-    /**
+-     * Get an array of error messages, if any.
+-     *
+-     * @return array
+-     */
+-    public function getErrors()
+-    {
+-        return $this->errors;
+-    }
+-
+-    /**
+-     * POP3 connection error handler.
+-     *
+-     * @param int    $errno
+-     * @param string $errstr
+-     * @param string $errfile
+-     * @param int    $errline
+-     */
+-    protected function catchWarning($errno, $errstr, $errfile, $errline)
+-    {
+-        $this->setError(
+-            'Connecting to the POP3 server raised a PHP warning:' .
+-            "errno: $errno errstr: $errstr; errfile: $errfile; errline: $errline"
+-        );
+-    }
+-
+-    /**
+-     * Strip all control chars from a string.
+-     *
+-     * @param $string
+-     *
+-     * @return string
+-     */
+-    protected static function stripControls($string)
+-    {
+-        return preg_replace('/[\x00-\x1F\x7F]/u', '', $string);
+-    }
+-}
+diff --git a/src/wp-includes/class-pop3.php b/src/wp-includes/class-pop3.php
+deleted file mode 100644
+index fa63a9f..0000000
+--- a/src/wp-includes/class-pop3.php
++++ /dev/null
+@@ -1,665 +0,0 @@
+-<?php
+-/**
+- * mail_fetch/setup.php
+- *
+- * Copyright (c) 1999-2011 CDI (cdi@thewebmasters.net) All Rights Reserved
+- * Modified by Philippe Mingo 2001-2009 mingo@rotedic.com
+- * An RFC 1939 compliant wrapper class for the POP3 protocol.
+- *
+- * Licensed under the GNU GPL. For full terms see the file COPYING.
+- *
+- * POP3 class
+- *
+- * @copyright 1999-2011 The SquirrelMail Project Team
+- * @license https://opensource.org/licenses/gpl-license.php GNU Public License
+- * @package plugins
+- * @subpackage mail_fetch
+- */
+-
+-class POP3 {
+-    var $ERROR      = '';       //  Error string.
+-
+-    var $TIMEOUT    = 60;       //  Default timeout before giving up on a
+-                                //  network operation.
+-
+-    var $COUNT      = -1;       //  Mailbox msg count
+-
+-    var $BUFFER     = 512;      //  Socket buffer for socket fgets() calls.
+-                                //  Per RFC 1939 the returned line a POP3
+-                                //  server can send is 512 bytes.
+-
+-    var $FP         = '';       //  The connection to the server's
+-                                //  file descriptor
+-
+-    var $MAILSERVER = '';       // Set this to hard code the server name
+-
+-    var $DEBUG      = FALSE;    // set to true to echo pop3
+-                                // commands and responses to error_log
+-                                // this WILL log passwords!
+-
+-    var $BANNER     = '';       //  Holds the banner returned by the
+-                                //  pop server - used for apop()
+-
+-    var $ALLOWAPOP  = FALSE;    //  Allow or disallow apop()
+-                                //  This must be set to true
+-                                //  manually
+-
+-	/**
+-	 * PHP5 constructor.
+-	 */
+-    function __construct ( $server = '', $timeout = '' ) {
+-        settype($this->BUFFER,"integer");
+-        if( !empty($server) ) {
+-            // Do not allow programs to alter MAILSERVER
+-            // if it is already specified. They can get around
+-            // this if they -really- want to, so don't count on it.
+-            if(empty($this->MAILSERVER))
+-                $this->MAILSERVER = $server;
+-        }
+-        if(!empty($timeout)) {
+-            settype($timeout,"integer");
+-            $this->TIMEOUT = $timeout;
+-            // Extend POP3 request timeout to the specified TIMEOUT property.
+-            if(function_exists("set_time_limit")){
+-                set_time_limit($timeout);
+-            }
+-        }
+-    }
+-
+-	/**
+-	 * PHP4 constructor.
+-	 */
+-	public function POP3( $server = '', $timeout = '' ) {
+-		self::__construct( $server, $timeout );
+-	}
+-
+-    function update_timer () {
+-        // Extend POP3 request timeout to the specified TIMEOUT property.
+-        if(function_exists("set_time_limit")){
+-            set_time_limit($this->TIMEOUT);
+-        }
+-        return true;
+-    }
+-
+-    function connect ($server, $port = 110)  {
+-        //  Opens a socket to the specified server. Unless overridden,
+-        //  port defaults to 110. Returns true on success, false on fail
+-
+-        // If MAILSERVER is set, override $server with its value.
+-
+-    if (!isset($port) || !$port) {$port = 110;}
+-        if(!empty($this->MAILSERVER))
+-            $server = $this->MAILSERVER;
+-
+-        if(empty($server)){
+-            $this->ERROR = "POP3 connect: " . _("No server specified");
+-            unset($this->FP);
+-            return false;
+-        }
+-
+-        $fp = @fsockopen("$server", $port, $errno, $errstr);
+-
+-        if(!$fp) {
+-            $this->ERROR = "POP3 connect: " . _("Error ") . "[$errno] [$errstr]";
+-            unset($this->FP);
+-            return false;
+-        }
+-
+-        socket_set_blocking($fp,-1);
+-        $this->update_timer();
+-        $reply = fgets($fp,$this->BUFFER);
+-        $reply = $this->strip_clf($reply);
+-        if($this->DEBUG)
+-            error_log("POP3 SEND [connect: $server] GOT [$reply]",0);
+-        if(!$this->is_ok($reply)) {
+-            $this->ERROR = "POP3 connect: " . _("Error ") . "[$reply]";
+-            unset($this->FP);
+-            return false;
+-        }
+-        $this->FP = $fp;
+-        $this->BANNER = $this->parse_banner($reply);
+-        return true;
+-    }
+-
+-    function user ($user = "") {
+-        // Sends the USER command, returns true or false
+-
+-        if( empty($user) ) {
+-            $this->ERROR = "POP3 user: " . _("no login ID submitted");
+-            return false;
+-        } elseif(!isset($this->FP)) {
+-            $this->ERROR = "POP3 user: " . _("connection not established");
+-            return false;
+-        } else {
+-            $reply = $this->send_cmd("USER $user");
+-            if(!$this->is_ok($reply)) {
+-                $this->ERROR = "POP3 user: " . _("Error ") . "[$reply]";
+-                return false;
+-            } else
+-                return true;
+-        }
+-    }
+-
+-    function pass ($pass = "")     {
+-        // Sends the PASS command, returns # of msgs in mailbox,
+-        // returns false (undef) on Auth failure
+-
+-        if(empty($pass)) {
+-            $this->ERROR = "POP3 pass: " . _("No password submitted");
+-            return false;
+-        } elseif(!isset($this->FP)) {
+-            $this->ERROR = "POP3 pass: " . _("connection not established");
+-            return false;
+-        } else {
+-            $reply = $this->send_cmd("PASS $pass");
+-            if(!$this->is_ok($reply)) {
+-                $this->ERROR = "POP3 pass: " . _("Authentication failed") . " [$reply]";
+-                $this->quit();
+-                return false;
+-            } else {
+-                //  Auth successful.
+-                $count = $this->last("count");
+-                $this->COUNT = $count;
+-                return $count;
+-            }
+-        }
+-    }
+-
+-    function apop ($login,$pass) {
+-        //  Attempts an APOP login. If this fails, it'll
+-        //  try a standard login. YOUR SERVER MUST SUPPORT
+-        //  THE USE OF THE APOP COMMAND!
+-        //  (apop is optional per rfc1939)
+-
+-        if(!isset($this->FP)) {
+-            $this->ERROR = "POP3 apop: " . _("No connection to server");
+-            return false;
+-        } elseif(!$this->ALLOWAPOP) {
+-            $retVal = $this->login($login,$pass);
+-            return $retVal;
+-        } elseif(empty($login)) {
+-            $this->ERROR = "POP3 apop: " . _("No login ID submitted");
+-            return false;
+-        } elseif(empty($pass)) {
+-            $this->ERROR = "POP3 apop: " . _("No password submitted");
+-            return false;
+-        } else {
+-            $banner = $this->BANNER;
+-            if( (!$banner) or (empty($banner)) ) {
+-                $this->ERROR = "POP3 apop: " . _("No server banner") . ' - ' . _("abort");
+-                $retVal = $this->login($login,$pass);
+-                return $retVal;
+-            } else {
+-                $AuthString = $banner;
+-                $AuthString .= $pass;
+-                $APOPString = md5($AuthString);
+-                $cmd = "APOP $login $APOPString";
+-                $reply = $this->send_cmd($cmd);
+-                if(!$this->is_ok($reply)) {
+-                    $this->ERROR = "POP3 apop: " . _("apop authentication failed") . ' - ' . _("abort");
+-                    $retVal = $this->login($login,$pass);
+-                    return $retVal;
+-                } else {
+-                    //  Auth successful.
+-                    $count = $this->last("count");
+-                    $this->COUNT = $count;
+-                    return $count;
+-                }
+-            }
+-        }
+-    }
+-
+-    function login ($login = "", $pass = "") {
+-        // Sends both user and pass. Returns # of msgs in mailbox or
+-        // false on failure (or -1, if the error occurs while getting
+-        // the number of messages.)
+-
+-        if( !isset($this->FP) ) {
+-            $this->ERROR = "POP3 login: " . _("No connection to server");
+-            return false;
+-        } else {
+-            $fp = $this->FP;
+-            if( !$this->user( $login ) ) {
+-                //  Preserve the error generated by user()
+-                return false;
+-            } else {
+-                $count = $this->pass($pass);
+-                if( (!$count) || ($count == -1) ) {
+-                    //  Preserve the error generated by last() and pass()
+-                    return false;
+-                } else
+-                    return $count;
+-            }
+-        }
+-    }
+-
+-    function top ($msgNum, $numLines = "0") {
+-        //  Gets the header and first $numLines of the msg body
+-        //  returns data in an array with each returned line being
+-        //  an array element. If $numLines is empty, returns
+-        //  only the header information, and none of the body.
+-
+-        if(!isset($this->FP)) {
+-            $this->ERROR = "POP3 top: " . _("No connection to server");
+-            return false;
+-        }
+-        $this->update_timer();
+-
+-        $fp = $this->FP;
+-        $buffer = $this->BUFFER;
+-        $cmd = "TOP $msgNum $numLines";
+-        fwrite($fp, "TOP $msgNum $numLines\r\n");
+-        $reply = fgets($fp, $buffer);
+-        $reply = $this->strip_clf($reply);
+-        if($this->DEBUG) {
+-            @error_log("POP3 SEND [$cmd] GOT [$reply]",0);
+-        }
+-        if(!$this->is_ok($reply))
+-        {
+-            $this->ERROR = "POP3 top: " . _("Error ") . "[$reply]";
+-            return false;
+-        }
+-
+-        $count = 0;
+-        $MsgArray = array();
+-
+-        $line = fgets($fp,$buffer);
+-        while ( !preg_match('/^\.\r\n/',$line))
+-        {
+-            $MsgArray[$count] = $line;
+-            $count++;
+-            $line = fgets($fp,$buffer);
+-            if(empty($line))    { break; }
+-        }
+-
+-        return $MsgArray;
+-    }
+-
+-    function pop_list ($msgNum = "") {
+-        //  If called with an argument, returns that msgs' size in octets
+-        //  No argument returns an associative array of undeleted
+-        //  msg numbers and their sizes in octets
+-
+-        if(!isset($this->FP))
+-        {
+-            $this->ERROR = "POP3 pop_list: " . _("No connection to server");
+-            return false;
+-        }
+-        $fp = $this->FP;
+-        $Total = $this->COUNT;
+-        if( (!$Total) or ($Total == -1) )
+-        {
+-            return false;
+-        }
+-        if($Total == 0)
+-        {
+-            return array("0","0");
+-            // return -1;   // mailbox empty
+-        }
+-
+-        $this->update_timer();
+-
+-        if(!empty($msgNum))
+-        {
+-            $cmd = "LIST $msgNum";
+-            fwrite($fp,"$cmd\r\n");
+-            $reply = fgets($fp,$this->BUFFER);
+-            $reply = $this->strip_clf($reply);
+-            if($this->DEBUG) {
+-                @error_log("POP3 SEND [$cmd] GOT [$reply]",0);
+-            }
+-            if(!$this->is_ok($reply))
+-            {
+-                $this->ERROR = "POP3 pop_list: " . _("Error ") . "[$reply]";
+-                return false;
+-            }
+-            list($junk,$num,$size) = preg_split('/\s+/',$reply);
+-            return $size;
+-        }
+-        $cmd = "LIST";
+-        $reply = $this->send_cmd($cmd);
+-        if(!$this->is_ok($reply))
+-        {
+-            $reply = $this->strip_clf($reply);
+-            $this->ERROR = "POP3 pop_list: " . _("Error ") .  "[$reply]";
+-            return false;
+-        }
+-        $MsgArray = array();
+-        $MsgArray[0] = $Total;
+-        for($msgC=1;$msgC <= $Total; $msgC++)
+-        {
+-            if($msgC > $Total) { break; }
+-            $line = fgets($fp,$this->BUFFER);
+-            $line = $this->strip_clf($line);
+-            if(strpos($line, '.') === 0)
+-            {
+-                $this->ERROR = "POP3 pop_list: " . _("Premature end of list");
+-                return false;
+-            }
+-            list($thisMsg,$msgSize) = preg_split('/\s+/',$line);
+-            settype($thisMsg,"integer");
+-            if($thisMsg != $msgC)
+-            {
+-                $MsgArray[$msgC] = "deleted";
+-            }
+-            else
+-            {
+-                $MsgArray[$msgC] = $msgSize;
+-            }
+-        }
+-        return $MsgArray;
+-    }
+-
+-    function get ($msgNum) {
+-        //  Retrieve the specified msg number. Returns an array
+-        //  where each line of the msg is an array element.
+-
+-        if(!isset($this->FP))
+-        {
+-            $this->ERROR = "POP3 get: " . _("No connection to server");
+-            return false;
+-        }
+-
+-        $this->update_timer();
+-
+-        $fp = $this->FP;
+-        $buffer = $this->BUFFER;
+-        $cmd = "RETR $msgNum";
+-        $reply = $this->send_cmd($cmd);
+-
+-        if(!$this->is_ok($reply))
+-        {
+-            $this->ERROR = "POP3 get: " . _("Error ") . "[$reply]";
+-            return false;
+-        }
+-
+-        $count = 0;
+-        $MsgArray = array();
+-
+-        $line = fgets($fp,$buffer);
+-        while ( !preg_match('/^\.\r\n/',$line))
+-        {
+-            if ( $line[0] == '.' ) { $line = substr($line,1); }
+-            $MsgArray[$count] = $line;
+-            $count++;
+-            $line = fgets($fp,$buffer);
+-            if(empty($line))    { break; }
+-        }
+-        return $MsgArray;
+-    }
+-
+-    function last ( $type = "count" ) {
+-        //  Returns the highest msg number in the mailbox.
+-        //  returns -1 on error, 0+ on success, if type != count
+-        //  results in a popstat() call (2 element array returned)
+-
+-        $last = -1;
+-        if(!isset($this->FP))
+-        {
+-            $this->ERROR = "POP3 last: " . _("No connection to server");
+-            return $last;
+-        }
+-
+-        $reply = $this->send_cmd("STAT");
+-        if(!$this->is_ok($reply))
+-        {
+-            $this->ERROR = "POP3 last: " . _("Error ") . "[$reply]";
+-            return $last;
+-        }
+-
+-        $Vars = preg_split('/\s+/',$reply);
+-        $count = $Vars[1];
+-        $size = $Vars[2];
+-        settype($count,"integer");
+-        settype($size,"integer");
+-        if($type != "count")
+-        {
+-            return array($count,$size);
+-        }
+-        return $count;
+-    }
+-
+-    function reset () {
+-        //  Resets the status of the remote server. This includes
+-        //  resetting the status of ALL msgs to not be deleted.
+-        //  This method automatically closes the connection to the server.
+-
+-        if(!isset($this->FP))
+-        {
+-            $this->ERROR = "POP3 reset: " . _("No connection to server");
+-            return false;
+-        }
+-        $reply = $this->send_cmd("RSET");
+-        if(!$this->is_ok($reply))
+-        {
+-            //  The POP3 RSET command -never- gives a -ERR
+-            //  response - if it ever does, something truly
+-            //  wild is going on.
+-
+-            $this->ERROR = "POP3 reset: " . _("Error ") . "[$reply]";
+-            @error_log("POP3 reset: ERROR [$reply]",0);
+-        }
+-        $this->quit();
+-        return true;
+-    }
+-
+-    function send_cmd ( $cmd = "" )
+-    {
+-        //  Sends a user defined command string to the
+-        //  POP server and returns the results. Useful for
+-        //  non-compliant or custom POP servers.
+-        //  Do NOT include the \r\n as part of your command
+-        //  string - it will be appended automatically.
+-
+-        //  The return value is a standard fgets() call, which
+-        //  will read up to $this->BUFFER bytes of data, until it
+-        //  encounters a new line, or EOF, whichever happens first.
+-
+-        //  This method works best if $cmd responds with only
+-        //  one line of data.
+-
+-        if(!isset($this->FP))
+-        {
+-            $this->ERROR = "POP3 send_cmd: " . _("No connection to server");
+-            return false;
+-        }
+-
+-        if(empty($cmd))
+-        {
+-            $this->ERROR = "POP3 send_cmd: " . _("Empty command string");
+-            return "";
+-        }
+-
+-        $fp = $this->FP;
+-        $buffer = $this->BUFFER;
+-        $this->update_timer();
+-        fwrite($fp,"$cmd\r\n");
+-        $reply = fgets($fp,$buffer);
+-        $reply = $this->strip_clf($reply);
+-        if($this->DEBUG) { @error_log("POP3 SEND [$cmd] GOT [$reply]",0); }
+-        return $reply;
+-    }
+-
+-    function quit() {
+-        //  Closes the connection to the POP3 server, deleting
+-        //  any msgs marked as deleted.
+-
+-        if(!isset($this->FP))
+-        {
+-            $this->ERROR = "POP3 quit: " . _("connection does not exist");
+-            return false;
+-        }
+-        $fp = $this->FP;
+-        $cmd = "QUIT";
+-        fwrite($fp,"$cmd\r\n");
+-        $reply = fgets($fp,$this->BUFFER);
+-        $reply = $this->strip_clf($reply);
+-        if($this->DEBUG) { @error_log("POP3 SEND [$cmd] GOT [$reply]",0); }
+-        fclose($fp);
+-        unset($this->FP);
+-        return true;
+-    }
+-
+-    function popstat () {
+-        //  Returns an array of 2 elements. The number of undeleted
+-        //  msgs in the mailbox, and the size of the mbox in octets.
+-
+-        $PopArray = $this->last("array");
+-
+-        if($PopArray == -1) { return false; }
+-
+-        if( (!$PopArray) or (empty($PopArray)) )
+-        {
+-            return false;
+-        }
+-        return $PopArray;
+-    }
+-
+-    function uidl ($msgNum = "")
+-    {
+-        //  Returns the UIDL of the msg specified. If called with
+-        //  no arguments, returns an associative array where each
+-        //  undeleted msg num is a key, and the msg's uidl is the element
+-        //  Array element 0 will contain the total number of msgs
+-
+-        if(!isset($this->FP)) {
+-            $this->ERROR = "POP3 uidl: " . _("No connection to server");
+-            return false;
+-        }
+-
+-        $fp = $this->FP;
+-        $buffer = $this->BUFFER;
+-
+-        if(!empty($msgNum)) {
+-            $cmd = "UIDL $msgNum";
+-            $reply = $this->send_cmd($cmd);
+-            if(!$this->is_ok($reply))
+-            {
+-                $this->ERROR = "POP3 uidl: " . _("Error ") . "[$reply]";
+-                return false;
+-            }
+-            list ($ok,$num,$myUidl) = preg_split('/\s+/',$reply);
+-            return $myUidl;
+-        } else {
+-            $this->update_timer();
+-
+-            $UIDLArray = array();
+-            $Total = $this->COUNT;
+-            $UIDLArray[0] = $Total;
+-
+-            if ($Total < 1)
+-            {
+-                return $UIDLArray;
+-            }
+-            $cmd = "UIDL";
+-            fwrite($fp, "UIDL\r\n");
+-            $reply = fgets($fp, $buffer);
+-            $reply = $this->strip_clf($reply);
+-            if($this->DEBUG) { @error_log("POP3 SEND [$cmd] GOT [$reply]",0); }
+-            if(!$this->is_ok($reply))
+-            {
+-                $this->ERROR = "POP3 uidl: " . _("Error ") . "[$reply]";
+-                return false;
+-            }
+-
+-            $line = "";
+-            $count = 1;
+-            $line = fgets($fp,$buffer);
+-            while ( !preg_match('/^\.\r\n/',$line)) {
+-                list ($msg,$msgUidl) = preg_split('/\s+/',$line);
+-                $msgUidl = $this->strip_clf($msgUidl);
+-                if($count == $msg) {
+-                    $UIDLArray[$msg] = $msgUidl;
+-                }
+-                else
+-                {
+-                    $UIDLArray[$count] = 'deleted';
+-                }
+-                $count++;
+-                $line = fgets($fp,$buffer);
+-            }
+-        }
+-        return $UIDLArray;
+-    }
+-
+-    function delete ($msgNum = "") {
+-        //  Flags a specified msg as deleted. The msg will not
+-        //  be deleted until a quit() method is called.
+-
+-        if(!isset($this->FP))
+-        {
+-            $this->ERROR = "POP3 delete: " . _("No connection to server");
+-            return false;
+-        }
+-        if(empty($msgNum))
+-        {
+-            $this->ERROR = "POP3 delete: " . _("No msg number submitted");
+-            return false;
+-        }
+-        $reply = $this->send_cmd("DELE $msgNum");
+-        if(!$this->is_ok($reply))
+-        {
+-            $this->ERROR = "POP3 delete: " . _("Command failed ") . "[$reply]";
+-            return false;
+-        }
+-        return true;
+-    }
+-
+-    //  *********************************************************
+-
+-    //  The following methods are internal to the class.
+-
+-    function is_ok ($cmd = "") {
+-        //  Return true or false on +OK or -ERR
+-
+-        if( empty($cmd) )
+-            return false;
+-        else
+-            return( stripos($cmd, '+OK') !== false );
+-    }
+-
+-    function strip_clf ($text = "") {
+-        // Strips \r\n from server responses
+-
+-        if(empty($text))
+-            return $text;
+-        else {
+-            $stripped = str_replace(array("\r","\n"),'',$text);
+-            return $stripped;
+-        }
+-    }
+-
+-    function parse_banner ( $server_text ) {
+-        $outside = true;
+-        $banner = "";
+-        $length = strlen($server_text);
+-        for($count =0; $count < $length; $count++)
+-        {
+-            $digit = substr($server_text,$count,1);
+-            if(!empty($digit))             {
+-                if( (!$outside) && ($digit != '<') && ($digit != '>') )
+-                {
+-                    $banner .= $digit;
+-                }
+-                if ($digit == '<')
+-                {
+-                    $outside = false;
+-                }
+-                if($digit == '>')
+-                {
+-                    $outside = true;
+-                }
+-            }
+-        }
+-        $banner = $this->strip_clf($banner);    // Just in case
+-        return "<$banner>";
+-    }
+-
+-}   // End class
+-
+-// For php4 compatibility
+-if (!function_exists("stripos")) {
+-    function stripos($haystack, $needle){
+-        return strpos($haystack, stristr( $haystack, $needle ));
+-    }
+-}
+diff --git a/src/wp-includes/formatting.php b/src/wp-includes/formatting.php
+index 15e9f9d..31b86c7 100644
+--- a/src/wp-includes/formatting.php
++++ b/src/wp-includes/formatting.php
+@@ -5001,13 +5001,11 @@ function sanitize_option( $option, $value ) {
+ 		case 'medium_large_size_h':
+ 		case 'large_size_w':
+ 		case 'large_size_h':
+-		case 'mailserver_port':
+ 		case 'comment_max_links':
+ 		case 'page_on_front':
+ 		case 'page_for_posts':
+ 		case 'rss_excerpt_length':
+ 		case 'default_category':
+-		case 'default_email_category':
+ 		case 'default_link_category':
+ 		case 'close_comments_days_old':
+ 		case 'comments_per_page':
+@@ -5071,9 +5069,6 @@ function sanitize_option( $option, $value ) {
+ 
+ 		case 'date_format':
+ 		case 'time_format':
+-		case 'mailserver_url':
+-		case 'mailserver_login':
+-		case 'mailserver_pass':
+ 		case 'upload_path':
+ 			$value = $wpdb->strip_invalid_text_for_column( $wpdb->options, 'option_value', $value );
+ 			if ( is_wp_error( $value ) ) {
+diff --git a/src/wp-includes/ms-default-filters.php b/src/wp-includes/ms-default-filters.php
+index e7a9336..5a819dd 100644
+--- a/src/wp-includes/ms-default-filters.php
++++ b/src/wp-includes/ms-default-filters.php
+@@ -107,9 +107,6 @@ add_action( 'upload_ui_over_quota', 'multisite_over_quota_message' );
+ add_action( 'phpmailer_init', 'fix_phpmailer_messageid' );
+ 
+ // Disable somethings by default for multisite.
+-if ( ! defined( 'POST_BY_EMAIL' ) || ! POST_BY_EMAIL ) { // Back compat constant.
+-	add_filter( 'enable_post_by_email_configuration', '__return_false' );
+-}
+ if ( ! defined( 'EDIT_ANY_USER' ) || ! EDIT_ANY_USER ) { // Back compat constant.
+ 	add_filter( 'enable_edit_any_user_configuration', '__return_false' );
+ }
+diff --git a/src/wp-includes/taxonomy.php b/src/wp-includes/taxonomy.php
+index 8a64e72..892c794 100644
+--- a/src/wp-includes/taxonomy.php
++++ b/src/wp-includes/taxonomy.php
+@@ -4689,7 +4689,7 @@ function _wp_check_split_default_terms( $term_id, $new_term_id, $term_taxonomy_i
+ 		return;
+ 	}
+ 
+-	foreach ( array( 'default_category', 'default_link_category', 'default_email_category' ) as $option ) {
++	foreach ( array( 'default_category', 'default_link_category' ) as $option ) {
+ 		if ( (int) get_option( $option, -1 ) === $term_id ) {
+ 			update_option( $option, $new_term_id );
+ 		}
+diff --git a/src/wp-mail.php b/src/wp-mail.php
+deleted file mode 100644
+index dfd9410..0000000
+--- a/src/wp-mail.php
++++ /dev/null
+@@ -1,279 +0,0 @@
+-<?php
+-/**
+- * Gets the email message from the user's mailbox to add as
+- * a WordPress post. Mailbox connection information must be
+- * configured under Settings > Writing
+- *
+- * @package WordPress
+- */
+-
+-/** Make sure that the WordPress bootstrap has run before continuing. */
+-require __DIR__ . '/wp-load.php';
+-
+-/** This filter is documented in wp-admin/options.php */
+-if ( ! apply_filters( 'enable_post_by_email_configuration', true ) ) {
+-	wp_die( __( 'This action has been disabled by the administrator.' ), 403 );
+-}
+-
+-$mailserver_url = get_option( 'mailserver_url' );
+-
+-if ( empty( $mailserver_url ) || 'mail.example.com' === $mailserver_url ) {
+-	wp_die( __( 'This action has been disabled by the administrator.' ), 403 );
+-}
+-
+-/**
+- * Fires to allow a plugin to do a complete takeover of Post by Email.
+- *
+- * @since 2.9.0
+- */
+-do_action( 'wp-mail.php' ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores
+-
+-/** Get the POP3 class with which to access the mailbox. */
+-require_once ABSPATH . WPINC . '/class-pop3.php';
+-
+-/** Only check at this interval for new messages. */
+-if ( ! defined( 'WP_MAIL_INTERVAL' ) ) {
+-	define( 'WP_MAIL_INTERVAL', 5 * MINUTE_IN_SECONDS );
+-}
+-
+-$last_checked = get_transient( 'mailserver_last_checked' );
+-
+-if ( $last_checked ) {
+-	wp_die(
+-		sprintf(
+-			// translators: %s human readable rate limit.
+-			__( 'Email checks are rate limited to once every %s.' ),
+-			human_time_diff( time() - WP_MAIL_INTERVAL, time() )
+-		),
+-		__( 'Slow down, no need to check for new mails so often!' ),
+-		429
+-	);
+-}
+-
+-set_transient( 'mailserver_last_checked', true, WP_MAIL_INTERVAL );
+-
+-$time_difference = (int) ( (float) get_option( 'gmt_offset' ) * HOUR_IN_SECONDS );
+-
+-$phone_delim = '::';
+-
+-$pop3 = new POP3();
+-
+-if ( ! $pop3->connect( get_option( 'mailserver_url' ), get_option( 'mailserver_port' ) ) || ! $pop3->user( get_option( 'mailserver_login' ) ) ) {
+-	wp_die( esc_html( $pop3->ERROR ) );
+-}
+-
+-$count = $pop3->pass( get_option( 'mailserver_pass' ) );
+-
+-if ( false === $count ) {
+-	wp_die( esc_html( $pop3->ERROR ) );
+-}
+-
+-if ( 0 === $count ) {
+-	$pop3->quit();
+-	wp_die( __( 'There does not seem to be any new mail.' ) );
+-}
+-
+-// Always run as an unauthenticated user.
+-wp_set_current_user( 0 );
+-
+-$blog_charset = get_option( 'blog_charset' );
+-
+-for ( $i = 1; $i <= $count; $i++ ) {
+-
+-	$message = $pop3->get( $i );
+-
+-	$bodysignal                = false;
+-	$charset                   = '';
+-	$content                   = '';
+-	$content_type              = '';
+-	$content_transfer_encoding = '';
+-	$boundary                  = '';
+-	$subject                   = '';
+-	$post_author               = 1;
+-	$author_found              = false;
+-	$post_date                 = '';
+-	$post_date_gmt             = '';
+-
+-	foreach ( $message as $line ) {
+-		// Body signal.
+-		if ( strlen( $line ) < 3 ) {
+-			$bodysignal = true;
+-		}
+-		if ( $bodysignal ) {
+-			$content .= $line;
+-		} else {
+-			if ( preg_match( '/Content-Type: /i', $line ) ) {
+-				$content_type = trim( $line );
+-				$content_type = substr( $content_type, 14, strlen( $content_type ) - 14 );
+-				$content_type = explode( ';', $content_type );
+-				if ( ! empty( $content_type[1] ) ) {
+-					$charset = explode( '=', $content_type[1] );
+-					$charset = ( ! empty( $charset[1] ) ) ? trim( $charset[1] ) : '';
+-				}
+-				$content_type = $content_type[0];
+-			}
+-			if ( preg_match( '/Content-Transfer-Encoding: /i', $line ) ) {
+-				$content_transfer_encoding = trim( $line );
+-				$content_transfer_encoding = substr( $content_transfer_encoding, 27, strlen( $content_transfer_encoding ) - 27 );
+-				$content_transfer_encoding = explode( ';', $content_transfer_encoding );
+-				$content_transfer_encoding = $content_transfer_encoding[0];
+-			}
+-			if ( 'multipart/alternative' === $content_type && str_contains( $line, 'boundary="' ) && '' === $boundary ) {
+-				$boundary = trim( $line );
+-				$boundary = explode( '"', $boundary );
+-				$boundary = $boundary[1];
+-			}
+-			if ( preg_match( '/Subject: /i', $line ) ) {
+-				$subject = trim( $line );
+-				$subject = substr( $subject, 9, strlen( $subject ) - 9 );
+-				// Captures any text in the subject before $phone_delim as the subject.
+-				if ( function_exists( 'iconv_mime_decode' ) ) {
+-					$subject = iconv_mime_decode( $subject, 2, $blog_charset );
+-				} else {
+-					$subject = wp_iso_descrambler( $subject );
+-				}
+-				$subject = explode( $phone_delim, $subject );
+-				$subject = $subject[0];
+-			}
+-
+-			/*
+-			 * Set the author using the email address (From or Reply-To, the last used)
+-			 * otherwise use the site admin.
+-			 */
+-			if ( ! $author_found && preg_match( '/^(From|Reply-To): /', $line ) ) {
+-				if ( preg_match( '|[a-z0-9_.-]+@[a-z0-9_.-]+(?!.*<)|i', $line, $matches ) ) {
+-					$author = $matches[0];
+-				} else {
+-					$author = trim( $line );
+-				}
+-				$author = sanitize_email( $author );
+-				if ( is_email( $author ) ) {
+-					$userdata = get_user_by( 'email', $author );
+-					if ( ! empty( $userdata ) ) {
+-						$post_author  = $userdata->ID;
+-						$author_found = true;
+-					}
+-				}
+-			}
+-
+-			if ( preg_match( '/Date: /i', $line ) ) { // Of the form '20 Mar 2002 20:32:37 +0100'.
+-				$ddate = str_replace( 'Date: ', '', trim( $line ) );
+-				// Remove parenthesized timezone string if it exists, as this confuses strtotime().
+-				$ddate           = preg_replace( '!\s*\(.+\)\s*$!', '', $ddate );
+-				$ddate_timestamp = strtotime( $ddate );
+-				$post_date       = gmdate( 'Y-m-d H:i:s', $ddate_timestamp + $time_difference );
+-				$post_date_gmt   = gmdate( 'Y-m-d H:i:s', $ddate_timestamp );
+-			}
+-		}
+-	}
+-
+-	// Set $post_status based on $author_found and on author's publish_posts capability.
+-	if ( $author_found ) {
+-		$user        = new WP_User( $post_author );
+-		$post_status = ( $user->has_cap( 'publish_posts' ) ) ? 'publish' : 'pending';
+-	} else {
+-		// Author not found in DB, set status to pending. Author already set to admin.
+-		$post_status = 'pending';
+-	}
+-
+-	$subject = trim( $subject );
+-
+-	if ( 'multipart/alternative' === $content_type ) {
+-		$content = explode( '--' . $boundary, $content );
+-		$content = $content[2];
+-
+-		// Match case-insensitive Content-Transfer-Encoding.
+-		if ( preg_match( '/Content-Transfer-Encoding: quoted-printable/i', $content, $delim ) ) {
+-			$content = explode( $delim[0], $content );
+-			$content = $content[1];
+-		}
+-		$content = strip_tags( $content, '<img><p><br><i><b><u><em><strong><strike><font><span><div>' );
+-	}
+-	$content = trim( $content );
+-
+-	/**
+-	 * Filters the original content of the email.
+-	 *
+-	 * Give Post-By-Email extending plugins full access to the content, either
+-	 * the raw content, or the content of the last quoted-printable section.
+-	 *
+-	 * @since 2.8.0
+-	 *
+-	 * @param string $content The original email content.
+-	 */
+-	$content = apply_filters( 'wp_mail_original_content', $content );
+-
+-	if ( false !== stripos( $content_transfer_encoding, 'quoted-printable' ) ) {
+-		$content = quoted_printable_decode( $content );
+-	}
+-
+-	if ( function_exists( 'iconv' ) && ! empty( $charset ) ) {
+-		$content = iconv( $charset, $blog_charset, $content );
+-	}
+-
+-	// Captures any text in the body after $phone_delim as the body.
+-	$content = explode( $phone_delim, $content );
+-	$content = empty( $content[1] ) ? $content[0] : $content[1];
+-
+-	$content = trim( $content );
+-
+-	/**
+-	 * Filters the content of the post submitted by email before saving.
+-	 *
+-	 * @since 1.2.0
+-	 *
+-	 * @param string $content The email content.
+-	 */
+-	$post_content = apply_filters( 'phone_content', $content );
+-
+-	$post_title = xmlrpc_getposttitle( $content );
+-
+-	if ( '' === trim( $post_title ) ) {
+-		$post_title = $subject;
+-	}
+-
+-	$post_category = array( get_option( 'default_email_category' ) );
+-
+-	$post_data = compact( 'post_content', 'post_title', 'post_date', 'post_date_gmt', 'post_author', 'post_category', 'post_status' );
+-	$post_data = wp_slash( $post_data );
+-
+-	$post_ID = wp_insert_post( $post_data );
+-	if ( is_wp_error( $post_ID ) ) {
+-		echo "\n" . $post_ID->get_error_message();
+-	}
+-
+-	// The post wasn't inserted or updated, for whatever reason. Better move forward to the next email.
+-	if ( empty( $post_ID ) ) {
+-		continue;
+-	}
+-
+-	/**
+-	 * Fires after a post submitted by email is published.
+-	 *
+-	 * @since 1.2.0
+-	 *
+-	 * @param int $post_ID The post ID.
+-	 */
+-	do_action( 'publish_phone', $post_ID );
+-
+-	echo "\n<p><strong>" . __( 'Author:' ) . '</strong> ' . esc_html( $post_author ) . '</p>';
+-	echo "\n<p><strong>" . __( 'Posted title:' ) . '</strong> ' . esc_html( $post_title ) . '</p>';
+-
+-	if ( ! $pop3->delete( $i ) ) {
+-		echo '<p>' . sprintf(
+-			/* translators: %s: POP3 error. */
+-			__( 'Oops: %s' ),
+-			esc_html( $pop3->ERROR )
+-		) . '</p>';
+-		$pop3->reset();
+-		exit;
+-	} else {
+-		echo '<p>' . sprintf(
+-			/* translators: %s: The message ID. */
+-			__( 'Mission complete. Message %s deleted.' ),
+-			'<strong>' . $i . '</strong>'
+-		) . '</p>';
+-	}
+-}
+-
+-$pop3->quit();

@@ -540,6 +540,24 @@ function sagnis_filter_debug_information( $info ) {
 				'debug' => wp_json_encode( $meta ),
 			);
 		}
+		if ( function_exists( 'sagnis_branding_theme' ) ) {
+			$branding = sagnis_branding_theme();
+			$info['wp-core']['fields']['sagnis_branding_mode'] = array(
+				'label' => __( 'Sagnis branding mode', 'sagnis-admin' ),
+				'value' => $branding['mode'],
+				'debug' => $branding['mode'],
+			);
+			$info['wp-core']['fields']['sagnis_branding_root'] = array(
+				'label' => __( 'Sagnis branding root', 'sagnis-admin' ),
+				'value' => sagnis_branding_root_dir(),
+				'debug' => sagnis_branding_root_dir(),
+			);
+			$info['wp-core']['fields']['sagnis_branding_manifest_source'] = array(
+				'label' => __( 'Sagnis branding manifest source', 'sagnis-admin' ),
+				'value' => isset( $branding['manifest_source'] ) ? $branding['manifest_source'] : 'disk',
+				'debug' => isset( $branding['manifest_source'] ) ? $branding['manifest_source'] : 'disk',
+			);
+		}
 	}
 
 	return $info;

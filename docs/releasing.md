@@ -57,7 +57,7 @@ Official Sagnis releases use `.github/workflows/release.yml` and follow the cano
      **Never blindly merge unpromoted experimental commits from Alpha/Beta into the new train.** Explicitly back-merge/cherry-pick only intentional pending bugfixes or notes adjustments via reviewed PRs into `main`, and document any intentionally abandoned commits in the report as **excluded** (with reason).
   4. **Only after the sync PR merges and `main` CI is green**, merge the next **version-train allocation PR on `main`**: bump `SAGNIS_VERSION` in `src/wp-includes/sagnis/brand.php` to the new base SemVer and create a **new** `docs/releases/<new-base>.md`. **Do not bump `SAGNIS_VERSION` on `main` while the current train is still open** — doing so risks later back-merges from channel branches reverting or conflicting with the bumped version.
   5. `docs/releases/X.Y.Z.md` is frozen historical on `main` once Stable `vX.Y.Z` is published — never edit it for later trains.
-- **Manual vs automated honesty:** `release.yml` and branch rules implement forward promotion and Stable tag uniqueness today. The post-Stable `vX.Y.Z → main` sync PR and Alpha/Beta unmerged-commit report are **manual maintainer steps** (no automated sync workflow exists today; candidate for future #28 or follow-up automation).
+- **Manual vs automated honesty:** `release.yml` and branch rules implement forward promotion and Stable tag uniqueness. The manual-only `Post-Stable Main Sync` workflow validates the published tag, reports Alpha/Beta-only commits, and opens a reviewed sync PR; it never merges, tags, releases, or pushes directly to `main`.
 
 ### Canonical release ticket (`release` label, milestone: none)
 

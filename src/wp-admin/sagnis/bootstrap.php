@@ -174,11 +174,11 @@ function sagnis_admin_body_class( $classes ) {
 }
 
 /**
- * Hides the WordPress.org Events and News widget for the early Alpha release.
+ * Hides the WordPress.org Events and News widget.
  *
  * Removes dashboard_primary via the documented dashboard setup action so it
- * also disappears from Screen Options. A Sagnis-specific news module is planned
- * in a follow-up ticket.
+ * also disappears from Screen Options. The Sagnis replacement is registered
+ * separately and only uses local release metadata.
  */
 function sagnis_hide_wordpress_news_widget() {
 	remove_meta_box( 'dashboard_primary', 'dashboard', 'side' );
@@ -195,9 +195,11 @@ require_once __DIR__ . '/about.php';
 require_once __DIR__ . '/privacy.php';
 require_once __DIR__ . '/info-pages.php';
 require_once __DIR__ . '/calls-home.php';
+require_once __DIR__ . '/news.php';
 
 add_action( 'admin_enqueue_scripts', 'sagnis_admin_enqueue_styles' );
 add_action( 'admin_init', 'sagnis_replace_welcome_panel_hook', 5 );
 add_action( 'wp_dashboard_setup', 'sagnis_hide_wordpress_news_widget', 99 );
+add_action( 'wp_dashboard_setup', 'sagnis_register_news_widget', 100 );
 add_action( 'wp_dashboard_setup', 'sagnis_hide_quick_draft_widget', 99 );
 add_filter( 'admin_body_class', 'sagnis_admin_body_class' );
