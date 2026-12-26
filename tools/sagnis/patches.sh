@@ -123,7 +123,10 @@ check-apply)
 
 	if [[ "${EXACT_FLAG}" == "--exact" ]]; then
 		while IFS= read -r target; do
-			if ! cmp "${ROOT_DIR}/${target}" "${STAGING_DIR}/${target}" >/dev/null; then
+			if [[ ! -e "${ROOT_DIR}/${target}" && ! -e "${STAGING_DIR}/${target}" ]]; then
+				continue
+			fi
+			if [[ ! -f "${ROOT_DIR}/${target}" || ! -f "${STAGING_DIR}/${target}" ]] || ! cmp "${ROOT_DIR}/${target}" "${STAGING_DIR}/${target}" >/dev/null; then
 				echo "Forward-applied patch output differs from repo file: ${target}" >&2
 				exit 1
 			fi
