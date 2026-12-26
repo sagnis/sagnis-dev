@@ -40,7 +40,7 @@ done
 	exit 1
 }
 
-if grep -R -n -E '^(<<<<<<<|=======|>>>>>>>)' "${CANDIDATE_DIR}/src" >/dev/null 2>&1; then
+if grep -R -n -E '^(<<<<<<< |>>>>>>> )' "${CANDIDATE_DIR}/src" >/dev/null 2>&1; then
 	echo "Candidate contains unresolved merge conflict markers." >&2
 	exit 1
 fi

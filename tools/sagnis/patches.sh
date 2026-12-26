@@ -189,6 +189,10 @@ prepare-candidate)
 	fi
 	mkdir -p "${OUTPUT_DIR}"
 	git -C "${CLEAN_DIR}" archive --format=tar HEAD | tar -xf - -C "${OUTPUT_DIR}"
+	if [[ -d "${ROOT_DIR}/src/wp-includes/sagnis" ]]; then
+		mkdir -p "${OUTPUT_DIR}/src/wp-includes"
+		cp -R "${ROOT_DIR}/src/wp-includes/sagnis" "${OUTPUT_DIR}/src/wp-includes/"
+	fi
 	(
 		cd "${OUTPUT_DIR}"
 		for patch_file in "${patches[@]}"; do
