@@ -59,13 +59,23 @@ function sagnis_register_legacy_ajax_hooks() {
  *
  * @return never
  */
-function sagnis_dispatch_legacy_ajax() {
+function sagnis_dispatch_legacy_ajax( $request ) {
 	if ( ! defined( 'DOING_AJAX' ) ) {
 		define( 'DOING_AJAX', true );
 	}
 	if ( ! defined( 'WP_ADMIN' ) ) {
 		define( 'WP_ADMIN', true );
 	}
+
+	/*
+	 * REST requests do not populate the superglobals used by admin-ajax.php.
+	 * Rehydrate them so existing AJAX callbacks receive the same input.
+	 */
+	$body_params = $request instanceof WP_REST_Request ? $request->get_body_params() : array();
+	$file_params = $request instanceof WP_REST_Request ? $request->get_file_params() : array();
+	$_POST       = array_merge( $_POST, $body_params );
+	$_REQUEST    = array_merge( $_REQUEST, $_POST );
+	$_FILES      = array_merge( $_FILES, $file_params );
 
 	send_origin_headers();
 	header( 'Content-Type: text/html; charset=' . get_option( 'blog_charset' ) );
