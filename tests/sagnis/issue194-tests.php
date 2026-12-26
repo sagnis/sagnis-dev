@@ -25,7 +25,8 @@ $check( false !== strpos( $source_index, "require_once ABSPATH . 'wp-includes/sa
 $check( false !== strpos( $production_index, "require_once ABSPATH . 'wp-includes/sagnis/legacy-ajax.php'" ), 'production front controller loads the compatibility router' );
 $check( false !== strpos( $router, "header( 'Location: ' . \$target, true, 307 );" ), 'legacy URL uses a method-preserving 307 redirect' );
 $check( false !== strpos( $router, "'../wp-json/sagnis/v1/legacy-ajax'" ), 'redirect target is the versioned Sagnis route' );
-$check( false !== strpos( $router, "add_action( 'rest_api_init', 'sagnis_register_legacy_ajax_route' );" ), 'compatibility route registers on rest_api_init' );
+$check( false !== strpos( $router, "function sagnis_register_legacy_ajax_hooks()" ), 'compatibility hook registration is deferred until WordPress loads' );
+$check( false !== strpos( (string) file_get_contents( $root . '/src/wp-includes/sagnis/bootstrap.php' ), 'sagnis_register_legacy_ajax_hooks();' ), 'bootstrap registers the compatibility hook after WordPress loads' );
 $check( false !== strpos( $router, "register_rest_route(\n\t\t'sagnis/v1',\n\t\t'/legacy-ajax'" ), 'compatibility route uses the Sagnis v1 namespace' );
 $check( false !== strpos( $router, "'permission_callback' => '__return_true'" ), 'route leaves legacy action permissions to WordPress callbacks' );
 $check( false !== strpos( $router, 'wp_ajax_nopriv_' ), 'guest AJAX hooks remain supported' );

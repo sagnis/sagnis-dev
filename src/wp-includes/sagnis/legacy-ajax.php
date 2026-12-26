@@ -47,7 +47,12 @@ function sagnis_register_legacy_ajax_route() {
 		)
 	);
 }
-add_action( 'rest_api_init', 'sagnis_register_legacy_ajax_route' );
+/**
+ * Register Sagnis's REST compatibility hook after WordPress is loaded.
+ */
+function sagnis_register_legacy_ajax_hooks() {
+	add_action( 'rest_api_init', 'sagnis_register_legacy_ajax_route' );
+}
 
 /**
  * Dispatch a redirected request using WordPress's legacy AJAX contract.
