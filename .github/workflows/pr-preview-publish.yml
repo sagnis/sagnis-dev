@@ -84,8 +84,6 @@ jobs:
       # compatibility version) for its SQLite setup, then `unzip` Sagnis over `/`
       # — `unzip` fetches via UrlResource/fetchWithCorsProxy, and Sagnis's ZIP
       # entries are rooted at `wordpress/...` without a `wp-config.php`.
-       # After `unzip`, runPHP sets the preview title and tagline without relying on
-       # Playground's stock-content reseeding internals.
       blueprint: |
           {
             "$schema": "https://playground.wordpress.net/blueprint-schema.json",
@@ -106,7 +104,7 @@ jobs:
               },
               {
                 "step": "runPHP",
-                 "code": "<?php require_once '/wordpress/wp-load.php'; update_option( 'blogname', 'Sagnis PR Preview' ); update_option( 'blogdescription', 'Just another Sagnis site' );"
+                "code": "<?php require_once '/wordpress/wp-load.php'; update_option( 'blogname', 'Sagnis PR Preview' ); update_option( 'blogdescription', 'Sagnis compatibility preview' );"
               }
             ]
           }
