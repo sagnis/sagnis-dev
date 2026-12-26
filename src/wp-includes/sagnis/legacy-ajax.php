@@ -93,18 +93,6 @@ function sagnis_dispatch_legacy_ajax( $request ) {
 	$_REQUEST    = array_merge( $_REQUEST, $_POST );
 	$_FILES      = array_merge( $_FILES, $file_params );
 
-	if ( isset( $_REQUEST['sagnis_debug_request'] ) ) {
-		wp_send_json(
-			array(
-				'request' => $_REQUEST,
-				'get'     => $_GET,
-				'post'    => $_POST,
-				'params'  => $request->get_params(),
-				'body'    => $request->get_body(),
-			)
-		);
-	}
-
 	send_origin_headers();
 	header( 'Content-Type: text/html; charset=' . get_option( 'blog_charset' ) );
 	header( 'X-Robots-Tag: noindex' );
