@@ -54,7 +54,6 @@ function flush_rewrite_rules( $hard = true ) {
 
 require ABSPATH . 'wp-includes/sagnis/defaults.php';
 
-alpha5_assert( false === apply_filters( 'enable_post_by_email_configuration', true ), 'Post via Email configuration is disabled by default.' );
 alpha5_assert( 'closed' === apply_filters( 'default_option_default_comment_status', 'open', 'default_comment_status' ), 'New comments default to closed.' );
 alpha5_assert( 'closed' === apply_filters( 'default_option_default_ping_status', 'open', 'default_ping_status' ), 'New pingbacks default to closed.' );
 alpha5_assert( 0 === apply_filters( 'default_option_default_pingback_flag', 1, 'default_pingback_flag' ), 'Pingbacks are disabled by default.' );
@@ -69,9 +68,7 @@ do_action( 'init' );
 do_action( 'init' );
 alpha5_assert( 1 === $GLOBALS['rewrite_flushes'], 'Random rewrite rules are flushed only once.' );
 
-add_filter( 'sagnis.post_by_email_enabled', '__return_true', 20 );
 add_filter( 'sagnis.random_content_redirect_enabled', '__return_true', 20 );
-alpha5_assert( true === apply_filters( 'enable_post_by_email_configuration', true ), 'Post via Email can be explicitly re-enabled.' );
 alpha5_assert( true === apply_filters( 'wp_enable_random_content_redirect', true ), 'Random redirects can be explicitly re-enabled.' );
 
 echo 'Sagnis Alpha 5 defaults tests passed (' . $GLOBALS['tests_run'] . " assertions).\n";

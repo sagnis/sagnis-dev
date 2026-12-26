@@ -9,10 +9,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-function sagnis_filter_post_by_email_configuration( $enabled ) {
-	return (bool) apply_filters( 'sagnis.post_by_email_enabled', false ) ? (bool) $enabled : false;
-}
-
 /**
  * Defaults new content to closed comments and pingbacks without changing
  * existing stored options.
@@ -75,7 +71,6 @@ function sagnis_maybe_flush_random_content_rules() {
 	}
 }
 
-add_filter( 'enable_post_by_email_configuration', 'sagnis_filter_post_by_email_configuration' );
 add_filter( 'default_option_default_comment_status', 'sagnis_filter_default_discussion_option', 10, 2 );
 add_filter( 'default_option_default_ping_status', 'sagnis_filter_default_discussion_option', 10, 2 );
 add_filter( 'default_site_option_default_comment_status', 'sagnis_filter_default_discussion_option', 10, 2 );

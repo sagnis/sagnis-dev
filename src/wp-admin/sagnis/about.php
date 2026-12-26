@@ -180,7 +180,7 @@ function sagnis_render_about_body() {
 					<li><?php esc_html_e( 'Default English (en_US) UI with core language packs restored: you can install stock WordPress interface language packs, while Sagnis-specific strings use the sagnis and sagnis-admin text domains and fall back to English where no Sagnis catalog exists yet.' ); ?></li>
 					<li><?php esc_html_e( 'Single-site installs by default: WordPress multisite is not yet the underlying platform.' ); ?></li>
 					<li><?php esc_html_e( 'Controlled native updates: Sagnis builds update natively from verified Ed25519-signed metadata with manual ZIP fallback; automatic background updates stay off unless you opt in.' ); ?></li>
-					<li><?php esc_html_e( 'Alpha 5 default hardening: Post via Email and Update Services are removed, new comments and pingbacks/trackbacks are disabled by default, and Quick Draft and random-content redirects are disabled.' ); ?></li>
+					<li><?php esc_html_e( 'Alpha 5 default hardening: Update Services, new comments, pingbacks/trackbacks, Quick Draft, and random-content redirects are disabled by default.' ); ?></li>
 					<li><?php esc_html_e( 'Signed-update health: Site Health reports whether Ed25519 verification works through native PHP Sodium or the bundled sodium_compat fallback.' ); ?></li>
 				</ul>
 			</div>

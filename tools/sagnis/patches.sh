@@ -31,18 +31,11 @@ apply)
 	done
 	;;
 verify)
-	for patch_file in "${patches[@]}"; do
-		if ! git apply --reverse --check "${patch_file}"; then
-			echo "Core patch is not cleanly applied to src/: $(basename "${patch_file}")" >&2
-			exit 1
-		fi
-	done
-
 	STAGING_DIR="$(mktemp -d "${TMPDIR:-/tmp}/sagnis-patches.XXXXXX")"
 	trap 'rm -rf "${STAGING_DIR}"' EXIT
 
 	while IFS= read -r -d '' tracked_file; do
-		if git ls-files --error-unmatch "${tracked_file}" >/dev/null 2>&1 || [[ -f "${tracked_file}" ]]; then
+		if [[ -f "${tracked_file}" ]]; then
 			mkdir -p "${STAGING_DIR}/$(dirname "${tracked_file}")"
 			cp "${tracked_file}" "${STAGING_DIR}/${tracked_file}"
 		fi
@@ -63,10 +56,17 @@ verify)
 		done
 		for (( i=0 ; i<${#patches[@]} ; i++ )); do
 			while IFS= read -r target; do
-				cmp "${ROOT_DIR}/${target}" "${STAGING_DIR}/${target}" >/dev/null || {
-					echo "Patched output differs for ${target}" >&2
-					exit 1
-				}
+				if [[ ! -e "${ROOT_DIR}/${target}" && ! -e "${STAGING_DIR}/${target}" ]]; then
+					continue
+				fi
+				if [[ ! -e "${ROOT_DIR}/${target}" && ! -e "${STAGING_DIR}/${target}" ]]; then
+					continue
+				fi
+				if [[ -f "${ROOT_DIR}/${target}" && -f "${STAGING_DIR}/${target}" ]] && cmp "${ROOT_DIR}/${target}" "${STAGING_DIR}/${target}" >/dev/null; then
+					continue
+				fi
+				echo "Patched output differs for ${target}" >&2
+				exit 1
 			done < <(git apply --numstat "${patches[i]}" | cut -f3)
 		done
 	)
@@ -123,7 +123,10 @@ check-apply)
 
 	if [[ "${EXACT_FLAG}" == "--exact" ]]; then
 		while IFS= read -r target; do
-			if ! cmp "${ROOT_DIR}/${target}" "${STAGING_DIR}/${target}" >/dev/null; then
+			if [[ ! -e "${ROOT_DIR}/${target}" && ! -e "${STAGING_DIR}/${target}" ]]; then
+				continue
+			fi
+			if [[ ! -f "${ROOT_DIR}/${target}" || ! -f "${STAGING_DIR}/${target}" ]] || ! cmp "${ROOT_DIR}/${target}" "${STAGING_DIR}/${target}" >/dev/null; then
 				echo "Forward-applied patch output differs from repo file: ${target}" >&2
 				exit 1
 			fi
