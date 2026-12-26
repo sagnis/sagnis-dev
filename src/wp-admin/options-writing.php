@@ -37,17 +37,6 @@ if ( apply_filters( 'enable_post_by_email_configuration', true ) ) {
 	);
 }
 
-/** This filter is documented in wp-admin/options-writing.php */
-if ( apply_filters( 'enable_update_services_configuration', true ) ) {
-	get_current_screen()->add_help_tab(
-		array(
-			'id'      => 'options-services',
-			'title'   => __( 'Update Services' ),
-			'content' => '<p>' . __( 'If desired, WordPress will automatically alert various services of your new posts.' ) . '</p>',
-		)
-	);
-}
-
 get_current_screen()->set_help_sidebar(
 	'<p><strong>' . __( 'For more information:' ) . '</strong></p>' .
 	'<p>' . __( '<a href="https://wordpress.org/documentation/article/settings-writing-screen/">Documentation on Writing Settings</a>' ) . '</p>' .
@@ -201,48 +190,6 @@ if ( apply_filters( 'enable_post_by_email_configuration', true ) ) {
 	<?php do_settings_fields( 'writing', 'post_via_email' ); ?>
 </table>
 <?php } ?>
-
-<?php
-/**
- * Filters whether to enable the Update Services section in the Writing settings screen.
- *
- * @since 3.0.0
- *
- * @param bool $enable Whether to enable the Update Services settings area. Default true.
- */
-if ( apply_filters( 'enable_update_services_configuration', true ) ) {
-	?>
-<h2 id="wp-settings-section-update-services" class="title"><?php _e( 'Update Services' ); ?></h2>
-
-	<?php if ( '1' === get_option( 'blog_public' ) ) : ?>
-
-	<p><label for="ping_sites">
-		<?php
-		printf(
-			/* translators: %s: Documentation URL. */
-			__( 'When you publish a new post, WordPress automatically notifies the following site update services. For more about this, see the <a href="%s">Update Services</a> documentation article. Separate multiple service URLs with line breaks.' ),
-			__( 'https://developer.wordpress.org/advanced-administration/wordpress/update-services/' )
-		);
-		?>
-	</label></p>
-
-	<textarea name="ping_sites" id="ping_sites" class="large-text code" rows="3"><?php echo esc_textarea( get_option( 'ping_sites' ) ); ?></textarea>
-
-	<?php else : ?>
-
-	<p>
-		<?php
-		printf(
-			/* translators: 1: Documentation URL, 2: URL to Reading Settings screen. */
-			__( 'WordPress is not notifying any <a href="%1$s">Update Services</a> because of your site&#8217;s <a href="%2$s">visibility settings</a>.' ),
-			__( 'https://developer.wordpress.org/advanced-administration/wordpress/update-services/' ),
-			'options-reading.php'
-		);
-		?>
-	</p>
-
-	<?php endif; ?>
-<?php } // enable_update_services_configuration ?>
 
 <?php do_settings_sections( 'writing' ); ?>
 

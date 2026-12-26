@@ -9,20 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-function sagnis_update_services_enabled() {
-	return (bool) apply_filters( 'sagnis.update_services_enabled', false );
-}
-
 function sagnis_filter_post_by_email_configuration( $enabled ) {
 	return (bool) apply_filters( 'sagnis.post_by_email_enabled', false ) ? (bool) $enabled : false;
-}
-
-function sagnis_filter_update_services_configuration( $enabled ) {
-	return sagnis_update_services_enabled() ? (bool) $enabled : false;
-}
-
-function sagnis_filter_ping_sites( $services ) {
-	return sagnis_update_services_enabled() ? $services : '';
 }
 
 /**
@@ -88,8 +76,6 @@ function sagnis_maybe_flush_random_content_rules() {
 }
 
 add_filter( 'enable_post_by_email_configuration', 'sagnis_filter_post_by_email_configuration' );
-add_filter( 'enable_update_services_configuration', 'sagnis_filter_update_services_configuration' );
-add_filter( 'option_ping_sites', 'sagnis_filter_ping_sites' );
 add_filter( 'default_option_default_comment_status', 'sagnis_filter_default_discussion_option', 10, 2 );
 add_filter( 'default_option_default_ping_status', 'sagnis_filter_default_discussion_option', 10, 2 );
 add_filter( 'default_site_option_default_comment_status', 'sagnis_filter_default_discussion_option', 10, 2 );

@@ -426,7 +426,6 @@ __test_assert( 'WordPress Address (URL)' === sagnis_filter_settings_gettext( 'Wo
 $doc_urls = array(
 	'options-permalink.php' => 'https://wordpress.org/documentation/article/customize-permalinks/',
 	'options-reading.php' => 'https://developer.wordpress.org/advanced-administration/wordpress/feeds/',
-	'options-writing.php' => 'https://developer.wordpress.org/advanced-administration/wordpress/update-services/',
 );
 foreach ( $doc_urls as $screen => $url ) {
 	$GLOBALS['pagenow'] = $screen;
