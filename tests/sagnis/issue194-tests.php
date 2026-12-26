@@ -1,0 +1,37 @@
+<?php
+/**
+ * Legacy admin-ajax compatibility router contract tests (#194).
+ */
+
+$root = dirname( __DIR__, 2 );
+$tests = 0;
+$fail = static function ( $message ) {
+	fwrite( STDERR, "FAIL: {$message}\n" );
+	exit( 1 );
+};
+$check = static function ( $condition, $message ) use ( &$tests, $fail ) {
+	$tests++;
+	if ( ! $condition ) {
+		$fail( $message );
+	}
+};
+
+$router           = (string) file_get_contents( $root . '/src/wp-includes/sagnis/legacy-ajax.php' );
+$source_index     = (string) file_get_contents( $root . '/src/index.php' );
+$production_index = (string) file_get_contents( $root . '/src/_index.php' );
+
+$check( ! is_file( $root . '/src/wp-admin/admin-ajax.php' ), 'admin-ajax.php is no longer a physical file' );
+$check( false !== strpos( $source_index, "require_once ABSPATH . 'wp-includes/sagnis/legacy-ajax.php'" ), 'source front controller loads the compatibility router' );
+$check( false !== strpos( $production_index, "require_once ABSPATH . 'wp-includes/sagnis/legacy-ajax.php'" ), 'production front controller loads the compatibility router' );
+$check( false !== strpos( $router, "header( 'Location: ' . \$target, true, 307 );" ), 'legacy URL uses a method-preserving 307 redirect' );
+$check( false !== strpos( $router, "'../wp-json/sagnis/v1/legacy-ajax'" ), 'redirect target is the versioned Sagnis route' );
+$check( false !== strpos( $router, "add_action( 'rest_api_init', 'sagnis_register_legacy_ajax_route' );" ), 'compatibility route registers on rest_api_init' );
+$check( false !== strpos( $router, "register_rest_route(\n\t\t'sagnis/v1',\n\t\t'/legacy-ajax'" ), 'compatibility route uses the Sagnis v1 namespace' );
+$check( false !== strpos( $router, "'permission_callback' => '__return_true'" ), 'route leaves legacy action permissions to WordPress callbacks' );
+$check( false !== strpos( $router, 'wp_ajax_nopriv_' ), 'guest AJAX hooks remain supported' );
+$check( false !== strpos( $router, 'wp_ajax_' ), 'authenticated third-party AJAX hooks remain supported' );
+$check( false !== strpos( $router, "require_once ABSPATH . 'wp-admin/includes/ajax-actions.php'" ), 'core AJAX callbacks remain loaded' );
+$check( false !== strpos( $router, "wp_die( '0', 400 )" ), 'unknown actions retain the legacy bad-request response' );
+$check( false !== strpos( $router, '$_SERVER[\'QUERY_STRING\']' ), 'query parameters survive the redirect' );
+
+echo "Sagnis issue #194 tests passed ({$tests} assertions).\n";

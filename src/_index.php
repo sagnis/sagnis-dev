@@ -6,6 +6,12 @@
  * @package WordPress
  */
 
+if ( ! defined( 'ABSPATH' ) ) {
+	define( 'ABSPATH', __DIR__ . '/' );
+}
+require_once ABSPATH . 'wp-includes/sagnis/legacy-ajax.php';
+sagnis_maybe_redirect_legacy_ajax();
+
 /**
  * Tells WordPress to load the WordPress theme and output it.
  *

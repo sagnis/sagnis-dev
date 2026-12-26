@@ -31,6 +31,7 @@ require_once __DIR__ . '/sample-data.php';
 require_once __DIR__ . '/editor.php';
 require_once __DIR__ . '/calls-home.php';
 require_once __DIR__ . '/release-check.php';
+require_once __DIR__ . '/legacy-ajax.php';
 
 if ( is_admin() && file_exists( ABSPATH . 'wp-admin/sagnis/bootstrap.php' ) ) {
 	require_once ABSPATH . 'wp-admin/sagnis/bootstrap.php';
