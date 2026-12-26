@@ -11,24 +11,58 @@
  */
 
 /**
- * Redirect the historical admin-ajax URL before WordPress bootstraps.
- *
- * A relative target preserves subdirectory installations. HTTP 307 preserves
- * the original method, body, cookies, and query string.
+ * Prepare the REST compatibility request before WordPress loads plugins.
  */
-function sagnis_maybe_redirect_legacy_ajax() {
+function sagnis_prepare_legacy_ajax_rest_request() {
 	$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '';
 	$path        = (string) parse_url( $request_uri, PHP_URL_PATH );
 
-	if ( ! preg_match( '#/wp-admin/admin-ajax\.php$#', $path ) ) {
+	if ( ! preg_match( '#/wp-json/sagnis/v1/legacy-ajax$#', $path ) ) {
+		return;
+	}
+
+	if ( ! defined( 'DOING_AJAX' ) ) {
+		define( 'DOING_AJAX', true );
+	}
+	if ( ! defined( 'WP_ADMIN' ) ) {
+		define( 'WP_ADMIN', true );
+	}
+}
+
+/**
+ * Mark the request after WordPress has parsed its rewrite/query request.
+ *
+ * @param WP $wp WordPress bootstrap instance.
+ */
+function sagnis_route_legacy_ajax_request( $wp ) {
+	$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '';
+	$path        = (string) parse_url( $request_uri, PHP_URL_PATH );
+
+	if ( preg_match( '#/wp-admin/admin-ajax\.php$#', $path ) ) {
+		$wp->query_vars['sagnis_legacy_ajax'] = 1;
+	}
+}
+
+/**
+ * Redirect the marked request through the REST compatibility route.
+ */
+function sagnis_maybe_redirect_legacy_ajax() {
+	if ( ! get_query_var( 'sagnis_legacy_ajax' ) ) {
 		return;
 	}
 
 	$query_string = isset( $_SERVER['QUERY_STRING'] ) ? str_replace( array( "\r", "\n" ), '', (string) $_SERVER['QUERY_STRING'] ) : '';
 	$query        = '' !== $query_string ? '?' . $query_string : '';
+	if ( ! isset( $_GET['action'] ) && isset( $_POST['action'] ) && is_scalar( $_POST['action'] ) ) {
+		$query .= ( '' === $query ? '?' : '&' ) . 'action=' . rawurlencode( (string) $_POST['action'] );
+	}
 	$target = '../wp-json/sagnis/v1/legacy-ajax' . $query;
 
 	header( 'Cache-Control: no-store, no-cache, must-revalidate, max-age=0' );
+	header( 'Deprecation: true' );
+	header( 'X-Sagnis-Deprecation: admin-ajax.php is deprecated; use /wp-json/sagnis/v1/legacy-ajax' );
+	header( 'Link: <' . $target . '>; rel="successor-version"' );
+	error_log( 'Sagnis: deprecated admin-ajax.php request; use /wp-json/sagnis/v1/legacy-ajax' );
 	header( 'Location: ' . $target, true, 307 );
 	exit;
 }
@@ -47,20 +81,66 @@ function sagnis_register_legacy_ajax_route() {
 		)
 	);
 }
-add_action( 'rest_api_init', 'sagnis_register_legacy_ajax_route' );
+/**
+ * Register Sagnis's REST compatibility hook after WordPress is loaded.
+ */
+function sagnis_register_legacy_ajax_hooks() {
+	add_action( 'rest_api_init', 'sagnis_register_legacy_ajax_route' );
+	add_filter( 'admin_url', 'sagnis_filter_legacy_ajax_url', 10, 2 );
+	add_filter( 'home_url', 'sagnis_filter_legacy_ajax_url', 10, 2 );
+	add_filter( 'site_url', 'sagnis_filter_legacy_ajax_url', 10, 2 );
+	add_filter( 'network_admin_url', 'sagnis_filter_legacy_ajax_url', 10, 2 );
+}
+
+/**
+ * Replace generated legacy AJAX URLs with the direct REST compatibility URL.
+ *
+ * Hard-coded legacy URLs still use the 307 compatibility redirect.
+ *
+ * @param string $url  Generated URL.
+ * @param string $path Requested path.
+ * @return string
+ */
+function sagnis_filter_legacy_ajax_url( $url, $path ) {
+	$path_only = (string) parse_url( (string) $path, PHP_URL_PATH );
+
+	if ( ! preg_match( '#(?:^|/)admin-ajax\.php$#', $path_only ) ) {
+		return $url;
+	}
+
+	$query = (string) parse_url( (string) $path, PHP_URL_QUERY );
+	$url   = rest_url( 'sagnis/v1/legacy-ajax' );
+
+	return '' !== $query ? $url . '?' . $query : $url;
+}
 
 /**
  * Dispatch a redirected request using WordPress's legacy AJAX contract.
  *
  * @return never
  */
-function sagnis_dispatch_legacy_ajax() {
+function sagnis_dispatch_legacy_ajax( $request ) {
 	if ( ! defined( 'DOING_AJAX' ) ) {
 		define( 'DOING_AJAX', true );
 	}
 	if ( ! defined( 'WP_ADMIN' ) ) {
 		define( 'WP_ADMIN', true );
 	}
+
+	/*
+	 * REST requests do not populate the superglobals used by admin-ajax.php.
+	 * Rehydrate them so existing AJAX callbacks receive the same input.
+	 */
+	$body_params = $request instanceof WP_REST_Request ? $request->get_params() : array();
+	if ( $request instanceof WP_REST_Request && '' !== $request->get_body() ) {
+		$raw_body_params = array();
+		parse_str( $request->get_body(), $raw_body_params );
+		$body_params = array_merge( $body_params, $raw_body_params );
+	}
+	$file_params = $request instanceof WP_REST_Request ? $request->get_file_params() : array();
+	$_POST       = array_merge( $_POST, $body_params );
+	$_REQUEST    = array_merge( $_REQUEST, $_POST );
+	$_FILES      = array_merge( $_FILES, $file_params );
 
 	send_origin_headers();
 	header( 'Content-Type: text/html; charset=' . get_option( 'blog_charset' ) );
