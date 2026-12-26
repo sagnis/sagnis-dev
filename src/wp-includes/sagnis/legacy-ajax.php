@@ -24,6 +24,14 @@ function sagnis_maybe_redirect_legacy_ajax() {
 		return;
 	}
 
+	// Match the constants established by the removed admin-ajax.php entrypoint.
+	if ( ! defined( 'DOING_AJAX' ) ) {
+		define( 'DOING_AJAX', true );
+	}
+	if ( ! defined( 'WP_ADMIN' ) ) {
+		define( 'WP_ADMIN', true );
+	}
+
 	$query_string = isset( $_SERVER['QUERY_STRING'] ) ? str_replace( array( "\r", "\n" ), '', (string) $_SERVER['QUERY_STRING'] ) : '';
 	$query        = '' !== $query_string ? '?' . $query_string : '';
 	if ( ! isset( $_GET['action'] ) && isset( $_POST['action'] ) && is_scalar( $_POST['action'] ) ) {
