@@ -26,15 +26,18 @@ bash tools/sagnis/upstream-intake.sh report --tag 7.2.1
 ## Validate a candidate without changing the repository
 
 `prepare-branch` creates a temporary detached checkout of the exact upstream
-tag and applies the current Sagnis patch set using the strict baseline checks:
+tag and applies the current Sagnis patch set to a candidate tree:
 
 ```bash
 bash tools/sagnis/upstream-intake.sh \
-  prepare-branch --tag 7.2.1 --branch main
+  prepare-branch --tag 7.2.1 --branch main \
+  --output-dir /tmp/sagnis-candidate-7.2.1
 ```
 
-The command fails closed if a patch no longer applies or the forward-applied
-output differs from the tracked Sagnis tree. It never writes to a branch.
+The output contains the pristine upstream tree with every Sagnis patch applied
+in order plus `.sagnis-upstream-candidate.json`, recording the upstream tag and
+full commit. The command fails closed on the first patch conflict, refuses to
+overwrite an existing output directory, and never writes to a Git branch.
 
 ## Promotion and release policy
 

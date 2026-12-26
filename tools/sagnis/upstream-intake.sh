@@ -7,13 +7,14 @@ UPSTREAM_REPOSITORY="${UPSTREAM_REPOSITORY:-WordPress/wordpress-develop}"
 BASELINE_FILE="${ROOT_DIR}/wordpress-baseline.json"
 MODE="${1:-probe}"
 TAG=""
+OUTPUT_DIR=""
 
 usage() {
 	cat >&2 <<'EOF'
 Usage:
   upstream-intake.sh probe [--tag <stable-tag>]
   upstream-intake.sh report [--tag <stable-tag>]
-  upstream-intake.sh prepare-branch --tag <stable-tag> [--branch <name>]
+  upstream-intake.sh prepare-branch --tag <stable-tag> [--branch <name>] [--output-dir <directory>]
 
 The tool only reads upstream data and performs local validation. It never
 pushes, merges, creates tags/releases, or invokes the release workflow.
@@ -31,6 +32,11 @@ while [[ $# -gt 0 ]]; do
 	--branch)
 		[[ $# -ge 2 ]] || usage
 		BRANCH="$2"
+		shift 2
+		;;
+	--output-dir)
+		[[ $# -ge 2 ]] || usage
+		OUTPUT_DIR="$2"
 		shift 2
 		;;
 	-h|--help)
@@ -136,13 +142,23 @@ report)
 prepare-branch)
 	[[ -n "${TAG}" ]] || { echo "prepare-branch requires --tag." >&2; exit 1; }
 	WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/sagnis-upstream.XXXXXX")"
+	if [[ -n "${OUTPUT_DIR}" && -e "${OUTPUT_DIR}" ]]; then
+		echo "Candidate output already exists; refusing to overwrite: ${OUTPUT_DIR}" >&2
+		exit 1
+	fi
+	if [[ -z "${OUTPUT_DIR}" ]]; then
+		OUTPUT_DIR="${WORK_DIR}/candidate"
+	else
+		mkdir -p "$(dirname "${OUTPUT_DIR}")"
+	fi
 	trap 'rm -rf "${WORK_DIR}"' EXIT
 	git clone --quiet --filter=blob:none --no-checkout "${UPSTREAM_URL}" "${WORK_DIR}/wordpress-develop"
 	git -C "${WORK_DIR}/wordpress-develop" checkout --quiet --detach "refs/tags/${TAG}"
-	bash "${ROOT_DIR}/tools/sagnis/patches.sh" check-apply "${WORK_DIR}/wordpress-develop" --exact
+	bash "${ROOT_DIR}/tools/sagnis/patches.sh" prepare-candidate "${WORK_DIR}/wordpress-develop" "${OUTPUT_DIR}"
+	printf '%s\n' "${INTAKE_JSON}" > "${OUTPUT_DIR}/.sagnis-upstream-candidate.json"
 	echo "${INTAKE_JSON}"
-	echo "Prepared and validated a pristine ${TAG} tree for ${BRANCH:-local}."
-	echo "No repository or branch changes were made."
+	echo "Generated candidate for ${BRANCH:-local}: ${OUTPUT_DIR}"
+	echo "No Git branch changes were made."
 	;;
 *)
 	usage
