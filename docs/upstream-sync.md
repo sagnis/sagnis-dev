@@ -92,3 +92,17 @@ bash tools/sagnis/validate-upstream-candidate.sh \
 Validation rejects missing Sagnis bootstrap files, the removed physical
 `admin-ajax.php` entrypoint, missing provenance, and unresolved conflict
 markers.
+
+## Rehearse the complete intake matrix
+
+Before enabling any future PR automation, run the full non-published rehearsal:
+
+```bash
+bash tools/sagnis/upstream-rehearsal.sh \
+  --tag 7.2.0 --targets main,alpha,beta,stable
+```
+
+The rehearsal plans the branch matrix, generates one immutable candidate,
+validates it, and emits a report marked `mutations: false` and `published: false`.
+An explicit `--output-dir` can preserve the candidate for inspection; existing
+directories are never overwritten.
