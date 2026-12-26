@@ -1,0 +1,7 @@
+{
+  "7.2.0": {
+    "sha": "616b106293ce00eda335743991c001e58e8f3db3",
+    "digest": "sha256:2e154b7bbd746924678ca38aba4428b1caab61c9d6df7a444d4cc71abb73887c",
+    "ghcrRepo": "WordPress/gutenberg/gutenberg-wp-develop-build"
+  }
+}

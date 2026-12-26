@@ -36,6 +36,20 @@ bash tools/sagnis/upstream-intake.sh \
 The command fails closed if a patch no longer applies or the forward-applied
 output differs from the tracked Sagnis tree. It never writes to a branch.
 
+## Resolve and verify the Gutenberg lock
+
+Gutenberg locks are explicit per WordPress stable tag. A missing lock fails
+closed rather than selecting a mutable `trunk` or release tag:
+
+```bash
+node tools/sagnis/verify-gutenberg-lock.mjs --tag 7.2.0
+```
+
+The verifier checks the pinned source SHA, fetches the anonymous GHCR manifest,
+compares the first layer's immutable `sha256` digest, and cross-checks the
+published source revision annotation when present. `--offline` validates the
+lock format without claiming registry verification.
+
 ## Promotion and release policy
 
 After review, candidate PRs are opened for the applicable branch matrix:
