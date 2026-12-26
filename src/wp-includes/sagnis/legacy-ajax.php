@@ -71,7 +71,7 @@ function sagnis_dispatch_legacy_ajax( $request ) {
 	 * REST requests do not populate the superglobals used by admin-ajax.php.
 	 * Rehydrate them so existing AJAX callbacks receive the same input.
 	 */
-	$body_params = $request instanceof WP_REST_Request ? $request->get_body_params() : array();
+	$body_params = $request instanceof WP_REST_Request ? $request->get_params() : array();
 	$file_params = $request instanceof WP_REST_Request ? $request->get_file_params() : array();
 	$_POST       = array_merge( $_POST, $body_params );
 	$_REQUEST    = array_merge( $_REQUEST, $_POST );

@@ -28,7 +28,7 @@ $check( false !== strpos( $router, "'../wp-json/sagnis/v1/legacy-ajax'" ), 'redi
 $check( false !== strpos( $router, "function sagnis_register_legacy_ajax_hooks()" ), 'compatibility hook registration is deferred until WordPress loads' );
 $check( false !== strpos( (string) file_get_contents( $root . '/src/wp-includes/sagnis/bootstrap.php' ), 'sagnis_register_legacy_ajax_hooks();' ), 'bootstrap registers the compatibility hook after WordPress loads' );
 $check( false !== strpos( $router, "register_rest_route(\n\t\t'sagnis/v1',\n\t\t'/legacy-ajax'" ), 'compatibility route uses the Sagnis v1 namespace' );
-$check( false !== strpos( $router, '$request->get_body_params()' ), 'compatibility route restores REST body parameters for legacy callbacks' );
+$check( false !== strpos( $router, '$request->get_params()' ), 'compatibility route restores REST parameters for legacy callbacks' );
 $check( false !== strpos( $router, "'permission_callback' => '__return_true'" ), 'route leaves legacy action permissions to WordPress callbacks' );
 $check( false !== strpos( $router, 'wp_ajax_nopriv_' ), 'guest AJAX hooks remain supported' );
 $check( false !== strpos( $router, 'wp_ajax_' ), 'authenticated third-party AJAX hooks remain supported' );
