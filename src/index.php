@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 require_once ABSPATH . 'wp-includes/sagnis/legacy-ajax.php';
-sagnis_maybe_redirect_legacy_ajax();
+sagnis_prepare_legacy_ajax_request();
 
 /*
  * Load the actual index.php file if the assets were already built.

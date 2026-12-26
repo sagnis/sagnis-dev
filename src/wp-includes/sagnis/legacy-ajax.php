@@ -11,12 +11,12 @@
  */
 
 /**
- * Redirect the historical admin-ajax URL before WordPress bootstraps.
+ * Prepare a historical admin-ajax request before WordPress bootstraps.
  *
  * A relative target preserves subdirectory installations. HTTP 307 preserves
  * the original method, body, cookies, and query string.
  */
-function sagnis_maybe_redirect_legacy_ajax() {
+function sagnis_prepare_legacy_ajax_request() {
 	$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '';
 	$path        = (string) parse_url( $request_uri, PHP_URL_PATH );
 
@@ -30,6 +30,29 @@ function sagnis_maybe_redirect_legacy_ajax() {
 	}
 	if ( ! defined( 'WP_ADMIN' ) ) {
 		define( 'WP_ADMIN', true );
+	}
+}
+
+/**
+ * Mark the request after WordPress has parsed its rewrite/query request.
+ *
+ * @param WP $wp WordPress bootstrap instance.
+ */
+function sagnis_route_legacy_ajax_request( $wp ) {
+	$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '';
+	$path        = (string) parse_url( $request_uri, PHP_URL_PATH );
+
+	if ( preg_match( '#/wp-admin/admin-ajax\.php$#', $path ) ) {
+		$wp->query_vars['sagnis_legacy_ajax'] = 1;
+	}
+}
+
+/**
+ * Redirect the marked request through the REST compatibility route.
+ */
+function sagnis_maybe_redirect_legacy_ajax() {
+	if ( ! get_query_var( 'sagnis_legacy_ajax' ) ) {
+		return;
 	}
 
 	$query_string = isset( $_SERVER['QUERY_STRING'] ) ? str_replace( array( "\r", "\n" ), '', (string) $_SERVER['QUERY_STRING'] ) : '';

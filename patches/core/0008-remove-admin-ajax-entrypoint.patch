@@ -10,7 +10,7 @@ index cc2a532..f082875 100644
 +	define( 'ABSPATH', __DIR__ . '/' );
 +}
 +require_once ABSPATH . 'wp-includes/sagnis/legacy-ajax.php';
-+sagnis_maybe_redirect_legacy_ajax();
++sagnis_prepare_legacy_ajax_request();
 +
  /**
   * Tells WordPress to load the WordPress theme and output it.
@@ -24,7 +24,7 @@ index 544acab..6f5ccb9 100644
  }
  
 +require_once ABSPATH . 'wp-includes/sagnis/legacy-ajax.php';
-+sagnis_maybe_redirect_legacy_ajax();
++sagnis_prepare_legacy_ajax_request();
 +
  /*
   * Load the actual index.php file if the assets were already built.
