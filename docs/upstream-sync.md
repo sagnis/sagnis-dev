@@ -69,3 +69,23 @@ an upstream patch starts a new Sagnis patch train.
 Conflicts stop the affected candidate and produce an actionable report. They
 must never result in conflict markers, an automatic merge, or an unpublished
 release.
+
+## Plan the branch matrix and validate a candidate
+
+The matrix planner reports which target branches need a candidate and which
+already have an upstream PR. It is intentionally report-only:
+
+```bash
+bash tools/sagnis/upstream-matrix.sh report --tag 7.2.1
+```
+
+Candidate trees are validated before they are used to prepare a reviewed PR:
+
+```bash
+bash tools/sagnis/validate-upstream-candidate.sh \
+  /tmp/sagnis-candidate-7.2.1 7.2.1
+```
+
+Validation rejects missing Sagnis bootstrap files, the removed physical
+`admin-ajax.php` entrypoint, missing provenance, and unresolved conflict
+markers.
