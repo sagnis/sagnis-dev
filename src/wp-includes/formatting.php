@@ -5084,12 +5084,6 @@ function sanitize_option( $option, $value ) {
 			}
 			break;
 
-		case 'ping_sites':
-			$value = explode( "\n", $value );
-			$value = array_filter( array_map( 'trim', $value ) );
-			$value = array_filter( array_map( 'sanitize_url', $value ) );
-			$value = implode( "\n", $value );
-			break;
 
 		case 'gmt_offset':
 			if ( is_numeric( $value ) ) {

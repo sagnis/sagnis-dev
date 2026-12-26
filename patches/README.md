@@ -84,3 +84,5 @@ When updating a direct edit:
    - Preserve CRLF bytes in `wp-config-sample.php` (patch `0005` already preserves it).
 3. Run `bash tools/sagnis/patches.sh verify` and `bash tools/sagnis/patches.sh check-apply /path/to/clean/wordpress-develop --exact` plus `php -l` on touched PHP files.
 4. Any custom `apply_filters()` or `do_action()` tag introduced via a core patch must use the **`sagnis.`** prefix (e.g. `sagnis.replace_about_body`, not `sagnis_replace_about_body`); the same `sagnis.` prefix applies to any Sagnis-defined JavaScript hooks introduced later via `@wordpress/hooks` (`applyFilters` / `doAction`). PHP callback function names keep the `sagnis_` prefix. Update `src/`, patch `+` lines (or full regenerated diff), and the table above together, then verify with `check-apply --exact`.
+
+| `0006-remove-update-services.patch` | Writing settings, ping dispatch, schema, and upgrade files | Removes Update Services and outbound `generic_ping()` notifications while preserving pingbacks, trackbacks, enclosures, and `do_all_pings`. |

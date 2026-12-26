@@ -158,7 +158,6 @@ if ( ! empty( $messages ) ) {
 				'mailserver_url',
 				'mailserver_login',
 				'mailserver_pass',
-				'ping_sites',
 				'permalink_structure',
 				'category_base',
 				'tag_base',
