@@ -59,10 +59,14 @@ verify)
 				if [[ ! -e "${ROOT_DIR}/${target}" && ! -e "${STAGING_DIR}/${target}" ]]; then
 					continue
 				fi
-				[[ -f "${ROOT_DIR}/${target}" && -f "${STAGING_DIR}/${target}" ]] && cmp "${ROOT_DIR}/${target}" "${STAGING_DIR}/${target}" >/dev/null || {
-					echo "Patched output differs for ${target}" >&2
-					exit 1
-				}
+				if [[ ! -e "${ROOT_DIR}/${target}" && ! -e "${STAGING_DIR}/${target}" ]]; then
+					continue
+				fi
+				if [[ -f "${ROOT_DIR}/${target}" && -f "${STAGING_DIR}/${target}" ]] && cmp "${ROOT_DIR}/${target}" "${STAGING_DIR}/${target}" >/dev/null; then
+					continue
+				fi
+				echo "Patched output differs for ${target}" >&2
+				exit 1
 			done < <(git apply --numstat "${patches[i]}" | cut -f3)
 		done
 	)
