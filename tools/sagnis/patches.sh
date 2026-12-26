@@ -176,8 +176,38 @@ rebase-probe)
 	done
 	echo "Rebase probe result: ${ok_count}/${#patches[@]} patches applied cumulatively cleanly (non-gating report)."
 	;;
+prepare-candidate)
+	CLEAN_DIR="${2:-}"
+	OUTPUT_DIR="${3:-}"
+	if [[ -z "${CLEAN_DIR}" || ! -d "${CLEAN_DIR}" || ! -d "${CLEAN_DIR}/src" || -z "${OUTPUT_DIR}" ]]; then
+		echo "Usage: bash tools/sagnis/patches.sh prepare-candidate <clean-upstream-dir> <output-dir>" >&2
+		exit 1
+	fi
+	if [[ -e "${OUTPUT_DIR}" ]]; then
+		echo "Candidate output already exists; refusing to overwrite: ${OUTPUT_DIR}" >&2
+		exit 1
+	fi
+	mkdir -p "${OUTPUT_DIR}"
+	git -C "${CLEAN_DIR}" archive --format=tar HEAD | tar -xf - -C "${OUTPUT_DIR}"
+	if [[ -d "${ROOT_DIR}/src/wp-includes/sagnis" ]]; then
+		mkdir -p "${OUTPUT_DIR}/src/wp-includes"
+		cp -R "${ROOT_DIR}/src/wp-includes/sagnis" "${OUTPUT_DIR}/src/wp-includes/"
+	fi
+	(
+		cd "${OUTPUT_DIR}"
+		for patch_file in "${patches[@]}"; do
+			if ! git apply --check "${patch_file}"; then
+				echo "Patch conflict while generating candidate: $(basename "${patch_file}")" >&2
+				exit 1
+			fi
+			git apply "${patch_file}"
+			echo "Applied to candidate: $(basename "${patch_file}")"
+		done
+	)
+	echo "Generated patched candidate tree: ${OUTPUT_DIR}"
+	;;
 *)
-	echo "Usage: $0 {apply|verify|check-apply <clean-upstream-dir> [--exact]|rebase-probe <upstream-tree-dir>}" >&2
+	echo "Usage: $0 {apply|verify|check-apply <clean-upstream-dir> [--exact]|rebase-probe <upstream-tree-dir>|prepare-candidate <clean-upstream-dir> <output-dir>}" >&2
 	exit 1
 	;;
 esac
