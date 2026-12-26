@@ -31,6 +31,11 @@ $check( false !== strpos( $router, "'../wp-json/sagnis/v1/legacy-ajax'" ), 'redi
 $check( false !== strpos( $router, "function sagnis_register_legacy_ajax_hooks()" ), 'compatibility hook registration is deferred until WordPress loads' );
 $check( false !== strpos( (string) file_get_contents( $root . '/src/wp-includes/sagnis/bootstrap.php' ), 'sagnis_register_legacy_ajax_hooks();' ), 'bootstrap registers the compatibility hook after WordPress loads' );
 $check( false !== strpos( $router, "register_rest_route(\n\t\t'sagnis/v1',\n\t\t'/legacy-ajax'" ), 'compatibility route uses the Sagnis v1 namespace' );
+$check( false !== strpos( $router, "add_filter( 'admin_url', 'sagnis_filter_legacy_ajax_url'" ), 'admin-generated legacy AJAX URLs use the REST route' );
+$check( false !== strpos( $router, "add_filter( 'home_url', 'sagnis_filter_legacy_ajax_url'" ), 'home-generated legacy AJAX URLs use the REST route' );
+$check( false !== strpos( $router, "add_filter( 'site_url', 'sagnis_filter_legacy_ajax_url'" ), 'site-generated legacy AJAX URLs use the REST route' );
+$check( false !== strpos( $router, "add_filter( 'network_admin_url', 'sagnis_filter_legacy_ajax_url'" ), 'network admin legacy AJAX URLs use the REST route' );
+$check( false !== strpos( $router, "return '' !== \$query ? \$url . '?' . \$query : \$url;" ), 'generated legacy AJAX URL filters preserve query strings' );
 $check( false !== strpos( $router, '$request->get_params()' ), 'compatibility route restores REST parameters for legacy callbacks' );
 $check( false !== strpos( $router, 'parse_str( $request->get_body()' ), 'compatibility route parses raw form bodies for legacy callbacks' );
 $check( false !== strpos( $router, "'permission_callback' => '__return_true'" ), 'route leaves legacy action permissions to WordPress callbacks' );

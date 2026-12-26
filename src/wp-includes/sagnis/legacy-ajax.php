@@ -63,6 +63,32 @@ function sagnis_register_legacy_ajax_route() {
  */
 function sagnis_register_legacy_ajax_hooks() {
 	add_action( 'rest_api_init', 'sagnis_register_legacy_ajax_route' );
+	add_filter( 'admin_url', 'sagnis_filter_legacy_ajax_url', 10, 2 );
+	add_filter( 'home_url', 'sagnis_filter_legacy_ajax_url', 10, 2 );
+	add_filter( 'site_url', 'sagnis_filter_legacy_ajax_url', 10, 2 );
+	add_filter( 'network_admin_url', 'sagnis_filter_legacy_ajax_url', 10, 2 );
+}
+
+/**
+ * Replace generated legacy AJAX URLs with the direct REST compatibility URL.
+ *
+ * Hard-coded legacy URLs still use the 307 compatibility redirect.
+ *
+ * @param string $url  Generated URL.
+ * @param string $path Requested path.
+ * @return string
+ */
+function sagnis_filter_legacy_ajax_url( $url, $path ) {
+	$path_only = (string) parse_url( (string) $path, PHP_URL_PATH );
+
+	if ( ! preg_match( '#(?:^|/)admin-ajax\.php$#', $path_only ) ) {
+		return $url;
+	}
+
+	$query = (string) parse_url( (string) $path, PHP_URL_QUERY );
+	$url   = rest_url( 'sagnis/v1/legacy-ajax' );
+
+	return '' !== $query ? $url . '?' . $query : $url;
 }
 
 /**
