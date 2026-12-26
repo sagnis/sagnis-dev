@@ -86,3 +86,5 @@ When updating a direct edit:
 4. Any custom `apply_filters()` or `do_action()` tag introduced via a core patch must use the **`sagnis.`** prefix (e.g. `sagnis.replace_about_body`, not `sagnis_replace_about_body`); the same `sagnis.` prefix applies to any Sagnis-defined JavaScript hooks introduced later via `@wordpress/hooks` (`applyFilters` / `doAction`). PHP callback function names keep the `sagnis_` prefix. Update `src/`, patch `+` lines (or full regenerated diff), and the table above together, then verify with `check-apply --exact`.
 
 | `0007-remove-post-via-email.patch` | Writing settings, POP3 entry points, and related schema/formatting files | Removes the unsupported Post via Email feature while retaining ordinary PHPMailer mail delivery and leaving legacy options untouched for migration/compatibility inspection. |
+
+| `0008-remove-admin-ajax-entrypoint.patch` | Front controllers and `wp-admin/admin-ajax.php` | Removes the physical AJAX entry point; Sagnis routes the historical URL through its compatibility REST dispatcher. |

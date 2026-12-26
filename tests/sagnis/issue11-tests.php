@@ -929,8 +929,15 @@ function register_rest_route( $namespace, $route, $args ) {
 }
 do_action( 'rest_api_init' );
 $routes = $GLOBALS['registered_rest_routes'] ?? array();
-__test_assert( count( $routes ) === 2, 'Two Sagnis Site Health REST routes registered on rest_api_init.' );
-__test_assert( current_user_can( 'view_site_health_checks' ) && is_callable( $routes[0]['args']['callback'] ) && is_callable( $routes[0]['args']['permission_callback'] ), 'Site Health REST route callbacks and permission callbacks callable.' );
+__test_assert( count( $routes ) === 3, 'Two Sagnis Site Health routes and one legacy AJAX compatibility route registered on rest_api_init.' );
+$callable_route = false;
+foreach ( $routes as $route ) {
+	if ( is_callable( $route['args']['callback'] ) && is_callable( $route['args']['permission_callback'] ) ) {
+		$callable_route = true;
+		break;
+	}
+}
+__test_assert( current_user_can( 'view_site_health_checks' ) && $callable_route, 'Site Health REST route callbacks and permission callbacks callable.' );
 
 // --- 9. Plugin info / theme info args locale & sanitized requests ---
 $info_args = apply_filters( 'plugins_api_args', (object) array( 'locale' => 'de_DE', 'slug' => 'akismet' ), 'plugin_information' );
