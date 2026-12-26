@@ -1,0 +1,146 @@
+name: Post-Stable Main Sync
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Stable tag to synchronize into main (for example v1.0.0)
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      already_synced: ${{ steps.verify.outputs.already_synced }}
+      tag_sha: ${{ steps.verify.outputs.tag_sha }}
+      report: ${{ steps.verify.outputs.report }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify Stable release and ancestry
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STABLE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$STABLE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::tag must be a plain Stable tag vX.Y.Z." >&2
+            exit 1
+          fi
+          release="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${STABLE_TAG}")"
+          jq -e '(.draft == false) and (.prerelease == false)' <<<"$release" >/dev/null || {
+            echo "::error::${STABLE_TAG} must be a published, non-prerelease release." >&2
+            exit 1
+          }
+          git fetch --no-tags origin stable alpha beta
+          tag_sha="$(git rev-parse --verify "${STABLE_TAG}^{commit}")"
+          ref_json="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${STABLE_TAG}")"
+          ref_type="$(jq -r '.object.type' <<<"$ref_json")"
+          release_sha="$(jq -r '.object.sha' <<<"$ref_json")"
+          if [[ "$ref_type" == tag ]]; then
+            release_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${release_sha}" --jq .object.sha)"
+          fi
+          [[ "$tag_sha" == "$release_sha" ]] || {
+            echo "::error::tag ref does not resolve to the release commit." >&2
+            exit 1
+          }
+          git merge-base --is-ancestor "$tag_sha" origin/stable || {
+            echo "::error::${STABLE_TAG} is not on stable history." >&2
+            exit 1
+          }
+          {
+            echo "tag_sha=$tag_sha"
+            if git merge-base --is-ancestor "$tag_sha" origin/main; then
+              echo "already_synced=true"
+              echo "main already contains ${STABLE_TAG}; no sync PR is needed." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "already_synced=false"
+            fi
+            echo 'report<<REPORT'
+            echo "## Post-Stable sync report"
+            echo
+            echo "| Branch | Commits not in main |"
+            echo "| --- | ---: |"
+            for branch in alpha beta; do
+              count="$(git rev-list --count "origin/main..origin/${branch}")"
+              echo "| \`${branch}\` | ${count} |"
+            done
+            echo
+            echo "Review Alpha/Beta-only commits explicitly; do not blindly merge experimental work."
+            echo REPORT
+          } >> "$GITHUB_OUTPUT"
+
+  sync:
+    needs: verify
+    if: needs.verify.outputs.already_synced != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out main
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Merge Stable tag into dedicated sync branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STABLE_TAG: ${{ inputs.tag }}
+          TAG_SHA: ${{ needs.verify.outputs.tag_sha }}
+          REPORT: ${{ needs.verify.outputs.report }}
+        run: |
+          set -euo pipefail
+          branch="chore/sync-main-after-${STABLE_TAG}"
+          git fetch --no-tags origin main "$STABLE_TAG"
+          git switch -c "$branch" origin/main
+          if ! git merge --no-ff --no-edit "$TAG_SHA"; then
+            conflicted="$(git diff --name-only --diff-filter=U || true)"
+            git merge --abort
+            {
+              echo "## Sync conflict"
+              echo
+              echo "The merge of \`${STABLE_TAG}\` was aborted. Conflicted files:"
+              echo
+              echo '```text'
+              echo "$conflicted"
+              echo '```'
+              echo
+              echo "Resolve locally in a reviewed sync PR; no remote branch was changed."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if git grep -nE '^(<<<<<<<|=======|>>>>>>>)' -- . ':!.git' >/dev/null; then
+            echo "::error::merge result contains conflict markers." >&2
+            exit 1
+          fi
+          git push --force-with-lease origin "$branch"
+          existing="$(gh pr list --base main --head "$branch" --state open --json number --jq '.[0].number // empty')"
+          if [[ -n "$existing" ]]; then
+            gh pr comment "$existing" --body "$REPORT"
+          else
+            gh pr create --base main --head "$branch" \
+              --title "chore: sync Stable ${STABLE_TAG} into main" \
+              --body "$(cat <<EOF
+            ${REPORT}
+
+            This PR was opened by the manual Post-Stable Main Sync workflow. It never merges itself.
+            After reviewing Alpha/Beta-only commits, merge intentional fixes into main before opening the next version train.
+            EOF
+            )"
+          fi
