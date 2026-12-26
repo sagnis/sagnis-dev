@@ -24,6 +24,7 @@ $check( ! is_file( $root . '/src/wp-admin/admin-ajax.php' ), 'admin-ajax.php is 
 $check( false !== strpos( $source_index, "require_once ABSPATH . 'wp-includes/sagnis/legacy-ajax.php'" ), 'source front controller loads the compatibility router' );
 $check( false !== strpos( $production_index, "require_once ABSPATH . 'wp-includes/sagnis/legacy-ajax.php'" ), 'production front controller loads the compatibility router' );
 $check( false !== strpos( $router, "header( 'Location: ' . \$target, true, 307 );" ), 'legacy URL uses a method-preserving 307 redirect' );
+$check( false !== strpos( $router, "rawurlencode( (string) \$_POST['action'] )" ), 'legacy URL carries the action when the redirect layer drops form bodies' );
 $check( false !== strpos( $router, "'../wp-json/sagnis/v1/legacy-ajax'" ), 'redirect target is the versioned Sagnis route' );
 $check( false !== strpos( $router, "function sagnis_register_legacy_ajax_hooks()" ), 'compatibility hook registration is deferred until WordPress loads' );
 $check( false !== strpos( (string) file_get_contents( $root . '/src/wp-includes/sagnis/bootstrap.php' ), 'sagnis_register_legacy_ajax_hooks();' ), 'bootstrap registers the compatibility hook after WordPress loads' );

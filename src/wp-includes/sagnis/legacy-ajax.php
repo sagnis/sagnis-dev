@@ -26,6 +26,9 @@ function sagnis_maybe_redirect_legacy_ajax() {
 
 	$query_string = isset( $_SERVER['QUERY_STRING'] ) ? str_replace( array( "\r", "\n" ), '', (string) $_SERVER['QUERY_STRING'] ) : '';
 	$query        = '' !== $query_string ? '?' . $query_string : '';
+	if ( ! isset( $_GET['action'] ) && isset( $_POST['action'] ) && is_scalar( $_POST['action'] ) ) {
+		$query .= ( '' === $query ? '?' : '&' ) . 'action=' . rawurlencode( (string) $_POST['action'] );
+	}
 	$target = '../wp-json/sagnis/v1/legacy-ajax' . $query;
 
 	header( 'Cache-Control: no-store, no-cache, must-revalidate, max-age=0' );
