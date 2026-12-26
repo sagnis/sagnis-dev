@@ -11,6 +11,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	define( 'ABSPATH', __DIR__ . '/' );
 }
 
+require_once ABSPATH . 'wp-includes/sagnis/legacy-ajax.php';
+sagnis_prepare_legacy_ajax_rest_request();
+
 /*
  * Load the actual index.php file if the assets were already built.
  * Note: WPINC is not defined yet, it is defined later in wp-settings.php.

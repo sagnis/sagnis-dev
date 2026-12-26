@@ -11,6 +11,25 @@
  */
 
 /**
+ * Prepare the REST compatibility request before WordPress loads plugins.
+ */
+function sagnis_prepare_legacy_ajax_rest_request() {
+	$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '';
+	$path        = (string) parse_url( $request_uri, PHP_URL_PATH );
+
+	if ( ! preg_match( '#/wp-json/sagnis/v1/legacy-ajax$#', $path ) ) {
+		return;
+	}
+
+	if ( ! defined( 'DOING_AJAX' ) ) {
+		define( 'DOING_AJAX', true );
+	}
+	if ( ! defined( 'WP_ADMIN' ) ) {
+		define( 'WP_ADMIN', true );
+	}
+}
+
+/**
  * Mark the request after WordPress has parsed its rewrite/query request.
  *
  * @param WP $wp WordPress bootstrap instance.
@@ -43,6 +62,7 @@ function sagnis_maybe_redirect_legacy_ajax() {
 	header( 'Deprecation: true' );
 	header( 'X-Sagnis-Deprecation: admin-ajax.php is deprecated; use /wp-json/sagnis/v1/legacy-ajax' );
 	header( 'Link: <' . $target . '>; rel="successor-version"' );
+	error_log( 'Sagnis: deprecated admin-ajax.php request; use /wp-json/sagnis/v1/legacy-ajax' );
 	header( 'Location: ' . $target, true, 307 );
 	exit;
 }
