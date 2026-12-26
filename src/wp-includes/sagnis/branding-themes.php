@@ -241,6 +241,61 @@ function sagnis_branding_load_theme_from_disk( $slug ) {
 }
 
 /**
+ * Returns normalized defaults for a built-in branding slug.
+ *
+ * Built-in modes must remain stable when their optional on-disk manifests are
+ * absent from a no-content/custom-content package.
+ *
+ * @param string $slug Built-in slug.
+ * @return array|null
+ */
+function sagnis_branding_builtin_default( $slug ) {
+	if ( 'stock' === $slug ) {
+		return array(
+			'mode'            => 'stock',
+			'slug'            => 'stock',
+			'kind'            => 'stock',
+			'name'            => 'WordPress',
+			'brand_name'      => 'WordPress',
+			'tagline'         => '',
+			'footer_text'     => 'WordPress',
+			'link_url'        => '',
+			'logo_url'        => '',
+			'logo_width'      => 180,
+			'logo_height'     => 64,
+			'favicon_url'     => '',
+			'accent_color'    => '',
+			'stylesheet_url'  => '',
+			'dir'             => sagnis_branding_theme_dir( 'stock' ),
+			'manifest_source' => 'builtin-default',
+		);
+	}
+
+	if ( 'sagnis' === $slug ) {
+		return array(
+			'mode'            => 'sagnis',
+			'slug'            => 'sagnis',
+			'kind'            => 'sagnis',
+			'name'            => 'Sagnis',
+			'brand_name'      => 'Sagnis',
+			'tagline'         => '',
+			'footer_text'     => 'Sagnis',
+			'link_url'        => function_exists( 'home_url' ) ? home_url( '/' ) : '',
+			'logo_url'        => '',
+			'logo_width'      => 180,
+			'logo_height'     => 64,
+			'favicon_url'     => '',
+			'accent_color'    => '',
+			'stylesheet_url'  => '',
+			'dir'             => sagnis_branding_theme_dir( 'sagnis' ),
+			'manifest_source' => 'builtin-default',
+		);
+	}
+
+	return null;
+}
+
+/**
  * Returns validated branding theme data for a slug (default: active mode).
  *
  * Falls back safely to the built-in 'sagnis' theme when the requested mode or
@@ -268,29 +323,20 @@ function sagnis_branding_theme( $slug = '' ) {
 	$cache = isset( $GLOBALS['sagnis_branding_theme_cache'] ) && is_array( $GLOBALS['sagnis_branding_theme_cache'] ) ? $GLOBALS['sagnis_branding_theme_cache'] : array();
 	if ( ! isset( $cache[ $mode ] ) ) {
 		$loaded = sagnis_branding_load_theme_from_disk( $mode );
-		if ( null === $loaded && 'sagnis' !== $mode ) {
+		if ( is_array( $loaded ) ) {
+			$loaded['manifest_source'] = 'disk';
+		} elseif ( 'sagnis' === $mode || 'stock' === $mode ) {
+			$loaded = sagnis_branding_builtin_default( $mode );
+		} elseif ( null === $loaded ) {
 			$mode   = 'sagnis';
 			$loaded = sagnis_branding_load_theme_from_disk( 'sagnis' );
+			if ( is_array( $loaded ) ) {
+				$loaded['manifest_source'] = 'disk';
+			}
 		}
 		if ( null === $loaded ) {
 			// Last-resort built-in fallback if theme.json cannot be read on disk.
-			$loaded = array(
-				'mode'           => 'sagnis',
-				'slug'           => 'sagnis',
-				'kind'           => 'sagnis',
-				'name'           => 'Sagnis',
-				'brand_name'     => 'Sagnis',
-				'tagline'        => '',
-				'footer_text'    => 'Sagnis',
-				'link_url'       => function_exists( 'home_url' ) ? home_url( '/' ) : '',
-				'logo_url'       => '',
-				'logo_width'     => 180,
-				'logo_height'    => 64,
-				'favicon_url'    => '',
-				'accent_color'   => '',
-				'stylesheet_url' => '',
-				'dir'            => sagnis_branding_theme_dir( 'sagnis' ),
-			);
+			$loaded = sagnis_branding_builtin_default( 'sagnis' );
 		}
 		$cache[ $mode ] = $loaded;
 		$GLOBALS['sagnis_branding_theme_cache'] = $cache;
