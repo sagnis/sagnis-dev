@@ -156,7 +156,6 @@ $allowed_options            = array(
 	),
 	'writing'    => array(
 		'default_category',
-		'default_email_category',
 		'default_link_category',
 		'default_post_format',
 	),
@@ -164,20 +163,6 @@ $allowed_options            = array(
 $allowed_options['misc']    = array();
 $allowed_options['options'] = array();
 $allowed_options['privacy'] = array();
-
-/**
- * Filters whether the post-by-email functionality is enabled.
- *
- * @since 3.0.0
- *
- * @param bool $enabled Whether post-by-email configuration is enabled. Default true.
- */
-if ( apply_filters( 'enable_post_by_email_configuration', true ) ) {
-	$allowed_options['writing'][] = 'mailserver_url';
-	$allowed_options['writing'][] = 'mailserver_port';
-	$allowed_options['writing'][] = 'mailserver_login';
-	$allowed_options['writing'][] = 'mailserver_pass';
-}
 
 if ( ! is_utf8_charset() ) {
 	$allowed_options['reading'][] = 'blog_charset';

@@ -292,7 +292,6 @@ parameters:
 		- ../../src/wp-links-opml.php
 		- ../../src/wp-load.php
 		- ../../src/wp-login.php
-		- ../../src/wp-mail.php
 		- ../../src/wp-settings.php
 		- ../../src/wp-signup.php
 		- ../../src/wp-trackback.php
@@ -343,7 +342,6 @@ parameters:
 			- ../../src/wp-includes/class-avif-info.php
 			- ../../src/wp-includes/class-json.php
 			- ../../src/wp-includes/class-phpass.php
-			- ../../src/wp-includes/class-pop3.php
 			- ../../src/wp-includes/class-requests.php
 			- ../../src/wp-includes/class-simplepie.php
 			- ../../src/wp-includes/class-snoopy.php
