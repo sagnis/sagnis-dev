@@ -72,6 +72,11 @@ function sagnis_dispatch_legacy_ajax( $request ) {
 	 * Rehydrate them so existing AJAX callbacks receive the same input.
 	 */
 	$body_params = $request instanceof WP_REST_Request ? $request->get_params() : array();
+	if ( $request instanceof WP_REST_Request && '' !== $request->get_body() ) {
+		$raw_body_params = array();
+		parse_str( $request->get_body(), $raw_body_params );
+		$body_params = array_merge( $body_params, $raw_body_params );
+	}
 	$file_params = $request instanceof WP_REST_Request ? $request->get_file_params() : array();
 	$_POST       = array_merge( $_POST, $body_params );
 	$_REQUEST    = array_merge( $_REQUEST, $_POST );
