@@ -9,6 +9,9 @@ on:
   pull_request:
     branches:
       - main
+      - alpha
+      - beta
+      - stable
 
 concurrency:
   group: pr-preview-build-${{ github.event.pull_request.number }}
