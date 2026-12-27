@@ -115,6 +115,24 @@ function sagnis_resolve_request_site() {
 	if ( ! $network ) {
 		return null;
 	}
+	$GLOBALS['sagnis_current_domain_mapping'] = $selected['mapping'];
+	if ( ! defined( 'COOKIEPATH' ) ) {
+		define( 'COOKIEPATH', $selected['mapping']['path'] );
+	}
+	if ( ! defined( 'SITECOOKIEPATH' ) ) {
+		define( 'SITECOOKIEPATH', $selected['mapping']['path'] );
+	}
+	if ( ! defined( 'ADMIN_COOKIE_PATH' ) ) {
+		define( 'ADMIN_COOKIE_PATH', trailingslashit( $selected['mapping']['path'] ) . 'wp-admin' );
+	}
+	if ( ! defined( 'COOKIE_DOMAIN' ) ) {
+		define( 'COOKIE_DOMAIN', '' );
+	}
+	$scheme = ( ! empty( $_SERVER['HTTPS'] ) && 'off' !== strtolower( (string) $_SERVER['HTTPS'] ) ) ? 'https' : 'http';
+	if ( $host !== strtolower( (string) $selected['mapping']['domain'] ) || $scheme !== $selected['mapping']['scheme'] ) {
+		header( 'Location: ' . $selected['mapping']['scheme'] . '://' . $selected['mapping']['domain'] . (string) ( $_SERVER['REQUEST_URI'] ?? '/' ), true, 301 );
+		exit;
+	}
 	$selected['row']->domain = $selected['mapping']['domain'];
 	$selected['row']->path   = $selected['mapping']['path'];
 	return new WP_Site( $selected['row'] );
