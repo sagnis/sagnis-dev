@@ -932,7 +932,7 @@ $routes = $GLOBALS['registered_rest_routes'] ?? array();
 __test_assert( count( $routes ) === 5, 'Two Sagnis Site Health routes, two domain mapping routes, and one legacy AJAX compatibility route registered on rest_api_init.' );
 $callable_route = false;
 foreach ( $routes as $route ) {
-	if ( is_callable( $route['args']['callback'] ) && is_callable( $route['args']['permission_callback'] ) ) {
+	if ( isset( $route['args']['callback'], $route['args']['permission_callback'] ) && is_callable( $route['args']['callback'] ) && is_callable( $route['args']['permission_callback'] ) ) {
 		$callable_route = true;
 		break;
 	}
