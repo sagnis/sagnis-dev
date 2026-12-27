@@ -367,6 +367,12 @@ function sagnis_initialize_multisite_on_install( $user ) {
 
 	global $wpdb;
 
+	// The callback is intentionally idempotent for installers that fire the
+	// `wp_install` action more than once during a retry.
+	if ( get_option( 'sagnis_multisite_network', false ) ) {
+		return;
+	}
+
 	// Core normally assigns these table names during the multisite bootstrap.
 	// The installer is still single-site for this request, so assign them
 	// explicitly before calling the network population API.
@@ -398,7 +404,7 @@ function sagnis_initialize_multisite_on_install( $user ) {
 		wp_die( esc_html( $network->get_error_message() ) );
 	}
 
-	update_option(
+	$network_saved = update_option(
 		'sagnis_multisite_network',
 		array(
 			'domain' => $domain,
@@ -406,13 +412,16 @@ function sagnis_initialize_multisite_on_install( $user ) {
 		),
 		true
 	);
+	if ( ! $network_saved && ! is_array( get_option( 'sagnis_multisite_network', false ) ) ) {
+		wp_die( esc_html__( 'Sagnis could not save the fresh multisite network settings.' ) );
+	}
 
 	$config_path = file_exists( ABSPATH . 'wp-config.php' )
 		? ABSPATH . 'wp-config.php'
 		: dirname( ABSPATH ) . '/wp-config.php';
 	$config      = file_exists( $config_path ) ? file_get_contents( $config_path ) : false;
 
-	if ( false === $config || false !== strpos( $config, "define( 'MULTISITE'" ) ) {
+	if ( false === $config || preg_match( "/define\s*\(\s*['\"]MULTISITE['\"]/", $config ) ) {
 		return;
 	}
 
