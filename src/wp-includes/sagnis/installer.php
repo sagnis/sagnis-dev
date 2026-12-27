@@ -248,6 +248,7 @@ function sagnis_filter_installer_gettext( $translation, $text ) {
 		'WordPress has been installed. Thank you, and enjoy!' => 'brand',
 		'You appear to have already installed WordPress. To reinstall please clear your old database tables first.' => 'brand',
 		'Welcome to WordPress. Before getting started, you will need to know the following items.' => 'brand',
+		'Set up your database connection' => 'brand',
 		'The name of the database you want to use with WordPress.' => 'brand',
 		'All right, sparky! You&#8217;ve made it through this part of the installation. WordPress can now communicate with your database. If you are ready, time now to&hellip;' => 'brand',
 	);
