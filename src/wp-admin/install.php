@@ -445,6 +445,8 @@ switch ( $step ) {
 
 		if ( false === $error ) {
 			$wpdb->show_errors();
+			// Database drop-ins can supply their own implementation of wp_install().
+			do_action( 'sagnis.before_install_schema' );
 			$result = wp_install( $weblog_title, $user_name, $admin_email, $public, '', wp_slash( $admin_password ), $loaded_language );
 			if ( ! empty( $loaded_language ) && ! empty( $result['user_id'] ) ) {
 				update_user_meta( $result['user_id'], 'locale', $loaded_language );

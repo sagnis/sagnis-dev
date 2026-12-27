@@ -12,6 +12,123 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
+ * Registers the naming policy for an installation's persisted table layout.
+ *
+ * This callback also handles site 1 during the initial, single-site phase of
+ * the installer. Site ID zero remains reserved for early bootstrap.
+ *
+ * @param int $width Minimum width of a site ID in a table prefix.
+ */
+function sagnis_register_site_table_prefix( $width ) {
+	add_filter(
+		'wpdb_blog_prefix',
+		static function ( $prefix, $site_id, $base_prefix ) use ( $width ) {
+			if ( $site_id < 1 ) {
+				return $prefix;
+			}
+
+			return $base_prefix . str_pad( (string) $site_id, $width, '0', STR_PAD_LEFT ) . '_';
+		},
+		10,
+		3
+	);
+}
+
+/**
+ * Reads the layout before touching any site-scoped table.
+ *
+ * The network metadata is also available on hosts such as Playground where
+ * the installer may not be able to persist its generated config file.
+ *
+ * @return int Minimum width, or zero for the legacy layout.
+ */
+function sagnis_get_site_table_width() {
+	global $wpdb;
+
+	if ( defined( 'SAGNIS_SITE_TABLE_WIDTH' ) ) {
+		return (int) SAGNIS_SITE_TABLE_WIDTH;
+	}
+
+	if ( ! isset( $wpdb ) || defined( 'MULTISITE' ) ) {
+		return 0;
+	}
+
+	$sitemeta = $wpdb->base_prefix . 'sitemeta';
+	$suppress = $wpdb->suppress_errors();
+	$width    = $wpdb->get_var(
+		$wpdb->prepare(
+			'SELECT meta_value FROM %i WHERE site_id = 1 AND meta_key = %s ORDER BY meta_id LIMIT 1',
+			$sitemeta,
+			'sagnis_site_table_width'
+		)
+	);
+	$wpdb->suppress_errors( $suppress );
+
+	return (int) $width;
+}
+
+/**
+ * Rebinds site 1 before Core writes or reads its site-scoped tables.
+ */
+function sagnis_bind_primary_site_tables() {
+	global $wpdb, $blog_id;
+
+	$blog_id = 1;
+	$wpdb->set_blog_id( $blog_id );
+}
+
+/**
+ * Chooses and records a layout before WordPress creates the first site.
+ */
+function sagnis_prepare_site_table_layout() {
+	global $wpdb;
+
+	if ( is_multisite() || defined( 'SAGNIS_SITE_TABLE_WIDTH' ) || is_blog_installed() ) {
+		return;
+	}
+
+	/*
+	 * Reserve space for the suffix and its separator within MySQL's
+	 * 64-character identifier limit. The prefix contains ASCII only.
+	 */
+	$max_width = 64 - strlen( $wpdb->base_prefix ) - 1 - max( array_map( 'strlen', $wpdb->tables( 'blog', false ) ) );
+
+	/**
+	 * Filters the minimum site ID width for a fresh Sagnis network.
+	 *
+	 * Register in the early installer bootstrap (for example via a
+	 * preinitialized hook in wp-config.php). This runs only before creating
+	 * the layout; subsequent requests use the persisted width.
+	 *
+	 * @param int $width Default minimum width of five digits.
+	 */
+	$width = apply_filters( 'sagnis.site_table_width', 5 );
+	if ( ! is_int( $width ) || $width < 1 || $width > $max_width ) {
+		wp_die( esc_html__( 'The Sagnis site table width is invalid for this database prefix.' ) );
+	}
+
+	foreach ( $wpdb->tables( 'ms_global' ) as $table => $prefixed_table ) {
+		$wpdb->$table = $prefixed_table;
+	}
+	dbDelta( wp_get_db_schema( 'ms_global' ) );
+
+	if ( ! $wpdb->insert(
+		$wpdb->sitemeta,
+		array(
+			'site_id'    => 1,
+			'meta_key'   => 'sagnis_site_table_width',
+			'meta_value' => $width,
+		)
+	) ) {
+		wp_die( esc_html__( 'Sagnis could not save the site table layout.' ) );
+	}
+
+	define( 'SAGNIS_SITE_TABLE_WIDTH', $width );
+	sagnis_register_site_table_prefix( $width );
+	sagnis_bind_primary_site_tables();
+}
+
+/**
  * Restores multisite constants for a freshly-created Sagnis network.
  *
  * Playground keeps wp-config.php in its virtual filesystem, so a generated
@@ -39,6 +156,16 @@ function sagnis_bootstrap_multisite_constants() {
 }
 
 // This runs before wp-settings.php initializes its multisite branch.
+if ( ( $sagnis_site_table_width = sagnis_get_site_table_width() ) > 0 ) {
+	if ( ! defined( 'SAGNIS_SITE_TABLE_WIDTH' ) ) {
+		define( 'SAGNIS_SITE_TABLE_WIDTH', $sagnis_site_table_width );
+	}
+	sagnis_register_site_table_prefix( $sagnis_site_table_width );
+	if ( ! is_multisite() ) {
+		sagnis_bind_primary_site_tables();
+	}
+}
+unset( $sagnis_site_table_width );
 sagnis_bootstrap_multisite_constants();
 
 require_once __DIR__ . '/i18n.php';
@@ -286,6 +413,9 @@ function sagnis_initialize_multisite_on_install( $user ) {
 		addcslashes( $domain, "\\'" ),
 		addcslashes( $path, "\\'" )
 	);
+	if ( defined( 'SAGNIS_SITE_TABLE_WIDTH' ) ) {
+		$config_constants .= sprintf( "define( 'SAGNIS_SITE_TABLE_WIDTH', %d );\n", SAGNIS_SITE_TABLE_WIDTH );
+	}
 
 	$marker = "/* That's all, stop editing! Happy publishing. */";
 	if ( false !== strpos( $config, $marker ) ) {
@@ -302,4 +432,6 @@ function sagnis_initialize_multisite_on_install( $user ) {
 add_filter( 'gettext', 'sagnis_filter_installer_gettext', 10, 2 );
 add_filter( 'style_loader_tag', 'sagnis_filter_installer_style_loader_tag', 10, 2 );
 add_filter( 'pre_determine_locale', 'sagnis_login_pre_determine_locale', 1 );
+add_action( 'wp_before_install_schema', 'sagnis_prepare_site_table_layout' );
+add_action( 'sagnis.before_install_schema', 'sagnis_prepare_site_table_layout' );
 add_action( 'wp_install', 'sagnis_initialize_multisite_on_install', 100 );
