@@ -11,6 +11,36 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Restores multisite constants for a freshly-created Sagnis network.
+ *
+ * Playground keeps wp-config.php in its virtual filesystem, so a generated
+ * config file is not necessarily visible through the mounted package. The
+ * database marker lets the early Sagnis bootstrap restore the same constants
+ * before wp-settings.php enters its multisite initialization branch.
+ */
+function sagnis_bootstrap_multisite_constants() {
+	if ( defined( 'MULTISITE' ) || ! function_exists( 'get_option' ) ) {
+		return;
+	}
+
+	$network = get_option( 'sagnis_multisite_network', false );
+	if ( ! is_array( $network ) || empty( $network['domain'] ) || empty( $network['path'] ) ) {
+		return;
+	}
+
+	define( 'WP_ALLOW_MULTISITE', true );
+	define( 'MULTISITE', true );
+	define( 'SUBDOMAIN_INSTALL', false );
+	define( 'DOMAIN_CURRENT_SITE', $network['domain'] );
+	define( 'PATH_CURRENT_SITE', $network['path'] );
+	define( 'SITE_ID_CURRENT_SITE', 1 );
+	define( 'BLOG_ID_CURRENT_SITE', 1 );
+}
+
+// This runs before wp-settings.php initializes its multisite branch.
+sagnis_bootstrap_multisite_constants();
+
 require_once __DIR__ . '/i18n.php';
 
 require_once __DIR__ . '/brand-tokens.php';
@@ -94,6 +124,71 @@ function sagnis_filter_installer_gettext( $translation, $text ) {
 }
 
 /**
+ * Returns language-specific strings used before a language pack is loaded.
+ *
+ * The installer language chooser is rendered before the selected package can
+ * be downloaded, so its label and document title cannot use the normal
+ * gettext catalog yet. Keep the small chooser surface localized here and
+ * fall back to English for locales without an explicit Sagnis entry.
+ *
+ * @param string $locale Locale code.
+ * @return array{label:string,title:string}
+ */
+function sagnis_installer_language_chooser_strings( $locale ) {
+	$strings = array(
+		'en_US' => array(
+			'label' => 'Select a default language',
+			'title' => 'Sagnis › Installation',
+		),
+		'lt_LT' => array(
+			'label' => 'Pasirinkite numatytąją kalbą',
+			'title' => 'Sagnis › Diegimas',
+		),
+		'es_ES' => array(
+			'label' => 'Selecciona un idioma predeterminado',
+			'title' => 'Sagnis › Instalación',
+		),
+		'ar'    => array(
+			'label' => 'اختر لغة افتراضية',
+			'title' => 'Sagnis › التثبيت',
+		),
+	);
+
+	return isset( $strings[ $locale ] ) ? $strings[ $locale ] : $strings['en_US'];
+}
+
+/**
+ * Keeps the login request on the site's selected locale before authentication.
+ *
+ * The login screen cannot use get_user_locale() until a user has logged in.
+ * Use the site's persisted WPLANG as the anonymous-request fallback while
+ * still allowing an explicit wp_lang URL or cookie to take precedence in Core.
+ *
+ * @param string|null $locale Short-circuit locale, or null to continue Core's logic.
+ * @return string|null
+ */
+function sagnis_login_pre_determine_locale( $locale ) {
+	if ( ! empty( $locale ) || ! isset( $GLOBALS['pagenow'] ) || 'wp-login.php' !== $GLOBALS['pagenow'] ) {
+		return $locale;
+	}
+
+	if ( ! empty( $_GET['wp_lang'] ) || ! empty( $_COOKIE['wp_lang'] ) || ! function_exists( 'get_option' ) ) {
+		return $locale;
+	}
+
+	$site_locale = get_option( 'WPLANG', '' );
+	if ( empty( $site_locale ) && function_exists( 'get_site_option' ) ) {
+		$site_locale = get_site_option( 'WPLANG', '' );
+	}
+
+	if ( ! is_string( $site_locale ) || '' === $site_locale ) {
+		return $locale;
+	}
+
+	return sanitize_locale_name( $site_locale );
+}
+
+/**
  * Appends the Sagnis stylesheet after core's install style link tag.
  *
  * Core's install.php, setup-config.php, and upgrade.php call
@@ -116,5 +211,95 @@ function sagnis_filter_installer_style_loader_tag( $tag, $handle ) {
 	);
 }
 
+/**
+ * Converts a fresh Sagnis installation into a one-site network.
+ *
+ * Core's installer creates the first site's tables before firing `wp_install`.
+ * At that point the current request is still single-site, so this callback
+ * creates the network tables and main-site records, then persists the
+ * multisite constants for the next request. Existing installations and
+ * already-configured multisite installations are never changed.
+ *
+ * @param WP_User $user The newly-created site administrator.
+ */
+function sagnis_initialize_multisite_on_install( $user ) {
+	if ( is_multisite() || ! $user instanceof WP_User || ! function_exists( 'install_network' ) || ! function_exists( 'populate_network' ) ) {
+		return;
+	}
+
+	global $wpdb;
+
+	// Core normally assigns these table names during the multisite bootstrap.
+	// The installer is still single-site for this request, so assign them
+	// explicitly before calling the network population API.
+	foreach ( $wpdb->tables( 'ms_global' ) as $table => $prefixed_table ) {
+		$wpdb->$table = $prefixed_table;
+	}
+
+	$home = wp_parse_url( get_option( 'home' ) );
+	if ( empty( $home['host'] ) ) {
+		wp_die( esc_html__( 'Sagnis could not determine the installation domain for the multisite network.' ) );
+	}
+
+	$domain = $home['host'];
+	if ( ! empty( $home['port'] ) ) {
+		$domain .= ':' . $home['port'];
+	}
+
+	$path = empty( $home['path'] ) ? '/' : trailingslashit( $home['path'] );
+
+	install_network();
+	$network = populate_network(
+		1,
+		$domain,
+		$user->user_email,
+		get_option( 'blogname' ),
+		$path,
+		false
+	);
+
+	if ( is_wp_error( $network ) ) {
+		wp_die( esc_html( $network->get_error_message() ) );
+	}
+
+	update_option(
+		'sagnis_multisite_network',
+		array(
+			'domain' => $domain,
+			'path'   => $path,
+		),
+		true
+	);
+
+	$config_path = file_exists( ABSPATH . 'wp-config.php' )
+		? ABSPATH . 'wp-config.php'
+		: dirname( ABSPATH ) . '/wp-config.php';
+	$config      = file_exists( $config_path ) ? file_get_contents( $config_path ) : false;
+
+	if ( false === $config || false !== strpos( $config, "define( 'MULTISITE'" ) ) {
+		return;
+	}
+
+	$config_constants = sprintf(
+		"\n/* Sagnis: fresh installations run as a one-site network. */\ndefine( 'WP_ALLOW_MULTISITE', true );\ndefine( 'MULTISITE', true );\ndefine( 'SUBDOMAIN_INSTALL', false );\n\$base = '%s';\ndefine( 'DOMAIN_CURRENT_SITE', '%s' );\ndefine( 'PATH_CURRENT_SITE', '%s' );\ndefine( 'SITE_ID_CURRENT_SITE', 1 );\ndefine( 'BLOG_ID_CURRENT_SITE', 1 );\n",
+		addcslashes( $path, "\\'" ),
+		addcslashes( $domain, "\\'" ),
+		addcslashes( $path, "\\'" )
+	);
+
+	$marker = "/* That's all, stop editing! Happy publishing. */";
+	if ( false !== strpos( $config, $marker ) ) {
+		$config = str_replace( $marker, $config_constants . "\n" . $marker, $config );
+	} else {
+		$config .= $config_constants;
+	}
+
+	if ( false === file_put_contents( $config_path, $config ) ) {
+		wp_die( esc_html__( 'Sagnis could not save the multisite configuration.' ) );
+	}
+}
+
 add_filter( 'gettext', 'sagnis_filter_installer_gettext', 10, 2 );
 add_filter( 'style_loader_tag', 'sagnis_filter_installer_style_loader_tag', 10, 2 );
+add_filter( 'pre_determine_locale', 'sagnis_login_pre_determine_locale', 1 );
+add_action( 'wp_install', 'sagnis_initialize_multisite_on_install', 100 );
