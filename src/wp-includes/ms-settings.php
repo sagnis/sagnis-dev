@@ -44,6 +44,7 @@ require_once ABSPATH . WPINC . '/class-wp-site.php';
 
 /** Multisite loader */
 require_once ABSPATH . WPINC . '/ms-load.php';
+require_once ABSPATH . WPINC . '/sagnis/resolver.php';
 
 /** Default Multisite constants */
 require_once ABSPATH . WPINC . '/ms-default-constants.php';
@@ -58,8 +59,18 @@ ms_subdomain_constants();
 // This block will process a request if the current network or current site objects
 // have not been populated in the global scope through something like `sunrise.php`.
 if ( ! isset( $current_site ) || ! isset( $current_blog ) ) {
-
-	$domain = strtolower( stripslashes( $_SERVER['HTTP_HOST'] ?? '' ) );
+	$sagnis_resolved_site = sagnis_resolve_request_site();
+	if ( false === $sagnis_resolved_site ) {
+		status_header( 404 );
+		exit;
+	} elseif ( $sagnis_resolved_site instanceof WP_Site ) {
+		$current_blog = $sagnis_resolved_site;
+		$current_site = WP_Network::get_instance( (int) $current_blog->site_id );
+		$domain       = $current_blog->domain;
+		$path         = $current_blog->path;
+	}
+	if ( ! ( $sagnis_resolved_site instanceof WP_Site ) ) {
+		$domain = strtolower( stripslashes( $_SERVER['HTTP_HOST'] ?? '' ) );
 	if ( str_ends_with( $domain, ':80' ) ) {
 		$domain               = substr( $domain, 0, -3 );
 		$_SERVER['HTTP_HOST'] = substr( $_SERVER['HTTP_HOST'], 0, -3 );
@@ -84,7 +95,9 @@ if ( ! isset( $current_site ) || ! isset( $current_blog ) ) {
 		header( 'Location: ' . $bootstrap_result );
 		exit;
 	}
-	unset( $bootstrap_result );
+		unset( $bootstrap_result );
+	}
+	unset( $sagnis_resolved_site );
 
 	$blog_id = $current_blog->blog_id;
 	$public  = $current_blog->public;
