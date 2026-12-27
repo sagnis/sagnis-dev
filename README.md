@@ -17,6 +17,7 @@ This repository contains the Sagnis-owned **WordPress `7.2.0` source baseline** 
 Sagnis development happens on GitHub in this repository (no WordPress Trac ticket is required for Sagnis issues or pull requests):
 
 - **Report a bug:** open a [bug report](https://github.com/sagnis/sagnis-dev/issues/new?template=bug_report.md) with Sagnis version/Build ID, WordPress compatibility version, environment, reproduction steps, and whether it also happens on unmodified WordPress.
+- **Check plugin compatibility:** see the [plugin and drop-in compatibility list](docs/plugin-compatibility.md) for Sagnis issues and upstream Multisite restrictions.
 - **Request a feature:** open a [feature request](https://github.com/sagnis/sagnis-dev/issues/new?template=feature_request.md) describing the problem/use case and why plugins or existing hooks cannot deliver it.
 - **Upstream WordPress bugs:** non-security core defects that reproduce on unmodified WordPress can be tracked via our [Upstream WordPress issue candidate](https://github.com/sagnis/sagnis-dev/issues/new?template=upstream.md) template (`upstream` label) for coordinated Trac forwarding.
 - **Security vulnerabilities:** report privately via [GitHub Security Advisories](https://github.com/sagnis/sagnis-dev/security/advisories/new), never in public issues or PRs. See [SECURITY.md](SECURITY.md).
