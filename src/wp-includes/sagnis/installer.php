@@ -78,6 +78,17 @@ function sagnis_bind_primary_site_tables() {
 }
 
 /**
+ * Assigns network table names when Core started the request in single-site mode.
+ */
+function sagnis_bind_network_tables() {
+	global $wpdb;
+
+	foreach ( $wpdb->tables( 'ms_global' ) as $table => $prefixed_table ) {
+		$wpdb->$table = $prefixed_table;
+	}
+}
+
+/**
  * Chooses and records a layout before WordPress creates the first site.
  */
 function sagnis_prepare_site_table_layout() {
@@ -107,9 +118,7 @@ function sagnis_prepare_site_table_layout() {
 		wp_die( esc_html__( 'The Sagnis site table width is invalid for this database prefix.' ) );
 	}
 
-	foreach ( $wpdb->tables( 'ms_global' ) as $table => $prefixed_table ) {
-		$wpdb->$table = $prefixed_table;
-	}
+	sagnis_bind_network_tables();
 	dbDelta( wp_get_db_schema( 'ms_global' ) );
 
 	if ( ! $wpdb->insert(
@@ -146,6 +155,7 @@ function sagnis_bootstrap_multisite_constants() {
 		return;
 	}
 
+	sagnis_bind_network_tables();
 	define( 'WP_ALLOW_MULTISITE', true );
 	define( 'MULTISITE', true );
 	define( 'SUBDOMAIN_INSTALL', false );
@@ -359,9 +369,7 @@ function sagnis_initialize_multisite_on_install( $user ) {
 	// Core normally assigns these table names during the multisite bootstrap.
 	// The installer is still single-site for this request, so assign them
 	// explicitly before calling the network population API.
-	foreach ( $wpdb->tables( 'ms_global' ) as $table => $prefixed_table ) {
-		$wpdb->$table = $prefixed_table;
-	}
+	sagnis_bind_network_tables();
 
 	$home = wp_parse_url( get_option( 'home' ) );
 	if ( empty( $home['host'] ) ) {
