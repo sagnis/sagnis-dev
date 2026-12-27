@@ -20,6 +20,7 @@ $setup     = (string) file_get_contents( $root . '/src/wp-admin/setup-config.php
 $installer = (string) file_get_contents( $root . '/src/wp-includes/sagnis/installer.php' );
 
 $check( false !== strpos( $setup, "wp_nonce_field( 'sagnis_setup_config'" ), 'database form includes a Sagnis nonce' );
+$check( false !== strpos( $setup, 'value="sagnis_"' ), 'database setup defaults to the Sagnis table prefix' );
 $check( false !== strpos( $setup, "wp_verify_nonce( \$setup_nonce, 'sagnis_setup_config' )" ), 'database submission verifies the Sagnis nonce' );
 $check( false !== strpos( $setup, "function sagnis_setup_config_post_value( \$key, \$trim = true )" ), 'database fields use a dedicated request-value helper' );
 $check( false !== strpos( $setup, "sagnis_setup_config_post_value( 'pwd', false )" ), 'database passwords are not trimmed' );

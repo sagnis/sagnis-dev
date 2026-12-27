@@ -19,7 +19,7 @@ let wpConfigOriginal;
 // The prefix used to trick WP into "not installed" mode. Kept as a single
 // constant since it has to stay in sync between the config rewrite and the
 // cleanup query below.
-const TEST_TABLE_PREFIX = 'wp_e2e_';
+const TEST_TABLE_PREFIX = 'sagnis_e2e_';
 
 /**
  * Drops any tables left over under TEST_TABLE_PREFIX.
@@ -73,7 +73,7 @@ test.describe( 'WordPress installation process', () => {
 
 		// Changing the table prefix tricks WP into new install mode.
 		const wpConfigPatched = wpConfigOriginal.replace(
-			`$table_prefix = 'wp_';`,
+			`$table_prefix = 'sagnis_';`,
 			`$table_prefix = '${ TEST_TABLE_PREFIX }';`
 		);
 
