@@ -49,6 +49,30 @@ supports per-site activation, not network-wide use. [Jetpack](https://jetpack.co
 supports Multisite, but VaultPress Backup, Scan, and its Web Application
 Firewall do not. Keep these limits scoped to the affected feature or mode.
 
+## Compatibility issue resolution criteria
+
+When a compatibility issue is confirmed, use the following order of
+preference:
+
+1. **Fix it in Sagnis without a core patch.** Prefer Sagnis-owned hooks,
+   filters, compatibility layers, or other isolated changes that preserve
+   upstream behavior. This is the preferred solution.
+2. **Fix it upstream in the affected plugin or drop-in.** Any upstream change
+   must be genuinely useful to that project’s users, not a Sagnis-specific
+   workaround. Keep the change as small as practical, make a serious effort to
+   limit performance impact, and do not break compatibility with supported
+   WordPress versions.
+3. **Do both when appropriate.** If an upstream fix is the durable solution but
+   sites need an immediate Sagnis workaround, carry the lightest compatible
+   Sagnis fix while the upstream change is pending. Remove or retire the Sagnis
+   workaround once the upstream fix is available and the supported versions no
+   longer require it.
+4. **Patch WordPress core only as a last resort.** A core patch is allowed only
+   when neither a Sagnis-owned compatibility layer nor an upstream plugin/drop-in
+   fix can solve the issue without unacceptable behavior or compatibility
+   regressions. Document why the alternatives were ruled out, keep the patch
+   minimal and reviewable, and add coverage for the affected upstream behavior.
+
 ## Updating the list
 
 For a Sagnis issue, link a [bug report](https://github.com/sagnis/sagnis-dev/issues/new?template=bug_report.md)
