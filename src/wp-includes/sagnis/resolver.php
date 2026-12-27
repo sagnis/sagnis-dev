@@ -47,6 +47,7 @@ function sagnis_resolver_path() {
 function sagnis_resolver_mapping( $site_id ) {
 	global $wpdb;
 	$table = $wpdb->base_prefix . 'blogmeta';
+	$suppress = $wpdb->suppress_errors();
 	$value = $wpdb->get_var(
 		$wpdb->prepare(
 			"SELECT meta_value FROM {$table} WHERE blog_id = %d AND meta_key = %s ORDER BY meta_id DESC LIMIT 1",
@@ -54,6 +55,7 @@ function sagnis_resolver_mapping( $site_id ) {
 			'sagnis_domain_mapping'
 		)
 	);
+	$wpdb->suppress_errors( $suppress );
 	if ( ! is_string( $value ) || '' === $value ) {
 		return false;
 	}
@@ -111,7 +113,7 @@ function sagnis_resolve_request_site() {
 	}
 
 	$selected = $candidates[0];
-	$network  = WP_Network::get_by_path( $host, $selected['mapping']['path'], null );
+	$network  = WP_Network::get_instance( (int) $selected['row']->site_id );
 	if ( ! $network ) {
 		return null;
 	}
