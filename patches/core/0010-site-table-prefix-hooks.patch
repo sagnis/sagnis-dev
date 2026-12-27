@@ -1,0 +1,73 @@
+diff --git a/src/wp-admin/includes/upgrade.php b/src/wp-admin/includes/upgrade.php
+index 7923315..db2f97f 100644
+--- a/src/wp-admin/includes/upgrade.php
++++ b/src/wp-admin/includes/upgrade.php
+@@ -62,6 +62,12 @@ if ( ! function_exists( 'wp_install' ) ) :
+ 
+ 		wp_check_mysql_version();
+ 		wp_cache_flush();
++
++		/**
++		 * Fires before the initial site database schema is created.
++		 */
++		do_action( 'wp_before_install_schema' );
++
+ 		make_db_current_silent();
+ 
+ 		/*
+diff --git a/src/wp-admin/install.php b/src/wp-admin/install.php
+index d25b820..3409456 100644
+--- a/src/wp-admin/install.php
++++ b/src/wp-admin/install.php
+@@ -445,6 +445,8 @@ switch ( $step ) {
+ 
+ 		if ( false === $error ) {
+ 			$wpdb->show_errors();
++			// Database drop-ins can supply their own implementation of wp_install().
++			do_action( 'sagnis.before_install_schema' );
+ 			$result = wp_install( $weblog_title, $user_name, $admin_email, $public, '', wp_slash( $admin_password ), $loaded_language );
+ 			if ( ! empty( $loaded_language ) && ! empty( $result['user_id'] ) ) {
+ 				update_user_meta( $result['user_id'], 'locale', $loaded_language );
+diff --git a/src/wp-includes/class-wpdb.php b/src/wp-includes/class-wpdb.php
+index 5f5c05b..6ba58e0 100644
+--- a/src/wp-includes/class-wpdb.php
++++ b/src/wp-includes/class-wpdb.php
+@@ -1088,21 +1088,25 @@ class wpdb {
+ 	 * @return string Blog prefix.
+ 	 */
+ 	public function get_blog_prefix( $blog_id = null ) {
+-		if ( is_multisite() ) {
+-			if ( null === $blog_id ) {
+-				$blog_id = $this->blogid;
+-			}
++		$blog_id = (int) ( $blog_id ?? $this->blogid );
++		$prefix  = $this->base_prefix;
+ 
+-			$blog_id = (int) $blog_id;
+-
+-			if ( defined( 'MULTISITE' ) && ( 0 === $blog_id || 1 === $blog_id ) ) {
+-				return $this->base_prefix;
+-			} else {
+-				return $this->base_prefix . $blog_id . '_';
+-			}
+-		} else {
+-			return $this->base_prefix;
++		if ( is_multisite() && ( ! defined( 'MULTISITE' ) || ( 0 !== $blog_id && 1 !== $blog_id ) ) ) {
++			$prefix .= $blog_id . '_';
+ 		}
++
++		/**
++		 * Filters the table prefix for a site.
++		 *
++		 * This can run before plugins load and before the current site is known.
++		 * Callbacks must not query site tables or resolve another site prefix.
++		 * Global tables continue to use the base prefix.
++		 *
++		 * @param string $prefix      Default site table prefix.
++		 * @param int    $blog_id     Site ID, or zero before site resolution.
++		 * @param string $base_prefix Installation-wide table prefix.
++		 */
++		return apply_filters( 'wpdb_blog_prefix', $prefix, $blog_id, $this->base_prefix );
+ 	}
+ 
+ 	/**
