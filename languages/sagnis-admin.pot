@@ -40,6 +40,14 @@ msgstr ""
 msgid "About Sagnis"
 msgstr ""
 
+#: src/wp-includes/sagnis/site-health.php:66
+msgid "All-in-One WP Migration uses an unpadded secondary-site table prefix, which does not match this fresh Sagnis network. Do not export or restore a Multisite network until the plugin edition is verified or its prefix helper is updated."
+msgstr ""
+
+#: src/wp-includes/sagnis/site-health.php:44
+msgid "All-in-One WP Migration was not detected on a padded Sagnis Multisite network."
+msgstr ""
+
 #: src/wp-includes/sagnis/versioning.php:312
 msgid "Alpha"
 msgstr ""
@@ -127,6 +135,10 @@ msgstr ""
 msgid "Choose how quickly you want new Sagnis features."
 msgstr ""
 
+#: src/wp-includes/sagnis/site-health.php:43 src/wp-includes/sagnis/site-health.php:56 src/wp-includes/sagnis/site-health.php:65
+msgid "Compatibility"
+msgstr ""
+
 #: sagnis-catalog-override
 msgid "Core Constants"
 msgstr ""
@@ -189,11 +201,11 @@ msgstr ""
 msgid "Downloaded package size does not match the signed manifest. Installation aborted before unpacking."
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:56
+#: src/wp-includes/sagnis/site-health.php:99
 msgid "Ed25519 verification is not working because PHP Sodium and the bundled sodium_compat library are unavailable or failing. Sagnis will not download or install a build without successful signature verification."
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:44
+#: src/wp-includes/sagnis/site-health.php:87
 msgid "Ed25519 verification is working through PHP Sodium or the bundled sodium_compat library. Signed Sagnis builds can be verified before installation."
 msgstr ""
 
@@ -282,6 +294,18 @@ msgstr ""
 
 #: src/wp-includes/sagnis/release-check.php:668
 msgid "Manual update: obtain the verified release ZIP and SHA-256 checksum from your release provider before uploading."
+msgstr ""
+
+#: src/wp-includes/sagnis/site-health.php:41
+msgid "Migration-plugin prefix check is not applicable"
+msgstr ""
+
+#: src/wp-includes/sagnis/site-health.php:54
+msgid "Migration-plugin table prefixes match Sagnis"
+msgstr ""
+
+#: src/wp-includes/sagnis/site-health.php:63
+msgid "Migration-plugin table prefixes need verification"
 msgstr ""
 
 #: sagnis-catalog-override
@@ -457,11 +481,15 @@ msgstr ""
 msgid "Sagnis is an enhancement layer on top of WordPress Core: it keeps familiar publishing tools while removing dashboard clutter and unnecessary background requests. Core updates install Ed25519-signed builds from your selected channel (native or manual verified ZIP fallback), and plugin and theme updates work normally. Learn what changes and why on the <a href=\"https://example.test/wp-admin/about.php\">About Sagnis</a> screen (or click the &#8220;Help&#8221; tab above for screen-specific help)."
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:38
+#: src/wp-includes/sagnis/site-health.php:25
+msgid "Sagnis migration-plugin table prefix compatibility"
+msgstr ""
+
+#: src/wp-includes/sagnis/site-health.php:81
 msgid "Sagnis signed updates are available"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:50
+#: src/wp-includes/sagnis/site-health.php:93
 msgid "Sagnis signed updates are unavailable"
 msgstr ""
 
@@ -481,7 +509,7 @@ msgstr ""
 msgid "Save channel"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:41 src/wp-includes/sagnis/site-health.php:53
+#: src/wp-includes/sagnis/site-health.php:84 src/wp-includes/sagnis/site-health.php:96
 msgid "Security"
 msgstr ""
 
@@ -546,6 +574,10 @@ msgstr ""
 
 #: src/wp-includes/sagnis/release-check.php:586
 msgid "The current target build is restricted by signed release policy (yanked build or minimum-safe policy) and is not offered."
+msgstr ""
+
+#: src/wp-includes/sagnis/site-health.php:57
+msgid "The detected migration plugin returned the padded Sagnis prefix for a secondary site."
 msgstr ""
 
 #: src/wp-includes/sagnis/core-upgrader.php:706
