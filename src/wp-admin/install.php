@@ -448,6 +448,9 @@ switch ( $step ) {
 			// Database drop-ins can supply their own implementation of wp_install().
 			do_action( 'sagnis.before_install_schema' );
 			$result = wp_install( $weblog_title, $user_name, $admin_email, $public, '', wp_slash( $admin_password ), $loaded_language );
+			if ( ! empty( $result['user_id'] ) && function_exists( 'sagnis_initialize_multisite_on_install' ) ) {
+				sagnis_initialize_multisite_on_install( new WP_User( $result['user_id'] ), true );
+			}
 			if ( ! empty( $loaded_language ) && ! empty( $result['user_id'] ) ) {
 				update_user_meta( $result['user_id'], 'locale', $loaded_language );
 			}

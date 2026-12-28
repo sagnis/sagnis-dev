@@ -159,6 +159,13 @@ function sagnis_bootstrap_multisite_constants() {
 	}
 
 	$network = get_option( 'sagnis_multisite_network', false );
+	if ( ! is_array( $network ) && function_exists( 'is_blog_installed' ) && is_blog_installed() && function_exists( 'sagnis_initialize_multisite_on_install' ) ) {
+		$user_id = $wpdb->get_var( "SELECT ID FROM {$wpdb->users} ORDER BY ID ASC LIMIT 1" );
+		if ( $user_id ) {
+			sagnis_initialize_multisite_on_install( new WP_User( $user_id ), true );
+			$network = get_option( 'sagnis_multisite_network', false );
+		}
+	}
 	if ( ! is_array( $network ) || empty( $network['domain'] ) || empty( $network['path'] ) ) {
 		return;
 	}
@@ -368,12 +375,73 @@ function sagnis_filter_installer_style_loader_tag( $tag, $handle ) {
  *
  * @param WP_User $user The newly-created site administrator.
  */
-function sagnis_initialize_multisite_on_install( $user ) {
-	if ( is_multisite() || ! $user instanceof WP_User || ! function_exists( 'install_network' ) || ! function_exists( 'populate_network' ) ) {
+function sagnis_repair_install_user_capabilities( $user_id ) {
+	global $wpdb;
+
+	$site_prefix = $wpdb->get_blog_prefix( 1 );
+	$cap_key     = $site_prefix . 'capabilities';
+	$level_key   = $site_prefix . 'user_level';
+	$legacy_keys = array_unique(
+		array(
+			$cap_key,
+			$wpdb->prefix . 'capabilities',
+			$wpdb->base_prefix . 'capabilities',
+		)
+	);
+	$placeholders = implode( ', ', array_fill( 0, count( $legacy_keys ), '%s' ) );
+	$rows         = $wpdb->get_results(
+		$wpdb->prepare(
+			"SELECT meta_key, meta_value FROM {$wpdb->usermeta} WHERE user_id = %d AND meta_key IN ( {$placeholders} )",
+			array_merge( array( (int) $user_id ), $legacy_keys )
+		)
+	);
+	$capabilities = array( 'administrator' => true );
+	foreach ( (array) $rows as $row ) {
+		$value = maybe_unserialize( $row->meta_value );
+		if ( is_array( $value ) && ! empty( $value ) ) {
+			$capabilities = $value;
+			break;
+		}
+	}
+
+	$wpdb->delete( $wpdb->usermeta, array( 'user_id' => (int) $user_id, 'meta_key' => $cap_key ), array( '%d', '%s' ) );
+	$wpdb->insert(
+		$wpdb->usermeta,
+		array(
+			'user_id'    => (int) $user_id,
+			'meta_key'   => $cap_key,
+			'meta_value' => maybe_serialize( $capabilities ),
+		),
+		array( '%d', '%s', '%s' )
+	);
+
+	$wpdb->delete( $wpdb->usermeta, array( 'user_id' => (int) $user_id, 'meta_key' => $level_key ), array( '%d', '%s' ) );
+	$wpdb->insert(
+		$wpdb->usermeta,
+		array(
+			'user_id'    => (int) $user_id,
+			'meta_key'   => $level_key,
+			'meta_value' => '10',
+		),
+		array( '%d', '%s', '%s' )
+	);
+}
+
+function sagnis_initialize_multisite_on_install( $user, $allow_sqlite = false ) {
+	if ( is_multisite() || ! $user instanceof WP_User ) {
 		return;
 	}
 
 	global $wpdb;
+	if ( ! function_exists( 'install_network' ) || ! function_exists( 'populate_network' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/network.php';
+	}
+	if ( ! function_exists( 'install_network' ) || ! function_exists( 'populate_network' ) ) {
+		return;
+	}
+	if ( is_array( get_option( 'sagnis_multisite_network', false ) ) ) {
+		return;
+	}
 
 	/*
 	 * WordPress Playground's SQLite driver does not support the network
@@ -381,7 +449,17 @@ function sagnis_initialize_multisite_on_install( $user ) {
 	 * progress. Leave that install single-site; the supported activation path
 	 * can enable the one-site network after the schema exists.
 	 */
-	if ( class_exists( 'WP_SQLite_DB' ) && $wpdb instanceof WP_SQLite_DB ) {
+	if ( class_exists( 'WP_SQLite_DB' ) && $wpdb instanceof WP_SQLite_DB && ! $allow_sqlite ) {
+		register_shutdown_function(
+			static function () use ( $user ) {
+				$previous_installing = wp_installing( false );
+				try {
+					sagnis_initialize_multisite_on_install( $user, true );
+				} finally {
+					wp_installing( $previous_installing );
+				}
+			}
+		);
 		return;
 	}
 
@@ -415,6 +493,9 @@ function sagnis_initialize_multisite_on_install( $user ) {
 	if ( is_wp_error( $network ) ) {
 		wp_die( esc_html( $network->get_error_message() ) );
 	}
+
+	sagnis_bind_primary_site_tables();
+	sagnis_repair_install_user_capabilities( $user->ID );
 
 	update_option(
 		'sagnis_multisite_network',
@@ -462,3 +543,24 @@ add_filter( 'pre_determine_locale', 'sagnis_login_pre_determine_locale', 1 );
 add_action( 'wp_before_install_schema', 'sagnis_prepare_site_table_layout' );
 add_action( 'sagnis.before_install_schema', 'sagnis_prepare_site_table_layout' );
 add_action( 'wp_install', 'sagnis_initialize_multisite_on_install', 100 );
+add_action(
+	'init',
+	static function () {
+		if ( ! function_exists( 'is_multisite' ) || is_multisite() || ! function_exists( 'is_blog_installed' ) || ! is_blog_installed() || ! function_exists( 'get_users' ) ) {
+			return;
+		}
+
+		$users = get_users(
+			array(
+				'number'  => 1,
+				'fields'  => 'all',
+				'orderby' => 'ID',
+				'order'   => 'ASC',
+			)
+		);
+		if ( ! empty( $users[0] ) ) {
+			sagnis_initialize_multisite_on_install( $users[0], true );
+		}
+	},
+	0
+);
