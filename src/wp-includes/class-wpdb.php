@@ -1088,21 +1088,25 @@ class wpdb {
 	 * @return string Blog prefix.
 	 */
 	public function get_blog_prefix( $blog_id = null ) {
-		if ( is_multisite() ) {
-			if ( null === $blog_id ) {
-				$blog_id = $this->blogid;
-			}
+		$blog_id = (int) ( $blog_id ?? $this->blogid );
+		$prefix  = $this->base_prefix;
 
-			$blog_id = (int) $blog_id;
-
-			if ( defined( 'MULTISITE' ) && ( 0 === $blog_id || 1 === $blog_id ) ) {
-				return $this->base_prefix;
-			} else {
-				return $this->base_prefix . $blog_id . '_';
-			}
-		} else {
-			return $this->base_prefix;
+		if ( is_multisite() && ( ! defined( 'MULTISITE' ) || ( 0 !== $blog_id && 1 !== $blog_id ) ) ) {
+			$prefix .= $blog_id . '_';
 		}
+
+		/**
+		 * Filters the table prefix for a site.
+		 *
+		 * This can run before plugins load and before the current site is known.
+		 * Callbacks must not query site tables or resolve another site prefix.
+		 * Global tables continue to use the base prefix.
+		 *
+		 * @param string $prefix      Default site table prefix.
+		 * @param int    $blog_id     Site ID, or zero before site resolution.
+		 * @param string $base_prefix Installation-wide table prefix.
+		 */
+		return apply_filters( 'wpdb_blog_prefix', $prefix, $blog_id, $this->base_prefix );
 	}
 
 	/**

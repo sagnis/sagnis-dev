@@ -133,6 +133,33 @@ function setup_config_display_header( $body_classes = array() ) {
 } // End function setup_config_display_header();
 
 /**
+ * Reads a setup-config form value without coercing arrays or altering passwords.
+ *
+ * @param string $key   Request key.
+ * @param bool   $trim  Whether to trim surrounding whitespace.
+ * @return string
+ */
+function sagnis_setup_config_post_value( $key, $trim = true ) {
+	$value = isset( $_POST[ $key ] ) && is_string( $_POST[ $key ] )
+		? wp_unslash( $_POST[ $key ] )
+		: '';
+
+	return $trim ? trim( $value ) : $value;
+}
+
+/**
+ * Rejects control characters in database connection fields.
+ *
+ * Newlines and NUL bytes must never reach generated PHP or connection errors.
+ *
+ * @param string $value Field value.
+ * @return bool
+ */
+function sagnis_setup_config_has_control_characters( $value ) {
+	return (bool) preg_match( '/[\x00-\x1F\x7F]/', $value );
+}
+
+/**
  * @global string    $wp_local_package Locale code of the package.
  * @global WP_Locale $wp_locale        WordPress date and time locale object.
  */
@@ -276,11 +303,12 @@ switch ( $step ) {
 		</tr>
 		<tr>
 			<th scope="row"><label for="prefix"><?php _e( 'Table Prefix' ); ?></label></th>
-			<td><input name="prefix" id="prefix" type="text" aria-describedby="prefix-desc" value="wp_" size="25" />
+			<td><input name="prefix" id="prefix" type="text" aria-describedby="prefix-desc" value="sagnis_" size="25" />
 			<p id="prefix-desc"><?php _e( 'If you want to run multiple WordPress installations in a single database, change this.' ); ?></p></td>
 		</tr>
 	</table>
 		<?php
+		wp_nonce_field( 'sagnis_setup_config', '_sagnis_setup_nonce' );
 		if ( isset( $_GET['noapi'] ) ) {
 			?>
 <input name="noapi" type="hidden" value="1" /><?php } ?>
@@ -295,11 +323,18 @@ switch ( $step ) {
 		load_default_textdomain( $language );
 		$GLOBALS['wp_locale'] = new WP_Locale();
 
-		$dbname = trim( wp_unslash( $_POST['dbname'] ) );
-		$uname  = trim( wp_unslash( $_POST['uname'] ) );
-		$pwd    = trim( wp_unslash( $_POST['pwd'] ) );
-		$dbhost = trim( wp_unslash( $_POST['dbhost'] ) );
-		$prefix = trim( wp_unslash( $_POST['prefix'] ) );
+		$setup_nonce = isset( $_POST['_sagnis_setup_nonce'] ) && is_string( $_POST['_sagnis_setup_nonce'] )
+			? wp_unslash( $_POST['_sagnis_setup_nonce'] )
+			: '';
+		if ( ! wp_verify_nonce( $setup_nonce, 'sagnis_setup_config' ) ) {
+			wp_die( esc_html__( 'Your setup session has expired. Please return to the database setup form and try again.' ), 403 );
+		}
+
+		$dbname = sagnis_setup_config_post_value( 'dbname' );
+		$uname  = sagnis_setup_config_post_value( 'uname' );
+		$pwd    = sagnis_setup_config_post_value( 'pwd', false );
+		$dbhost = sagnis_setup_config_post_value( 'dbhost' );
+		$prefix = sagnis_setup_config_post_value( 'prefix' );
 
 		$step_1  = 'setup-config.php?step=1';
 		$install = 'install.php';
@@ -320,9 +355,20 @@ switch ( $step ) {
 			wp_die( __( '<strong>Error:</strong> "Table Prefix" must not be empty.' ) . $tryagain_link );
 		}
 
+		if ( empty( $dbname ) || empty( $dbhost ) ) {
+			wp_die( __( '<strong>Error:</strong> Database name and database host must not be empty.' ) . $tryagain_link );
+		}
+
+		if ( sagnis_setup_config_has_control_characters( $dbname ) || sagnis_setup_config_has_control_characters( $uname ) || sagnis_setup_config_has_control_characters( $dbhost ) ) {
+			wp_die( __( '<strong>Error:</strong> Database connection fields cannot contain control characters.' ) . $tryagain_link );
+		}
+
 		// Validate $prefix: it can only contain letters, numbers and underscores.
 		if ( preg_match( '|[^a-z0-9_]|i', $prefix ) ) {
 			wp_die( __( '<strong>Error:</strong> "Table Prefix" can only contain numbers, letters, and underscores.' ) . $tryagain_link );
+		}
+		if ( strlen( $prefix ) > 64 ) {
+			wp_die( __( '<strong>Error:</strong> "Table Prefix" must be 64 characters or fewer.' ) . $tryagain_link );
 		}
 
 		// Test the DB connection.
@@ -347,7 +393,7 @@ switch ( $step ) {
 		$wpdb->db_connect();
 
 		if ( ! empty( $wpdb->error ) ) {
-			wp_die( $wpdb->error->get_error_message() . $tryagain_link );
+			wp_die( __( '<strong>Error:</strong> Sagnis could not connect to the database with the supplied details.' ) . $tryagain_link );
 		}
 
 		$errors = $wpdb->suppress_errors();

@@ -11,6 +11,173 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Registers the naming policy for an installation's persisted table layout.
+ *
+ * This callback also handles site 1 during the initial, single-site phase of
+ * the installer. Site ID zero remains reserved for early bootstrap.
+ *
+ * @param int $width Minimum width of a site ID in a table prefix.
+ */
+function sagnis_register_site_table_prefix( $width ) {
+	add_filter(
+		'wpdb_blog_prefix',
+		static function ( $prefix, $site_id, $base_prefix ) use ( $width ) {
+			if ( $site_id < 1 ) {
+				return $prefix;
+			}
+
+			return $base_prefix . str_pad( (string) $site_id, $width, '0', STR_PAD_LEFT ) . '_';
+		},
+		10,
+		3
+	);
+}
+
+/**
+ * Reads the layout before touching any site-scoped table.
+ *
+ * The network metadata is also available on hosts such as Playground where
+ * the installer may not be able to persist its generated config file.
+ *
+ * @return int Minimum width, or zero for the legacy layout.
+ */
+function sagnis_get_site_table_width() {
+	global $wpdb;
+
+	if ( defined( 'SAGNIS_SITE_TABLE_WIDTH' ) ) {
+		return (int) SAGNIS_SITE_TABLE_WIDTH;
+	}
+
+	if ( ! isset( $wpdb ) || defined( 'MULTISITE' ) ) {
+		return 0;
+	}
+
+	$sitemeta = $wpdb->base_prefix . 'sitemeta';
+	$suppress = $wpdb->suppress_errors();
+	$width    = $wpdb->get_var(
+		$wpdb->prepare(
+			'SELECT meta_value FROM %i WHERE site_id = 1 AND meta_key = %s ORDER BY meta_id LIMIT 1',
+			$sitemeta,
+			'sagnis_site_table_width'
+		)
+	);
+	$wpdb->suppress_errors( $suppress );
+
+	return (int) $width;
+}
+
+/**
+ * Rebinds site 1 before Core writes or reads its site-scoped tables.
+ */
+function sagnis_bind_primary_site_tables() {
+	global $wpdb, $blog_id;
+
+	$blog_id = 1;
+	$wpdb->set_blog_id( $blog_id );
+}
+
+/**
+ * Assigns network table names when Core started the request in single-site mode.
+ */
+function sagnis_bind_network_tables() {
+	global $wpdb;
+
+	foreach ( $wpdb->tables( 'ms_global' ) as $table => $prefixed_table ) {
+		$wpdb->$table = $prefixed_table;
+	}
+}
+
+/**
+ * Chooses and records a layout before WordPress creates the first site.
+ */
+function sagnis_prepare_site_table_layout() {
+	global $wpdb;
+
+	if ( is_multisite() || defined( 'SAGNIS_SITE_TABLE_WIDTH' ) || is_blog_installed() ) {
+		return;
+	}
+
+	/*
+	 * Reserve space for the suffix and its separator within MySQL's
+	 * 64-character identifier limit. The prefix contains ASCII only.
+	 */
+	$max_width = 64 - strlen( $wpdb->base_prefix ) - 1 - max( array_map( 'strlen', $wpdb->tables( 'blog', false ) ) );
+
+	/**
+	 * Filters the minimum site ID width for a fresh Sagnis network.
+	 *
+	 * Register in the early installer bootstrap (for example via a
+	 * preinitialized hook in wp-config.php). This runs only before creating
+	 * the layout; subsequent requests use the persisted width.
+	 *
+	 * @param int $width Default minimum width of five digits.
+	 */
+	$width = apply_filters( 'sagnis.site_table_width', 5 );
+	if ( ! is_int( $width ) || $width < 1 || $width > $max_width ) {
+		wp_die( esc_html__( 'The Sagnis site table width is invalid for this database prefix.' ) );
+	}
+
+	sagnis_bind_network_tables();
+	dbDelta( wp_get_db_schema( 'ms_global' ) );
+
+	if ( ! $wpdb->insert(
+		$wpdb->sitemeta,
+		array(
+			'site_id'    => 1,
+			'meta_key'   => 'sagnis_site_table_width',
+			'meta_value' => $width,
+		)
+	) ) {
+		wp_die( esc_html__( 'Sagnis could not save the site table layout.' ) );
+	}
+
+	define( 'SAGNIS_SITE_TABLE_WIDTH', $width );
+	sagnis_register_site_table_prefix( $width );
+	sagnis_bind_primary_site_tables();
+}
+
+/**
+ * Restores multisite constants for a freshly-created Sagnis network.
+ *
+ * Playground keeps wp-config.php in its virtual filesystem, so a generated
+ * config file is not necessarily visible through the mounted package. The
+ * database marker lets the early Sagnis bootstrap restore the same constants
+ * before wp-settings.php enters its multisite initialization branch.
+ */
+function sagnis_bootstrap_multisite_constants() {
+	if ( defined( 'MULTISITE' ) || ! function_exists( 'get_option' ) ) {
+		return;
+	}
+
+	$network = get_option( 'sagnis_multisite_network', false );
+	if ( ! is_array( $network ) || empty( $network['domain'] ) || empty( $network['path'] ) ) {
+		return;
+	}
+
+	sagnis_bind_network_tables();
+	define( 'WP_ALLOW_MULTISITE', true );
+	define( 'MULTISITE', true );
+	define( 'SUBDOMAIN_INSTALL', false );
+	define( 'DOMAIN_CURRENT_SITE', $network['domain'] );
+	define( 'PATH_CURRENT_SITE', $network['path'] );
+	define( 'SITE_ID_CURRENT_SITE', 1 );
+	define( 'BLOG_ID_CURRENT_SITE', 1 );
+}
+
+// This runs before wp-settings.php initializes its multisite branch.
+if ( ( $sagnis_site_table_width = sagnis_get_site_table_width() ) > 0 ) {
+	if ( ! defined( 'SAGNIS_SITE_TABLE_WIDTH' ) ) {
+		define( 'SAGNIS_SITE_TABLE_WIDTH', $sagnis_site_table_width );
+	}
+	sagnis_register_site_table_prefix( $sagnis_site_table_width );
+	if ( ! is_multisite() ) {
+		sagnis_bind_primary_site_tables();
+	}
+}
+unset( $sagnis_site_table_width );
+sagnis_bootstrap_multisite_constants();
+
 require_once __DIR__ . '/i18n.php';
 
 require_once __DIR__ . '/brand-tokens.php';
@@ -81,6 +248,7 @@ function sagnis_filter_installer_gettext( $translation, $text ) {
 		'WordPress has been installed. Thank you, and enjoy!' => 'brand',
 		'You appear to have already installed WordPress. To reinstall please clear your old database tables first.' => 'brand',
 		'Welcome to WordPress. Before getting started, you will need to know the following items.' => 'brand',
+		'Set up your database connection' => 'brand',
 		'The name of the database you want to use with WordPress.' => 'brand',
 		'All right, sparky! You&#8217;ve made it through this part of the installation. WordPress can now communicate with your database. If you are ready, time now to&hellip;' => 'brand',
 	);
@@ -91,6 +259,71 @@ function sagnis_filter_installer_gettext( $translation, $text ) {
 	}
 
 	return isset( $map[ $text ] ) ? sagnis_i18n_t( $map[ $text ], 'sagnis-admin' ) : $translation;
+}
+
+/**
+ * Returns language-specific strings used before a language pack is loaded.
+ *
+ * The installer language chooser is rendered before the selected package can
+ * be downloaded, so its label and document title cannot use the normal
+ * gettext catalog yet. Keep the small chooser surface localized here and
+ * fall back to English for locales without an explicit Sagnis entry.
+ *
+ * @param string $locale Locale code.
+ * @return array{label:string,title:string}
+ */
+function sagnis_installer_language_chooser_strings( $locale ) {
+	$strings = array(
+		'en_US' => array(
+			'label' => 'Select a default language',
+			'title' => 'Sagnis › Installation',
+		),
+		'lt_LT' => array(
+			'label' => 'Pasirinkite numatytąją kalbą',
+			'title' => 'Sagnis › Diegimas',
+		),
+		'es_ES' => array(
+			'label' => 'Selecciona un idioma predeterminado',
+			'title' => 'Sagnis › Instalación',
+		),
+		'ar'    => array(
+			'label' => 'اختر لغة افتراضية',
+			'title' => 'Sagnis › التثبيت',
+		),
+	);
+
+	return isset( $strings[ $locale ] ) ? $strings[ $locale ] : $strings['en_US'];
+}
+
+/**
+ * Keeps the login request on the site's selected locale before authentication.
+ *
+ * The login screen cannot use get_user_locale() until a user has logged in.
+ * Use the site's persisted WPLANG as the anonymous-request fallback while
+ * still allowing an explicit wp_lang URL or cookie to take precedence in Core.
+ *
+ * @param string|null $locale Short-circuit locale, or null to continue Core's logic.
+ * @return string|null
+ */
+function sagnis_login_pre_determine_locale( $locale ) {
+	if ( ! empty( $locale ) || ! isset( $GLOBALS['pagenow'] ) || 'wp-login.php' !== $GLOBALS['pagenow'] ) {
+		return $locale;
+	}
+
+	if ( ! empty( $_GET['wp_lang'] ) || ! empty( $_COOKIE['wp_lang'] ) || ! function_exists( 'get_option' ) ) {
+		return $locale;
+	}
+
+	$site_locale = get_option( 'WPLANG', '' );
+	if ( empty( $site_locale ) && function_exists( 'get_site_option' ) ) {
+		$site_locale = get_site_option( 'WPLANG', '' );
+	}
+
+	if ( ! is_string( $site_locale ) || '' === $site_locale ) {
+		return $locale;
+	}
+
+	return sanitize_locale_name( $site_locale );
 }
 
 /**
@@ -116,5 +349,98 @@ function sagnis_filter_installer_style_loader_tag( $tag, $handle ) {
 	);
 }
 
+/**
+ * Converts a fresh Sagnis installation into a one-site network.
+ *
+ * Core's installer creates the first site's tables before firing `wp_install`.
+ * At that point the current request is still single-site, so this callback
+ * creates the network tables and main-site records, then persists the
+ * multisite constants for the next request. Existing installations and
+ * already-configured multisite installations are never changed.
+ *
+ * @param WP_User $user The newly-created site administrator.
+ */
+function sagnis_initialize_multisite_on_install( $user ) {
+	if ( is_multisite() || ! $user instanceof WP_User || ! function_exists( 'install_network' ) || ! function_exists( 'populate_network' ) ) {
+		return;
+	}
+
+	global $wpdb;
+
+	// Core normally assigns these table names during the multisite bootstrap.
+	// The installer is still single-site for this request, so assign them
+	// explicitly before calling the network population API.
+	sagnis_bind_network_tables();
+
+	$home = wp_parse_url( get_option( 'home' ) );
+	if ( empty( $home['host'] ) ) {
+		wp_die( esc_html__( 'Sagnis could not determine the installation domain for the multisite network.' ) );
+	}
+
+	$domain = $home['host'];
+	if ( ! empty( $home['port'] ) ) {
+		$domain .= ':' . $home['port'];
+	}
+
+	$path = empty( $home['path'] ) ? '/' : trailingslashit( $home['path'] );
+
+	install_network();
+	$network = populate_network(
+		1,
+		$domain,
+		$user->user_email,
+		get_option( 'blogname' ),
+		$path,
+		false
+	);
+
+	if ( is_wp_error( $network ) ) {
+		wp_die( esc_html( $network->get_error_message() ) );
+	}
+
+	update_option(
+		'sagnis_multisite_network',
+		array(
+			'domain' => $domain,
+			'path'   => $path,
+		),
+		true
+	);
+
+	$config_path = file_exists( ABSPATH . 'wp-config.php' )
+		? ABSPATH . 'wp-config.php'
+		: dirname( ABSPATH ) . '/wp-config.php';
+	$config      = file_exists( $config_path ) ? file_get_contents( $config_path ) : false;
+
+	if ( false === $config || false !== strpos( $config, "define( 'MULTISITE'" ) ) {
+		return;
+	}
+
+	$config_constants = sprintf(
+		"\n/* Sagnis: fresh installations run as a one-site network. */\ndefine( 'WP_ALLOW_MULTISITE', true );\ndefine( 'MULTISITE', true );\ndefine( 'SUBDOMAIN_INSTALL', false );\n\$base = '%s';\ndefine( 'DOMAIN_CURRENT_SITE', '%s' );\ndefine( 'PATH_CURRENT_SITE', '%s' );\ndefine( 'SITE_ID_CURRENT_SITE', 1 );\ndefine( 'BLOG_ID_CURRENT_SITE', 1 );\n",
+		addcslashes( $path, "\\'" ),
+		addcslashes( $domain, "\\'" ),
+		addcslashes( $path, "\\'" )
+	);
+	if ( defined( 'SAGNIS_SITE_TABLE_WIDTH' ) ) {
+		$config_constants .= sprintf( "define( 'SAGNIS_SITE_TABLE_WIDTH', %d );\n", SAGNIS_SITE_TABLE_WIDTH );
+	}
+
+	$marker = "/* That's all, stop editing! Happy publishing. */";
+	if ( false !== strpos( $config, $marker ) ) {
+		$config = str_replace( $marker, $config_constants . "\n" . $marker, $config );
+	} else {
+		$config .= $config_constants;
+	}
+
+	if ( false === file_put_contents( $config_path, $config ) ) {
+		wp_die( esc_html__( 'Sagnis could not save the multisite configuration.' ) );
+	}
+}
+
 add_filter( 'gettext', 'sagnis_filter_installer_gettext', 10, 2 );
 add_filter( 'style_loader_tag', 'sagnis_filter_installer_style_loader_tag', 10, 2 );
+add_filter( 'pre_determine_locale', 'sagnis_login_pre_determine_locale', 1 );
+add_action( 'wp_before_install_schema', 'sagnis_prepare_site_table_layout' );
+add_action( 'sagnis.before_install_schema', 'sagnis_prepare_site_table_layout' );
+add_action( 'wp_install', 'sagnis_initialize_multisite_on_install', 100 );

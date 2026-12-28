@@ -8,7 +8,8 @@ jQuery( function($) {
  * when downloading a language.
  */
 var select = $( '#language' ),
-	submit = $( '#language-continue' );
+	submit = $( '#language-continue' ),
+	title = $( '#language-chooser-title' );
 
 if ( ! $( 'body' ).hasClass( 'language-chooser' ) ) {
 	return;
@@ -24,6 +25,8 @@ select.trigger( 'focus' ).on( 'change', function() {
 		value: option.data( 'continue' ),
 		lang: option.attr( 'lang' )
 	});
+	title.text( option.data( 'label' ) );
+	document.title = option.data( 'title' );
 });
 
 $( 'form' ).on( 'submit', function() {

@@ -204,20 +204,31 @@ function wp_install_language_form( $languages ) {
 	global $wp_local_package;
 
 	$installed_languages = get_available_languages();
+	$chooser_strings     = function_exists( 'sagnis_installer_language_chooser_strings' )
+		? sagnis_installer_language_chooser_strings( 'en_US' )
+		: array(
+			'label' => 'Select a default language',
+			'title' => 'WordPress &rsaquo; Installation',
+		);
 
-	echo "<label for='language'>Select a default language</label>\n";
+	echo '<label id="language-chooser-title" for="language">' . esc_html( $chooser_strings['label'] ) . "</label>\n";
 	echo "<select size='14' name='language' id='language'>\n";
-	echo '<option value="" lang="en" selected="selected" data-continue="Continue" data-installed="1">English (United States)</option>';
+	echo '<option value="" lang="en" selected="selected" data-continue="Continue" data-label="' . esc_attr( $chooser_strings['label'] ) . '" data-title="' . esc_attr( $chooser_strings['title'] ) . '" data-installed="1">English (United States)</option>';
 	echo "\n";
 
 	if ( ! empty( $wp_local_package ) && isset( $languages[ $wp_local_package ] ) ) {
 		if ( isset( $languages[ $wp_local_package ] ) ) {
 			$language = $languages[ $wp_local_package ];
+			$chooser_strings = function_exists( 'sagnis_installer_language_chooser_strings' )
+				? sagnis_installer_language_chooser_strings( $language['language'] )
+				: $chooser_strings;
 			printf(
-				'<option value="%s" lang="%s" data-continue="%s"%s>%s</option>' . "\n",
+				'<option value="%s" lang="%s" data-continue="%s" data-label="%s" data-title="%s"%s>%s</option>' . "\n",
 				esc_attr( $language['language'] ),
 				esc_attr( current( $language['iso'] ) ),
 				esc_attr( $language['strings']['continue'] ? $language['strings']['continue'] : 'Continue' ),
+				esc_attr( $chooser_strings['label'] ),
+				esc_attr( $chooser_strings['title'] ),
 				in_array( $language['language'], $installed_languages, true ) ? ' data-installed="1"' : '',
 				esc_html( $language['native_name'] )
 			);
@@ -227,11 +238,19 @@ function wp_install_language_form( $languages ) {
 	}
 
 	foreach ( $languages as $language ) {
+		$chooser_strings = function_exists( 'sagnis_installer_language_chooser_strings' )
+			? sagnis_installer_language_chooser_strings( $language['language'] )
+			: array(
+				'label' => 'Select a default language',
+				'title' => 'WordPress &rsaquo; Installation',
+			);
 		printf(
-			'<option value="%s" lang="%s" data-continue="%s"%s>%s</option>' . "\n",
+			'<option value="%s" lang="%s" data-continue="%s" data-label="%s" data-title="%s"%s>%s</option>' . "\n",
 			esc_attr( $language['language'] ),
 			esc_attr( current( $language['iso'] ) ),
 			esc_attr( $language['strings']['continue'] ? $language['strings']['continue'] : 'Continue' ),
+			esc_attr( $chooser_strings['label'] ),
+			esc_attr( $chooser_strings['title'] ),
 			in_array( $language['language'], $installed_languages, true ) ? ' data-installed="1"' : '',
 			esc_html( $language['native_name'] )
 		);
