@@ -144,8 +144,8 @@ async function fetchWithTimeout(url, timeoutMs = 8000, redirect = 'follow', opti
 }
 
 async function main() {
-	const port = await findFreePort();
-	const base = `http://127.0.0.1:${port}`;
+	let port = await findFreePort();
+	let base = `http://127.0.0.1:${port}`;
 	console.log(`Release smoke: Sagnis ${expectedVersion} (WP ${expectedWpVersion}) on ${base}`);
 
 	const siteDir = path.join(workDir, 'site');
@@ -431,6 +431,7 @@ try {
 		const loginPage = await loginCtx.newPage();
 		await loginPage.goto(base + '/wp-login.php', { waitUntil: 'domcontentloaded' });
 		if (await loginPage.locator('#user_login').isVisible().catch(() => false)) {
+			await loginPage.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
 			const title = await loginPage.title();
 			check(/Sagnis\s*$/.test(title), `login browser title ends with Sagnis ("${title}")`);
 			const bg = await loginPage.locator('.login h1 a').evaluate((el) => getComputedStyle(el).backgroundImage);
