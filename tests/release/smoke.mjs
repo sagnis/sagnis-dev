@@ -349,7 +349,13 @@ try {
 
 	// Phase 2: activate Sagnis, then restart so boot-time constants are loaded.
 	startServer('do-not-attempt-installing');
-	await waitFor(base + '/sagnis-activate.php', (response, body) => response.status === 200 && body.includes('"ok":true'));
+	const activationResponse = await waitFor(
+		base + '/sagnis-activate.php',
+		(response) => response.status >= 200 && response.status < 600
+	);
+	if ( ! activationResponse.includes('"ok":true') ) {
+		throw new Error(`Sagnis activation failed during phase 2: ${activationResponse.slice(0, 1000)}`);
+	}
 	await stopServer();
 
 	// Phase 3: a fresh Playground process validates the persisted installation.
