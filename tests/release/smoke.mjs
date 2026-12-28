@@ -272,7 +272,7 @@ try {
 			`--port=${port}`,
 			'--mount-dir-before-install', wpDir, '/wordpress',
 			`--wordpress-install-mode=${installMode}`,
-			'--workers=1'
+			'--workers=6'
 		);
 		if ( bootMultisite ) {
 			args.push(
