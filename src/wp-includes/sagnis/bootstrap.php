@@ -31,6 +31,7 @@ require_once __DIR__ . '/sample-data.php';
 require_once __DIR__ . '/editor.php';
 require_once __DIR__ . '/calls-home.php';
 require_once __DIR__ . '/release-check.php';
+require_once __DIR__ . '/plugin-activation-policy.php';
 require_once __DIR__ . '/legacy-ajax.php';
 sagnis_register_legacy_ajax_hooks();
 add_action( 'parse_request', 'sagnis_route_legacy_ajax_request', 0 );
