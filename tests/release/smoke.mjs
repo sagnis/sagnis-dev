@@ -343,9 +343,6 @@ try {
 	} else {
 		console.log('  stock WordPress was installed automatically by Playground');
 	}
-	await stopServer();
-	smokeCookies.clear();
-
 	// Overlay Sagnis only after the stock database and config exist.
 	const overlayDir = path.join(workDir, 'overlay');
 	execFileSync('unzip', ['-q', zipPath, '-d', overlayDir]);
@@ -353,8 +350,8 @@ try {
 	fs.writeFileSync(path.join(wpDir, 'sagnis-release-smoke-probe.php'), Buffer.from(probeBase64, 'base64'));
 	fs.writeFileSync(path.join(wpDir, 'sagnis-activate.php'), Buffer.from(activationBase64, 'base64'));
 
-	// Phase 2: activate Sagnis, then restart so boot-time constants are loaded.
-	startServer('do-not-attempt-installing');
+	// Phase 2: activate Sagnis on the still-running stock server, then restart
+	// so boot-time constants are loaded.
 	const activationResponse = await waitFor(
 		base + '/sagnis-activate.php',
 		(response, body) => response.status === 200 && ! body.includes('WordPress is not ready yet')
