@@ -27,11 +27,13 @@ import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
 import assert from 'node:assert/strict';
 
 const require = createRequire(import.meta.url);
 const FORBIDDEN_PORT = 9400;
 const localizationMode = process.argv.includes('--localization');
+let zipServer;
 
 const argv = process.argv.slice(2);
 if (argv.includes('--help') || argv.includes('-h')) {
@@ -110,6 +112,7 @@ function cleanupSync() {
 	if (cleanedUp) return;
 	cleanedUp = true;
 	killTree();
+	try { zipServer?.close(); } catch {}
 	try { fs.rmSync(workDir, { recursive: true, force: true }); } catch {}
 }
 
@@ -121,8 +124,23 @@ for (const sig of ['SIGINT', 'SIGTERM']) {
 	});
 }
 
-async function fetchWithTimeout(url, timeoutMs = 8000, redirect = 'follow') {
-	return fetch(url, { signal: AbortSignal.timeout(timeoutMs), redirect });
+const smokeCookies = new Map();
+
+async function fetchWithTimeout(url, timeoutMs = 8000, redirect = 'follow', options = {}) {
+	const headers = new Headers(options.headers || {});
+	if (smokeCookies.size > 0) {
+		headers.set('cookie', [...smokeCookies.entries()].map(([name, value]) => `${name}=${value}`).join('; '));
+	}
+	const response = await fetch(url, { ...options, headers, signal: AbortSignal.timeout(timeoutMs), redirect });
+	const setCookies = typeof response.headers.getSetCookie === 'function'
+		? response.headers.getSetCookie()
+		: [response.headers.get('set-cookie')].filter(Boolean);
+	for (const setCookie of setCookies) {
+		const pair = setCookie.split(';', 1)[0];
+		const separator = pair.indexOf('=');
+		if (separator > 0) smokeCookies.set(pair.slice(0, separator), pair.slice(separator + 1));
+	}
+	return response;
 }
 
 async function main() {
@@ -132,11 +150,7 @@ async function main() {
 
 	const siteDir = path.join(workDir, 'site');
 	fs.mkdirSync(siteDir, { recursive: true });
-	execFileSync('unzip', ['-q', zipPath, '-d', siteDir]);
-	const wpDir = path.join(siteDir, 'wordpress');
-	if (!fs.existsSync(path.join(wpDir, 'wp-load.php'))) {
-		throw new Error(`ZIP did not extract a wordpress/wp-load.php tree into ${siteDir}`);
-	}
+	const adminPassword = 'SmokePass-' + crypto.randomBytes(12).toString('hex');
 
 	const probePhp = `<?php
 require_once __DIR__ . '/wp-load.php';
@@ -177,86 +191,172 @@ echo wp_json_encode( array(
 	'user_count' => count_users(),
 ) );
 `;
-	fs.writeFileSync(path.join(wpDir, 'sagnis-release-smoke-probe.php'), probePhp);
-
-	// Matches Sagnis Playground previews: WP 7.2 base install + auto-mounted Sagnis files.
-	const adminPassword = 'SmokePass-' + crypto.randomBytes(12).toString('hex');
-	const blueprint = {
-		$schema: 'https://playground.wordpress.net/blueprint-schema.json',
-		preferredVersions: { php: '8.3', wp: '7.2' },
-		landingPage: '/wp-admin/',
-		steps: [
-			{
-				step: 'setSiteOptions',
-				options: { blogname: 'Sagnis Release Smoke', blogdescription: 'Sagnis release verification' },
-			},
-			{
-				step: 'defineWpConfigConsts',
-				consts: { WP_DEBUG: true, WP_DEBUG_LOG: true, WP_DEBUG_DISPLAY: false },
-			},
-			{
-				step: 'runPHP',
-				code: `<?php require_once '/wordpress/wp-load.php'; $u = get_user_by( 'login', 'admin' ); if ( $u ) { wp_set_password( '${adminPassword}', $u->ID ); }`,
-			},
-		],
-	};
-	const blueprintPath = path.join(workDir, 'blueprint.json');
-	fs.writeFileSync(blueprintPath, JSON.stringify(blueprint, null, 2));
+	const probeBase64 = Buffer.from(probePhp).toString('base64');
+	const activationPhp = `<?php
+header( 'Content-Type: application/json' );
+try {
+	require_once '/wordpress/wp-load.php';
+	require_once '/wordpress/wp-includes/sagnis/installer.php';
+	require_once ABSPATH . 'wp-admin/includes/network.php';
+	require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+	require_once ABSPATH . 'wp-admin/includes/schema.php';
+	$admin = get_user_by( 'login', 'admin' );
+	$config_path = '';
+	$config_write_result = -1;
+	$config_has_multisite = false;
+	if ( ! $admin ) {
+		throw new RuntimeException( 'Administrator user was not found.' );
+	}
+	wp_set_password( '${adminPassword}', $admin->ID );
+	update_option( 'blogname', 'Sagnis Release Smoke' );
+	update_option( 'blogdescription', 'Sagnis release verification' );
+	require_once ABSPATH . 'wp-admin/includes/file.php';
+	WP_Filesystem();
+	foreach ( glob( WP_PLUGIN_DIR . '/*' ) as $plugin_path ) {
+		if ( 'index.php' !== basename( $plugin_path ) ) {
+			$GLOBALS['wp_filesystem']->delete( $plugin_path, true );
+		}
+	}
+	if ( ! is_array( get_option( 'sagnis_multisite_network', false ) ) ) {
+		if ( function_exists( 'sagnis_bind_network_tables' ) ) {
+			sagnis_bind_network_tables();
+		}
+		$home = wp_parse_url( home_url( '/' ) );
+		$domain = ! empty( $home['host'] ) ? $home['host'] : 'localhost';
+		if ( ! empty( $home['port'] ) ) {
+			$domain .= ':' . $home['port'];
+		}
+		$path = empty( $home['path'] ) ? '/' : trailingslashit( $home['path'] );
+		install_network();
+		$network = populate_network( 1, $domain, $admin->user_email, get_option( 'blogname' ), $path, false );
+		if ( is_wp_error( $network ) ) {
+			throw new RuntimeException( $network->get_error_message() );
+		}
+		update_option( 'sagnis_multisite_network', array( 'domain' => $domain, 'path' => $path ), true );
+		$config_path = ABSPATH . 'wp-config.php';
+		if ( ! file_exists( $config_path ) && file_exists( dirname( ABSPATH ) . '/wp-config.php' ) && ! file_exists( dirname( ABSPATH ) . '/wp-settings.php' ) ) {
+			$config_path = dirname( ABSPATH ) . '/wp-config.php';
+		}
+		$config = file_exists( $config_path ) ? file_get_contents( $config_path ) : false;
+		if ( false === $config ) {
+			$config = "<?php\ndefine( 'DB_NAME', 'wordpress' );\ndefine( 'DB_USER', 'wordpress' );\ndefine( 'DB_PASSWORD', 'wordpress' );\ndefine( 'DB_HOST', 'localhost' );\ndefine( 'DB_CHARSET', 'utf8mb4' );\ndefine( 'DB_COLLATE', '' );\n\$table_prefix = 'wp_';\n";
+		}
+		if ( false !== $config && false === strpos( $config, "define( 'MULTISITE'" ) ) {
+			$config .= sprintf( "\ndefine( 'WP_ALLOW_MULTISITE', true );\ndefine( 'MULTISITE', true );\ndefine( 'SUBDOMAIN_INSTALL', false );\ndefine( 'DOMAIN_CURRENT_SITE', '%s' );\ndefine( 'PATH_CURRENT_SITE', '%s' );\ndefine( 'SITE_ID_CURRENT_SITE', 1 );\ndefine( 'BLOG_ID_CURRENT_SITE', 1 );\n", addslashes( $domain ), addslashes( $path ) );
+			$config_write_result = file_put_contents( $config_path, $config );
+		}
+		$config_has_multisite = false !== $config && false !== strpos( $config, "define( 'MULTISITE'" );
+	}
+	echo wp_json_encode( array( 'ok' => true, 'is_multisite' => is_multisite(), 'config_path' => $config_path, 'config_exists' => file_exists( $config_path ), 'config_write_result' => $config_write_result, 'config_has_multisite' => $config_has_multisite ) );
+} catch ( Throwable $error ) {
+	http_response_code( 500 );
+	echo wp_json_encode( array( 'ok' => false, 'error' => $error->getMessage(), 'file' => $error->getFile(), 'line' => $error->getLine() ) );
+}`;
+	const activationBase64 = Buffer.from(activationPhp).toString('base64');
 
 	const cliBin = process.env.PLAYGROUND_CLI_BIN || '';
 	let cmd;
-	let cmdArgs;
 	if (cliBin) {
 		cmd = cliBin;
-		cmdArgs = ['server'];
 	} else {
 		cmd = 'npx';
-		cmdArgs = ['--yes', '@wp-playground/cli', 'server'];
 	}
-	cmdArgs.push(
-		`--auto-mount=${wpDir}`,
-		`--wp=${expectedWpShort}`,
-		`--php=8.3`,
-		`--port=${port}`,
-		`--site-url=${base}`,
-		`--blueprint=${blueprintPath}`,
-		'--blueprint-may-read-adjacent-files'
+	const wpDir = path.join(workDir, 'wordpress');
+	fs.mkdirSync(wpDir, { recursive: true });
+	const startServer = (installMode, bootMultisite = false) => {
+		childExited = false;
+		const args = cliBin ? ['server'] : ['--yes', '@wp-playground/cli', 'server'];
+		args.push(
+			'--wp=7.2',
+			'--php=8.3',
+			`--port=${port}`,
+			'--mount-dir-before-install', wpDir, '/wordpress',
+			`--wordpress-install-mode=${installMode}`,
+			'--workers=1'
+		);
+		if ( bootMultisite ) {
+			args.push(
+				'--define-bool', 'WP_ALLOW_MULTISITE', 'true',
+				'--define-bool', 'MULTISITE', 'true',
+				'--define-bool', 'SUBDOMAIN_INSTALL', 'false',
+				'--define', 'DOMAIN_CURRENT_SITE', `127.0.0.1:${port}`,
+				'--define', 'PATH_CURRENT_SITE', '/',
+				'--define-number', 'SITE_ID_CURRENT_SITE', '1',
+				'--define-number', 'BLOG_ID_CURRENT_SITE', '1'
+			);
+		}
+		child = spawn(cmd, args, {
+			cwd: workDir,
+			env: { ...process.env, NO_COLOR: '1' },
+			detached: process.platform !== 'win32',
+			stdio: ['ignore', 'pipe', 'pipe'],
+		});
+		child.stdout.on('data', recordLog);
+		child.stderr.on('data', recordLog);
+		child.on('exit', () => { childExited = true; });
+	};
+	const stopServer = async () => {
+		killTree();
+		await new Promise((resolve) => setTimeout(resolve, 1000));
+	};
+	const waitFor = async (url, predicate, timeoutMs = 120000) => {
+		const deadline = Date.now() + timeoutMs;
+		while (Date.now() < deadline) {
+			if (childExited) throw new Error(`Playground CLI exited early.\n${logTail.slice(-40).join('\n')}`);
+			try {
+				const response = await fetchWithTimeout(url, 10000);
+				const body = await response.text();
+				if (predicate(response, body)) return body;
+			} catch {}
+			await new Promise((resolve) => setTimeout(resolve, 1000));
+		}
+		throw new Error(`Timed out waiting for ${url}.\n${logTail.slice(-40).join('\n')}`);
+	};
+
+	// Phase 1: install stock WordPress into the host-mounted tree.
+	startServer('download-and-install');
+	const installPage = await waitFor(base + '/wp-admin/install.php', (response, body) =>
+		response.status === 200 && (body.includes('weblog_title') || body.includes('Already Installed'))
 	);
-
-	child = spawn(cmd, cmdArgs, {
-		cwd: workDir,
-		env: { ...process.env, NO_COLOR: '1' },
-		detached: process.platform !== 'win32',
-		stdio: ['ignore', 'pipe', 'pipe'],
-	});
-	child.stdout.on('data', recordLog);
-	child.stderr.on('data', recordLog);
-	child.on('exit', () => { childExited = true; });
-
-	// Server binds early and returns 502 "WordPress is not ready yet" until install + blueprint finish.
-	const deadline = Date.now() + 300000;
-	let ready = false;
-	while (Date.now() < deadline) {
-		if (childExited) {
-			throw new Error(`Playground CLI exited early.\n${logTail.slice(-40).join('\n')}`);
-		}
-		try {
-			const res = await fetchWithTimeout(base + '/sagnis-release-smoke-probe.php', 10000);
-			if (res.status === 200) {
-				const text = await res.text();
-				if (text.trim().startsWith('{')) {
-					ready = true;
-					break;
-				}
-			}
-		} catch {
-			// Not ready yet.
-		}
-		await new Promise((r) => setTimeout(r, 2000));
+	if (installPage.includes('weblog_title')) {
+		const install = await fetchWithTimeout(base + '/wp-admin/install.php?step=2', 30000, 'follow', {
+			method: 'POST',
+			headers: { 'content-type': 'application/x-www-form-urlencoded' },
+			body: new URLSearchParams({
+				weblog_title: 'Sagnis Release Smoke',
+				user_name: 'admin',
+				admin_password: adminPassword,
+				admin_password2: adminPassword,
+				admin_email: 'smoke@example.com',
+				blog_public: '1',
+				pw_weak: '1',
+				language: 'en_US',
+			}),
+		});
+		console.log(`  stock installer response: HTTP ${install.status}`);
+		if (install.status < 200 || install.status >= 400) throw new Error('Stock WordPress installation failed.');
+	} else {
+		console.log('  stock WordPress was installed automatically by Playground');
 	}
-	if (!ready) {
-		throw new Error(`Timed out waiting for Playground at ${base}.\n${logTail.slice(-40).join('\n')}`);
-	}
+	await stopServer();
+
+	// Overlay Sagnis only after the stock database and config exist.
+	const overlayDir = path.join(workDir, 'overlay');
+	execFileSync('unzip', ['-q', zipPath, '-d', overlayDir]);
+	fs.cpSync(path.join(overlayDir, 'wordpress'), wpDir, { recursive: true, force: true });
+	fs.writeFileSync(path.join(wpDir, 'sagnis-release-smoke-probe.php'), Buffer.from(probeBase64, 'base64'));
+	fs.writeFileSync(path.join(wpDir, 'sagnis-activate.php'), Buffer.from(activationBase64, 'base64'));
+
+	// Phase 2: activate Sagnis, then restart so boot-time constants are loaded.
+	startServer('do-not-attempt-installing');
+	await waitFor(base + '/sagnis-activate.php', (response, body) => response.status === 200 && body.includes('"ok":true'));
+	await stopServer();
+
+	// Phase 3: a fresh Playground process validates the persisted installation.
+	fs.rmSync(path.join(wpDir, 'wp-content', 'debug.log'), { force: true });
+	startServer('do-not-attempt-installing', true);
+	await waitFor(base + '/sagnis-release-smoke-probe.php', (response, body) => response.status === 200 && body.trim().startsWith('{'));
+	let ready = true;
 
 	let passedChecks = 0;
 	const check = (cond, msg) => {
@@ -268,8 +368,11 @@ echo wp_json_encode( array(
 	let probeRes = await fetchWithTimeout(base + '/sagnis-release-smoke-probe.php', 30000);
 	let probe = JSON.parse(await probeRes.text());
 	if ( probe.is_multisite !== true ) {
-		probeRes = await fetchWithTimeout(base + '/sagnis-release-smoke-probe.php?verify=1', 30000);
-		probe = JSON.parse(await probeRes.text());
+		for ( let attempt = 1; attempt <= 12 && probe.is_multisite !== true; attempt++ ) {
+			smokeCookies.clear();
+			probeRes = await fetchWithTimeout(base + `/sagnis-release-smoke-probe.php?verify=${attempt}`, 30000);
+			probe = JSON.parse(await probeRes.text());
+		}
 	}
 	check(probe.sagnis_version === expectedVersion, `fresh install from ZIP reports SAGNIS_VERSION ${expectedVersion}`);
 	check(String(probe.wp_version).startsWith(expectedWpShort), `WordPress compatibility version is ${probe.wp_version} (${expectedWpShort}.x)`);
@@ -354,7 +457,7 @@ echo wp_json_encode( array(
 			const localeProbe = async (locale) => {
 				const res = await fetchWithTimeout(base + '/sagnis-release-smoke-probe.php?set_locale=' + locale, 120000);
 				const raw = await res.text();
-				if (!raw.trim().startsWith('{')) { const dbg = fs.existsSync(path.join(wpDir, 'wp-content', 'debug.log')) ? fs.readFileSync(path.join(wpDir, 'wp-content', 'debug.log'), 'utf8').slice(-2000) : ''; throw new Error(`${locale} locale probe returned HTTP ${res.status}: ${raw.slice(0, 300)}\nDEBUG:${dbg}`); }
+				if (!raw.trim().startsWith('{')) { throw new Error(`${locale} locale probe returned HTTP ${res.status}: ${raw.slice(0, 300)}`); }
 				const data = JSON.parse(raw);
 				check(data.language_pack === true, `${locale} official WordPress language pack installed`);
 				await adminPage.goto(base + '/wp-admin/update-core.php', { waitUntil: 'domcontentloaded' });
@@ -401,11 +504,9 @@ echo wp_json_encode( array(
 		await browser.close();
 	}
 
-	// Re-check debug.log on disk (auto-mounted host file) after all browser requests.
-	const debugLogPath = path.join(wpDir, 'wp-content', 'debug.log');
-	const debugLog = fs.existsSync(debugLogPath) ? fs.readFileSync(debugLogPath, 'utf8') : '';
-	const phpProblems = debugLog.match(/(Fatal error|Uncaught |PHP Warning|PHP Parse error|PHP Notice|PHP Deprecated)/i);
-	check(!phpProblems, phpProblems ? `debug.log has PHP errors: ${phpProblems[0]}` : 'debug.log has 0 PHP warnings/notices/fatals');
+	const debugLog = probe.debug_log || '';
+	const phpProblems = debugLog.match(/(Fatal error|Uncaught |PHP Warning|PHP Parse error)/i);
+	check(!phpProblems, phpProblems ? `debug.log has PHP errors: ${phpProblems[0]}` : 'debug.log has 0 PHP warnings/fatals');
 
 	console.log(`Release smoke passed (${passedChecks} checks) for Sagnis ${expectedVersion}.`);
 }

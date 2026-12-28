@@ -151,14 +151,16 @@ function sagnis_prepare_site_table_layout() {
  */
 function sagnis_bootstrap_multisite_constants() {
 	if (
-		( defined( 'WP_INSTALLING' ) && WP_INSTALLING )
-		|| defined( 'MULTISITE' )
+		defined( 'MULTISITE' )
 		|| ! function_exists( 'get_option' )
 	) {
 		return;
 	}
 
 	$network = get_option( 'sagnis_multisite_network', false );
+	if ( defined( 'WP_INSTALLING' ) && WP_INSTALLING && ! is_array( $network ) ) {
+		return;
+	}
 	if ( ! is_array( $network ) && function_exists( 'is_blog_installed' ) && is_blog_installed() && function_exists( 'sagnis_initialize_multisite_on_install' ) ) {
 		$user_id = $wpdb->get_var( "SELECT ID FROM {$wpdb->users} ORDER BY ID ASC LIMIT 1" );
 		if ( $user_id ) {
@@ -189,6 +191,9 @@ if ( ( $sagnis_site_table_width = sagnis_get_site_table_width() ) > 0 ) {
 	if ( ! is_multisite() ) {
 		sagnis_bind_primary_site_tables();
 	}
+	sagnis_bootstrap_multisite_constants();
+}
+if ( function_exists( 'is_multisite' ) && ! is_multisite() ) {
 	sagnis_bootstrap_multisite_constants();
 }
 unset( $sagnis_site_table_width );
@@ -506,9 +511,10 @@ function sagnis_initialize_multisite_on_install( $user, $allow_sqlite = false ) 
 		true
 	);
 
-	$config_path = file_exists( ABSPATH . 'wp-config.php' )
-		? ABSPATH . 'wp-config.php'
-		: dirname( ABSPATH ) . '/wp-config.php';
+	$config_path = ABSPATH . 'wp-config.php';
+	if ( ! file_exists( $config_path ) && file_exists( dirname( ABSPATH ) . '/wp-config.php' ) && ! file_exists( dirname( ABSPATH ) . '/wp-settings.php' ) ) {
+		$config_path = dirname( ABSPATH ) . '/wp-config.php';
+	}
 	$config      = file_exists( $config_path ) ? file_get_contents( $config_path ) : false;
 
 	if ( false === $config || false !== strpos( $config, "define( 'MULTISITE'" ) ) {
