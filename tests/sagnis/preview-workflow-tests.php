@@ -37,6 +37,8 @@ $check( false !== strpos( $blueprint, '"step": "unzip"' ), 'preview Blueprint un
 $check( 2 === substr_count( $blueprint, '"step":' ), 'preview Blueprint has unzip and setup steps' );
 $check( false !== strpos( $blueprint, 'runPHP' ), 'preview Blueprint performs post-install setup' );
 $check( false !== strpos( $blueprint, "require_once '/wordpress/wp-load.php'" ), 'preview setup loads WordPress after extraction' );
+$check( false !== strpos( $blueprint, 'sagnis_initialize_multisite_on_install' ), 'preview setup activates the Sagnis one-site network after extraction' );
+$check( false !== strpos( $blueprint, 'get_users' ), 'preview setup preserves the installed administrator during network activation' );
 $check( false !== strpos( $blueprint, 'Sagnis PR Preview' ), 'preview setup sets the Sagnis site title' );
 $check( false !== strpos( $blueprint, '{{ARTIFACT_URL:sagnis}}' ), 'preview Blueprint uses the published artifact placeholder' );
 $check( false !== strpos( $blueprint, '"landingPage": "/wp-admin/"' ), 'preview still opens the dashboard' );
