@@ -351,7 +351,7 @@ try {
 	startServer('do-not-attempt-installing');
 	const activationResponse = await waitFor(
 		base + '/sagnis-activate.php',
-		(response) => response.status >= 200 && response.status < 600
+		(response, body) => response.status === 200 && ! body.includes('WordPress is not ready yet')
 	);
 	if ( ! activationResponse.includes('"ok":true') ) {
 		throw new Error(`Sagnis activation failed during phase 2: ${activationResponse.slice(0, 1000)}`);
