@@ -140,6 +140,7 @@ async function main() {
 
 	const probePhp = `<?php
 require_once __DIR__ . '/wp-load.php';
+do_action( 'init' );
 require_once ABSPATH . 'wp-admin/includes/file.php';
 require_once ABSPATH . 'wp-admin/includes/translation-install.php';
 global $wp_version;
@@ -157,6 +158,7 @@ $debug_log_path = trailingslashit( WP_CONTENT_DIR ) . 'debug.log';
 $debug_log = file_exists( $debug_log_path ) ? (string) file_get_contents( $debug_log_path ) : '';
 $plugin_entries = scandir( WP_CONTENT_DIR . '/plugins' );
 if ( false === $plugin_entries ) { $plugin_entries = array(); }
+$admin = get_user_by( 'login', 'admin' );
 header( 'Content-Type: application/json' );
 echo wp_json_encode( array(
 	'sagnis_version'       => defined( 'SAGNIS_VERSION' ) ? SAGNIS_VERSION : null,
@@ -166,6 +168,13 @@ echo wp_json_encode( array(
 	'core_http_error_code' => $http_error_code,
 	'plugin_files'         => array_values( array_diff( $plugin_entries, array( '.', '..' ) ) ),
 	'debug_log'            => $debug_log,
+	'is_multisite'         => is_multisite(),
+	'admin_can_manage_options' => $admin ? user_can( $admin, 'manage_options' ) : false,
+	'admin_is_super_admin' => $admin ? is_super_admin( $admin->ID ) : false,
+	'network_marker' => get_option( 'sagnis_multisite_network', false ),
+	'wpdb_prefix' => $wpdb->prefix,
+	'wpdb_class' => get_class( $wpdb ),
+	'user_count' => count_users(),
 ) );
 `;
 	fs.writeFileSync(path.join(wpDir, 'sagnis-release-smoke-probe.php'), probePhp);
@@ -256,13 +265,20 @@ echo wp_json_encode( array(
 		console.log(`  [ok] ${msg}`);
 	};
 
-	const probeRes = await fetchWithTimeout(base + '/sagnis-release-smoke-probe.php', 30000);
-	const probe = JSON.parse(await probeRes.text());
+	let probeRes = await fetchWithTimeout(base + '/sagnis-release-smoke-probe.php', 30000);
+	let probe = JSON.parse(await probeRes.text());
+	if ( probe.is_multisite !== true ) {
+		probeRes = await fetchWithTimeout(base + '/sagnis-release-smoke-probe.php?verify=1', 30000);
+		probe = JSON.parse(await probeRes.text());
+	}
 	check(probe.sagnis_version === expectedVersion, `fresh install from ZIP reports SAGNIS_VERSION ${expectedVersion}`);
 	check(String(probe.wp_version).startsWith(expectedWpShort), `WordPress compatibility version is ${probe.wp_version} (${expectedWpShort}.x)`);
 	check(probe.update_core_offers === 0, 'upstream update_core offers list is empty (0)');
 	check(probe.core_http_error_code === 'sagnis_core_updates_disabled', `core version-check HTTP returns WP_Error (${probe.core_http_error_code})`);
 	check(JSON.stringify([...probe.plugin_files].sort()) === JSON.stringify(['index.php']), `wp-content/plugins contains only index.php (${probe.plugin_files.join(', ')})`);
+	check(probe.is_multisite === true, `fresh install boots as Multisite (marker=${JSON.stringify(probe.network_marker)}, prefix=${probe.wpdb_prefix}, db=${probe.wpdb_class}, users=${JSON.stringify(probe.user_count)}, debug=${JSON.stringify(probe.debug_log.slice(-1000))})`);
+	check(probe.admin_can_manage_options === true, 'fresh-install administrator can manage site options');
+	check(probe.admin_is_super_admin === true, 'fresh-install administrator controls the network as super administrator');
 
 	const chromium = (() => {
 		try { return require('playwright').chromium; } catch { return require('@playwright/test').chromium; }

@@ -1,0 +1,28 @@
+diff --git a/src/wp-admin/includes/upgrade.php b/src/wp-admin/includes/upgrade.php
+index db2f97f..5025e81 100644
+--- a/src/wp-admin/includes/upgrade.php
++++ b/src/wp-admin/includes/upgrade.php
+@@ -158,6 +158,9 @@ if ( ! function_exists( 'wp_install' ) ) :
+ 		 * @param WP_User $user The site owner.
+ 		 */
+ 		do_action( 'wp_install', $user );
++		if ( function_exists( 'sagnis_initialize_multisite_on_install' ) ) {
++			sagnis_initialize_multisite_on_install( $user, true );
++		}
+ 
+ 		return array(
+ 			'url'              => $guessurl,
+diff --git a/src/wp-admin/install.php b/src/wp-admin/install.php
+index 3409456..f73c6f2 100644
+--- a/src/wp-admin/install.php
++++ b/src/wp-admin/install.php
+@@ -448,6 +448,9 @@ switch ( $step ) {
+ 			// Database drop-ins can supply their own implementation of wp_install().
+ 			do_action( 'sagnis.before_install_schema' );
+ 			$result = wp_install( $weblog_title, $user_name, $admin_email, $public, '', wp_slash( $admin_password ), $loaded_language );
++			if ( ! empty( $result['user_id'] ) && function_exists( 'sagnis_initialize_multisite_on_install' ) ) {
++				sagnis_initialize_multisite_on_install( new WP_User( $result['user_id'] ), true );
++			}
+ 			if ( ! empty( $loaded_language ) && ! empty( $result['user_id'] ) ) {
+ 				update_user_meta( $result['user_id'], 'locale', $loaded_language );
+ 			}
