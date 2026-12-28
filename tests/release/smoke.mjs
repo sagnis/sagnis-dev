@@ -296,8 +296,13 @@ try {
 		child.on('exit', () => { childExited = true; });
 	};
 	const stopServer = async () => {
+		const server = child;
+		if (!server || server.exitCode !== null || server.signalCode) return;
 		killTree();
-		await new Promise((resolve) => setTimeout(resolve, 1000));
+		await Promise.race([
+			new Promise((resolve) => server.once('exit', resolve)),
+			new Promise((resolve) => setTimeout(resolve, 10000)),
+		]);
 	};
 	const waitFor = async (url, predicate, timeoutMs = 120000) => {
 		const deadline = Date.now() + timeoutMs;
