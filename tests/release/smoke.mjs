@@ -339,6 +339,7 @@ try {
 		console.log('  stock WordPress was installed automatically by Playground');
 	}
 	await stopServer();
+	smokeCookies.clear();
 
 	// Overlay Sagnis only after the stock database and config exist.
 	const overlayDir = path.join(workDir, 'overlay');
@@ -357,6 +358,7 @@ try {
 		throw new Error(`Sagnis activation failed during phase 2: ${activationResponse.slice(0, 1000)}`);
 	}
 	await stopServer();
+	smokeCookies.clear();
 
 	// Phase 3: a fresh Playground process validates the persisted installation.
 	fs.rmSync(path.join(wpDir, 'wp-content', 'debug.log'), { force: true });
