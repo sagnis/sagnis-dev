@@ -2,7 +2,7 @@
 
 Official Sagnis releases use `.github/workflows/release.yml` and follow the canonical rollout-branch and version-train architecture in [`versioning-and-release-strategy.md`](versioning-and-release-strategy.md) (§3.5). Signed native update security, verification, yank, rollback, and key runbooks are in [`core-updates.md`](core-updates.md). Releases are **manual-dispatch only** and are never cut by pushing a tag.
 
-> **Status:** `release.yml` releases only from `alpha`, `beta`, and `stable` for non-dry runs and enforces protected branch rules. Protected release branches and `release` environment policies are configured (#105 ruleset `30358011`). The first Alpha build `v1.0.0-build.20261223202905` (base `1.0.0`, ticket #67, gate `alpha 1.0.0 1`, originally `MVP` at release time) is already published and historical; its notes on GitHub are manual-only and never edited. The `1.0.0` version train is active: current published Alpha `v1.0.0-build.20261225121135` (Alpha 5 default hardening, ticket #177 closed by `verify`) has 4 signed assets and live signed Alpha metadata at `https://sagnis.org/updates/channels/alpha.json`. Alpha 6 verification is complete for the next candidate. Subsequent Alpha/Beta builds on `1.0.0` use `main → alpha` (or `beta`) promotion PRs and fresh canonical `release` tickets.
+> **Status:** `release.yml` releases only from `alpha`, `beta`, and `stable` for non-dry runs and enforces protected branch rules. Protected release branches and `release` environment policies are configured (#105 ruleset `30358011`). The first Alpha build `v1.0.0-build.20261223202905` (base `1.0.0`, ticket #67, gate `alpha 1.0.0 1`, originally `MVP` at release time) is already published and historical; its notes on GitHub are manual-only and never edited. The `1.0.0` version train is active: current published Alpha `v1.0.0-build.20261228121011` (Alpha 8 database/setup hardening and Multisite foundation) has 4 signed assets and live signed Alpha metadata at `https://sagnis.org/updates/channels/alpha.json`. Subsequent Alpha/Beta builds on `1.0.0` use `main → alpha` (or `beta`) promotion PRs and fresh canonical `release` tickets.
 
 ## 1. Core conventions
 
@@ -65,7 +65,8 @@ Official Sagnis releases use `.github/workflows/release.yml` and follow the cano
 - Current planning-gate tickets:
   - **#67** — completed first Alpha build (closed by `verify`; gate milestone #3 renamed from `MVP` to **`alpha 1.0.0 1`**).
   - **#100** — completed second/signed-native Alpha build (closed by `verify`; gate milestone #5 renamed from `alpha.2` to **`alpha 1.0.0 2`**).
-  - **#177** — current published Alpha 5 build on the `1.0.0` train (`alpha 1.0.0 5` planning gate; **closed after verification**).
+  - **#177** — Alpha 5 build on the `1.0.0` train (`alpha 1.0.0 5` planning gate; **closed after verification**).
+  - **Alpha 8** — current published build `1.0.0-build.20261228121011`; use its dedicated release ticket and gate evidence for release verification.
   - **#102** — first Beta-channel build (`beta.1` planning gate).
 - Milestone names (`alpha 1.0.0 1`, `alpha 1.0.0 2`, `alpha 1.0.0 3`, `beta.1`, or future renamed gates) are **planning labels**, not product versions. Completed gates are closed on GitHub and renamed to the `alpha 1.0.0 <N>` pattern. Because `alpha 1.0.0 <N>` titles contain spaces, always quote the `gh` `-f` argument as `-f "check_milestone=<active-gate-title>"`. `release.yml` `check_milestone` input defaults to `'none'` (never silently uses a closed/old milestone name); pass the active gate explicitly for real releases and gate dry runs.
 - Pass the ticket number explicitly as `release_issue`. `release.yml` refuses `0`, `#2`, pull requests, and issues missing the `release` label.
@@ -79,7 +80,32 @@ Official Sagnis releases use `.github/workflows/release.yml` and follow the cano
   - `docs/releases/<base>.md` on `main` is the **train-level shared notes source** for all builds of base `<base>` (multiple Alpha builds, Beta builds, and final Stable). While the train is still **prerelease**, maintainers may update it via reviewed PRs on `main` (for example adding signed native updates for later `1.0.0` builds while clearly noting first Alpha `1.0.0-build.20261223202905` was manual-only).
   - At each release build, `release.yml` copies `docs/releases/<base>.md` to a temporary `NOTES_OUT` file and appends a temporary **Build identity and verified checksum** block (channel, stage, base, artifact version, Build ID, source commit, WordPress tag/commit, Gutenberg commit/digest, and ZIP SHA-256) only in the Draft notes. `SAGNIS.md`/notes markdown never hardcode release ZIP SHA-256 digests.
   - **Already published GitHub Release notes are immutable and are never modified.** `release.yml` never edits non-draft releases (and refuses existing non-draft tags outright); its notes snapshot on `v1.0.0-build.20261223202905` remains the manual-only historical text forever even when `docs/releases/1.0.0.md` on `main` evolves.
-  - Shared `docs/releases/<base>.md` is **frozen at Stable publication** (`v<base>` non-draft): from that moment it is frozen historical notes on `main` and is **never edited for later trains**. The next train creates its own new `docs/releases/<new-base>.md` after the post-Stable sync PR merges. (In addition, `release.yml` never edits published GitHub Release notes on non-draft releases.)
+- Shared `docs/releases/<base>.md` is **frozen at Stable publication** (`v<base>` non-draft): from that moment it is frozen historical notes on `main` and is **never edited for later trains**. The next train creates its own new `docs/releases/<new-base>.md` after the post-Stable sync PR merges. (In addition, `release.yml` never edits published GitHub Release notes on non-draft releases.)
+
+### Channel changelogs
+
+Channel changelogs are maintained separately from train-level release notes:
+
+- [`docs/changelogs/alpha.md`](changelogs/alpha.md) records every published
+  Alpha build, including iterative builds on the same base version.
+- [`docs/changelogs/beta.md`](changelogs/beta.md) records only published Beta
+  builds and Beta-specific stabilization.
+- [`docs/changelogs/stable.md`](changelogs/stable.md) records only Stable
+  releases and their user-facing release summaries.
+
+The `Unreleased` section of the target channel changelog is a required
+pre-release process node. Before **every** Alpha, Beta, or Stable release:
+
+1. Review merged changes since the previous release on that channel.
+2. Update the target channel's `Unreleased` section with user-visible changes.
+3. Move those entries into a build- or versioned section with the intended
+   release date/build identity.
+4. Include the changelog update in the release-prep PR and verify that it
+   matches the release scope.
+
+Do not use one channel's changelog as a substitute for another's. A promotion
+may carry the relevant user-visible change forward, but the receiving channel
+must still have its own entry.
 
 ## 2. Safety model and one-time settings
 
@@ -138,14 +164,18 @@ Optional secret `SAGNIS_WEBSITE_ACTIONS_TOKEN` on `sagnis-dev` enables automatic
 1. Foundation tickets **#103–#105** are closed for the first Alpha (and equivalent #105 branch setup remains valid for later channels).
 2. Target gate milestone (e.g. `alpha 1.0.0 3` or `beta.1`) has **zero open issues** by counter and direct query.
 3. Source branch (`alpha`, `beta`, or `stable`) contains the release-prep commit merged via approved PR and has green `package.yml` on its tip.
-4. `version` input is the exact base `SAGNIS_VERSION` on that branch and `docs/releases/<base>.md` exists and is non-empty.
-5. Release notes match real merged scope and policy:
+4. `version` input is the exact base `SAGNIS_VERSION` on that branch, `docs/releases/<base>.md` exists and is non-empty, and the target channel changelog has been updated.
+5. The target channel changelog was reviewed, moved out of `Unreleased`, and included in the release-prep PR:
+   - Alpha → [`docs/changelogs/alpha.md`](changelogs/alpha.md)
+   - Beta → [`docs/changelogs/beta.md`](changelogs/beta.md)
+   - Stable → [`docs/changelogs/stable.md`](changelogs/stable.md)
+6. Release notes match real merged scope and policy:
    - later signed builds of the `1.0.0` train (from the signed-updates Alpha build after #6/#96): Ed25519-signed channel pointers and build manifests, exact channel subscriptions with origin-derived default, native 1-click verified updates and DB-schema-guarded rollback, manual verified ZIP + `.zip.sha256` fallback always available, offline `verify-manifest.php`, Sagnis auto-updates opt-in OFF by default (Stable patch-only on same minor), WordPress.org core replacement/version checks/auto-updates blocked, plugin/theme updates from WordPress.org independent, zero plugins bundled, and native `sodium` recommended with bundled `sodium_compat` fallback (Playground supported);
    - first published Alpha `v1.0.0-build.20261223202905` (historical, already published — do not rewrite its published notes): manual verified channel ZIP/checksum links only; shared train notes must clearly distinguish this first manual build from later signed builds of base `1.0.0`;
    - localization: stock core language packs restored (never claimed as Sagnis innovation), `sagnis` and `sagnis-admin` domains, scoped brand tokens on `gettext` translations, normal English source fallback when a Sagnis catalog is absent (Sagnis catalogs are initially shipped for `lt_LT`, `es_ES`, and `ar`, with normal English fallback);
-    - roadmap items (#48 multisite, #49 multilingual content, #28 upstream auto tracking) labeled roadmap, never claimed shipped; Alpha 5 default hardening (#16, #17, #18, #20, #25, #135) is included in current build `1.0.0-build.20261225121135` (#6 signed updates **are** shipped on this train from `1.0.0-build.20261223233242` onward).
-6. Run localization smoke on the built package: switch to a locale with an official WordPress pack and verify core UI translates while Sagnis branding and domain fallbacks behave as documented.
-   7. A new canonical release ticket must be open with `release` label and `milestone: none` for each future release (`#67`, `#100`, **#177**, and **#185** are historical/current Alpha tickets). Never pass `#2`, `#97`, or a pull request as `release_issue`.
+    - roadmap items (#49 multilingual content and #28 upstream auto tracking) remain labeled roadmap, never claimed shipped; the Alpha 8 Multisite foundation is included in current build `1.0.0-build.20261228121011` (#6 signed updates **are** shipped on this train from `1.0.0-build.20261223233242` onward).
+7. Run localization smoke on the built package: switch to a locale with an official WordPress pack and verify core UI translates while Sagnis branding and domain fallbacks behave as documented.
+8. A new canonical release ticket must be open with `release` label and `milestone: none` for each future release (`#67`, `#100`, **#177**, and **#185** are historical/current Alpha tickets). Never pass `#2`, `#97`, or a pull request as `release_issue`.
 
 ## 4. Safe pipeline dry runs
 
