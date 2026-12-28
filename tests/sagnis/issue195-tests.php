@@ -28,5 +28,7 @@ $check( false !== strpos( $setup, "sagnis_setup_config_has_control_characters( \
 $check( false !== strpos( $setup, "strlen( \$prefix ) > 64" ), 'table prefixes are bounded to the identifier limit' );
 $check( false !== strpos( $setup, 'Sagnis could not connect to the database with the supplied details.' ), 'connection failures use a credential-safe message' );
 $check( false !== strpos( $installer, "'Set up your database connection' => 'brand'" ), 'database setup heading uses Sagnis branding rules' );
+$check( false !== strpos( $installer, "defined( 'WP_INSTALLING' ) && WP_INSTALLING" ), 'installer defers persisted table-layout lookups during initial schema creation' );
+$check( false !== strpos( $installer, "instanceof WP_SQLite_DB" ), 'SQLite installs defer network activation until after the initial schema exists' );
 
 echo "Sagnis issue #195 tests passed ({$tests} assertions).\n";

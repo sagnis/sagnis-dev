@@ -45,6 +45,10 @@ function sagnis_register_site_table_prefix( $width ) {
 function sagnis_get_site_table_width() {
 	global $wpdb;
 
+	if ( defined( 'WP_INSTALLING' ) && WP_INSTALLING ) {
+		return 0;
+	}
+
 	if ( defined( 'SAGNIS_SITE_TABLE_WIDTH' ) ) {
 		return (int) SAGNIS_SITE_TABLE_WIDTH;
 	}
@@ -146,7 +150,11 @@ function sagnis_prepare_site_table_layout() {
  * before wp-settings.php enters its multisite initialization branch.
  */
 function sagnis_bootstrap_multisite_constants() {
-	if ( defined( 'MULTISITE' ) || ! function_exists( 'get_option' ) ) {
+	if (
+		( defined( 'WP_INSTALLING' ) && WP_INSTALLING )
+		|| defined( 'MULTISITE' )
+		|| ! function_exists( 'get_option' )
+	) {
 		return;
 	}
 
@@ -174,9 +182,9 @@ if ( ( $sagnis_site_table_width = sagnis_get_site_table_width() ) > 0 ) {
 	if ( ! is_multisite() ) {
 		sagnis_bind_primary_site_tables();
 	}
+	sagnis_bootstrap_multisite_constants();
 }
 unset( $sagnis_site_table_width );
-sagnis_bootstrap_multisite_constants();
 
 require_once __DIR__ . '/i18n.php';
 
@@ -366,6 +374,16 @@ function sagnis_initialize_multisite_on_install( $user ) {
 	}
 
 	global $wpdb;
+
+	/*
+	 * WordPress Playground's SQLite driver does not support the network
+	 * population sequence while the initial install request is still in
+	 * progress. Leave that install single-site; the supported activation path
+	 * can enable the one-site network after the schema exists.
+	 */
+	if ( class_exists( 'WP_SQLite_DB' ) && $wpdb instanceof WP_SQLite_DB ) {
+		return;
+	}
 
 	// Core normally assigns these table names during the multisite bootstrap.
 	// The installer is still single-site for this request, so assign them

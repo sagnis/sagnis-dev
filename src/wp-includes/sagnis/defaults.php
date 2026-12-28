@@ -57,6 +57,10 @@ function sagnis_filter_random_content_redirect( $enabled ) {
 }
 
 function sagnis_maybe_flush_random_content_rules() {
+	if ( defined( 'WP_INSTALLING' ) && WP_INSTALLING ) {
+		return;
+	}
+
 	$option = 'sagnis_random_content_rules_hardened_v1';
 	$done   = function_exists( 'is_multisite' ) && is_multisite() ? get_site_option( $option, false ) : get_option( $option, false );
 	if ( $done ) {
