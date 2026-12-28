@@ -40,6 +40,10 @@ function sagnis_plugin_activation_policy_activated( $plugin, $network_wide ) {
 function sagnis_plugin_activation_policy_filter_active_plugins( $plugins, $option = '' ) {
 	unset( $option );
 
+	if ( ! empty( $GLOBALS['sagnis_plugin_activation_policy_cleanup_active'] ) ) {
+		return $plugins;
+	}
+
 	if ( ! is_multisite() || ! is_array( $plugins ) ) {
 		return $plugins;
 	}
@@ -121,10 +125,12 @@ function sagnis_plugin_activation_policy_cleanup( $plugin, $token ) {
 		foreach ( $sites as $site_id ) {
 			switch_to_blog( (int) $site_id );
 			try {
+				$GLOBALS['sagnis_plugin_activation_policy_cleanup_active'] = true;
 				$active_plugins = (array) get_option( 'active_plugins', array() );
 				$active_plugins = array_values( array_diff( $active_plugins, array( $plugin ) ) );
 				update_option( 'active_plugins', $active_plugins );
 			} finally {
+				$GLOBALS['sagnis_plugin_activation_policy_cleanup_active'] = false;
 				restore_current_blog();
 			}
 		}

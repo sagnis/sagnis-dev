@@ -54,6 +54,11 @@ function get_option( $option, $default = false ) {
 }
 function update_option( $option, $value, $autoload = null ) {
 	unset( $autoload );
+	$current = $GLOBALS['issue219_blog_options'][ $GLOBALS['issue219_current_blog'] ][ $option ] ?? false;
+	$current = apply_filters( "option_{$option}", $current, $option );
+	if ( $current === $value ) {
+		return false;
+	}
 	$GLOBALS['issue219_blog_options'][ $GLOBALS['issue219_current_blog'] ][ $option ] = $value;
 	return true;
 }
