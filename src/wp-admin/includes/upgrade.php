@@ -62,6 +62,12 @@ if ( ! function_exists( 'wp_install' ) ) :
 
 		wp_check_mysql_version();
 		wp_cache_flush();
+
+		/**
+		 * Fires before the initial site database schema is created.
+		 */
+		do_action( 'wp_before_install_schema' );
+
 		make_db_current_silent();
 
 		/*

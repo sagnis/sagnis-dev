@@ -180,7 +180,8 @@ index 8f96fb0..6615d84 100644
  
  /** Database username */
 @@ -74,7 +74,7 @@ define( 'NONCE_SALT',       'put your unique phrase here' );
- $table_prefix = 'wp_';
+-$table_prefix = 'wp_';
++$table_prefix = 'sagnis_';
  
  /**
 - * For developers: WordPress debugging mode.

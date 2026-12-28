@@ -191,6 +191,80 @@ function sagnis_hide_quick_draft_widget() {
 	remove_meta_box( 'dashboard_quick_press', 'dashboard', 'side' );
 }
 
+/**
+ * Whether the network is still in its compact one-site state.
+ *
+ * @return bool
+ */
+function sagnis_is_compact_multisite() {
+	if ( ! is_multisite() || ! function_exists( 'get_sites' ) ) {
+		return false;
+	}
+
+	$sites = get_sites(
+		array(
+			'number' => 2,
+			'fields' => 'ids',
+		)
+	);
+
+	return 1 === count( $sites );
+}
+
+/**
+ * Hides Core's network switcher while the network has only its main site.
+ */
+function sagnis_hide_compact_multisite_menu() {
+	if ( ! sagnis_is_compact_multisite() ) {
+		return;
+	}
+
+	global $submenu;
+
+	if ( empty( $submenu['index.php'] ) ) {
+		return;
+	}
+
+	foreach ( $submenu['index.php'] as $index => $item ) {
+		if ( isset( $item[2] ) && 'my-sites.php' === $item[2] ) {
+			unset( $submenu['index.php'][ $index ] );
+		}
+	}
+
+	if ( current_user_can( 'create_sites' ) ) {
+		$submenu['index.php'][20] = array(
+			__( 'Add new site' ),
+			'create_sites',
+			network_admin_url( 'site-new.php' ),
+		);
+	}
+}
+
+/**
+ * Replaces Core's one-site network toolbar with the sole site action.
+ *
+ * @param WP_Admin_Bar $wp_admin_bar Admin bar instance.
+ */
+function sagnis_compact_multisite_admin_bar( $wp_admin_bar ) {
+	if ( ! sagnis_is_compact_multisite() ) {
+		return;
+	}
+
+	$wp_admin_bar->remove_node( 'my-sites' );
+	$wp_admin_bar->remove_node( 'add-new-site' );
+
+	if ( current_user_can( 'create_sites' ) ) {
+		$wp_admin_bar->add_node(
+			array(
+				'id'    => 'sagnis-add-site',
+				'parent' => 'new-content',
+				'title' => __( 'Add new site' ),
+				'href'   => network_admin_url( 'site-new.php' ),
+			)
+		);
+	}
+}
+
 require_once __DIR__ . '/about.php';
 require_once __DIR__ . '/privacy.php';
 require_once __DIR__ . '/info-pages.php';
@@ -203,3 +277,5 @@ add_action( 'wp_dashboard_setup', 'sagnis_hide_wordpress_news_widget', 99 );
 add_action( 'wp_dashboard_setup', 'sagnis_register_news_widget', 100 );
 add_action( 'wp_dashboard_setup', 'sagnis_hide_quick_draft_widget', 99 );
 add_filter( 'admin_body_class', 'sagnis_admin_body_class' );
+add_action( 'admin_menu', 'sagnis_hide_compact_multisite_menu', 100 );
+add_action( 'admin_bar_menu', 'sagnis_compact_multisite_admin_bar', 1000 );
