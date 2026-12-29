@@ -106,11 +106,16 @@ class T300_WPDB_Stub {
 }
 $GLOBALS['wpdb'] = new T300_WPDB_Stub();
 
-// Simulate wp-settings.php sequence: wp_set_wpdb_vars ran (base_prefix set), then ms-layout.php, then wp_start_object_cache().
-require ABSPATH . 'wp-includes/sagnis/ms-layout.php';
+// Simulate wp-settings.php sequence: wp_set_wpdb_vars ran (base_prefix set).
+// Simulate a DB drop-in (e.g. LudicrousDB) starting default object cache before ms-layout.php.
 require ABSPATH . 'wp-includes/class-wp-object-cache.php';
-
-$cache = new WP_Object_Cache();
+function wp_using_ext_object_cache() { return false; }
+function wp_cache_init() { $GLOBALS['wp_object_cache'] = new WP_Object_Cache(); }
+$pre_cache = new WP_Object_Cache();
+$GLOBALS['wp_object_cache'] = $pre_cache;
+require ABSPATH . 'wp-includes/sagnis/ms-layout.php';
+$cache = $wp_object_cache;
+$check( $cache !== $pre_cache, 'ms-layout.php rebuilt default cache that a DB drop-in initialized before Multisite constants were restored' );
 $ref   = new ReflectionProperty( 'WP_Object_Cache', 'multisite' );
 $ref->setAccessible( true );
 $check( is_multisite() && true === $ref->getValue( $cache ), 'WP_Object_Cache constructed after ms-layout.php has multisite flag = true' );
