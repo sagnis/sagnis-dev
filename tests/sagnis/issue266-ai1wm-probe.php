@@ -162,8 +162,12 @@ function s266_run_pipeline( $tag, $params, $max_iter = 600 ) {
 		3
 	);
 
-	$skip_prio      = ( 'ai1wm_export' === $tag ) ? 300 : 400;
-	$cur_prio       = isset( $params['priority'] ) ? (int) $params['priority'] : 5;
+	$skip_prio = ( 'ai1wm_export' === $tag ) ? 300 : 400;
+	$canonical = ( 'ai1wm_export' === $tag )
+		? array( 5, 10, 30, 50, 60, 100, 110, 120, 130, 140, 150, 160, 170, 180, 200, 220, 240, 250 )
+		: array( 5, 10, 50, 55, 70, 75, 100, 150, 170, 200, 250, 270, 295, 300, 310, 330, 350 );
+	$target_prio = isset( $params['priority'] ) ? (int) $params['priority'] : $canonical[0];
+
 	$ran            = array();
 	$visited_prios  = array();
 	$iter           = 0;
@@ -172,46 +176,41 @@ function s266_run_pipeline( $tag, $params, $max_iter = 600 ) {
 	$stall          = false;
 	$prev_sig       = '';
 	$same_prio_count = 0;
+	$exit_reason    = 'completed_all_priorities';
+	$initial_filters = ai1wm_get_filters( $tag );
+	$initial_keys   = array_map( 'intval', array_keys( $initial_filters ) );
+	sort( $initial_keys );
 
 	try {
 		while ( $iter < $max_iter ) {
-			// Re-read live registered filter priorities every iteration (AI1WM registers stages lazily).
-			$filters = ai1wm_get_filters( $tag );
-			$priorities = array_values( array_unique( array_map( 'intval', array_keys( $filters ) ) ) );
-			sort( $priorities, SORT_NUMERIC );
-
-			// Find smallest registered priority >= $cur_prio that is below $skip_prio.
-			$next_registered = null;
-			foreach ( $priorities as $p ) {
+			// Find next priority in canonical sequence >= cur target and < skip_prio.
+			$next_prio = null;
+			foreach ( $canonical as $p ) {
 				if ( $p >= $skip_prio ) {
 					break;
 				}
-				if ( $p >= $cur_prio ) {
-					$next_registered = $p;
+				if ( $p >= $target_prio ) {
+					$next_prio = $p;
 					break;
 				}
 			}
-			if ( null === $next_registered ) {
+			if ( null === $next_prio ) {
 				break;
 			}
 
-			$prio = $next_registered;
-			$cur_prio = $prio;
-			$hooks = $filters[ $prio ] ?? null;
-			if ( ! is_array( $hooks ) || empty( $hooks ) ) {
-				$cur_prio = $prio + 1;
+			$filters = ai1wm_get_filters( $tag );
+			if ( ! isset( $filters[ $next_prio ] ) || ! is_array( $filters[ $next_prio ] ) ) {
+				$target_prio = $next_prio + 1;
 				continue;
 			}
-
+			$prio = $next_prio;
+			$target_prio = $prio;
 			++$iter;
 			$visited_prios[] = $prio;
 			$params['priority'] = $prio;
-			$GLOBALS['s266_pipeline_state'] = array(
-				'tag' => $tag,
-				'current_priority' => $prio,
-				'iteration' => $iter,
-			);
+			$GLOBALS['s266_pipeline_state'] = array( 'tag' => $tag, 'current_priority' => $prio, 'iteration' => $iter );
 
+			$hooks = $filters[ $prio ];
 			foreach ( $hooks as $hook ) {
 				$fn_id = $hook['function'];
 				$ran[] = $prio . ':' . ( is_string( $fn_id ) ? $fn_id : 'nonstring' );
@@ -238,19 +237,21 @@ function s266_run_pipeline( $tag, $params, $max_iter = 600 ) {
 				$sig = md5( wp_json_encode( array_intersect_key( $params, array_flip( array( 'query_offset', 'table_index', 'table_offset', 'total_queries_size', 'archive_bytes_offset', 'file_bytes_offset' ) ) ) ) );
 				$same_prio_count = ( $sig === $prev_sig ) ? ( $same_prio_count + 1 ) : 0;
 				$prev_sig = $sig;
-				if ( $same_prio_count > 30 ) {
+				if ( $same_prio_count > 40 ) {
 					$stall = true;
+					$exit_reason = 'stall_detected';
 					break;
 				}
-				// Repeat this same priority (keep $cur_prio === $prio) for chunked steps.
 				continue;
 			}
-
 			$same_prio_count = 0;
-			// Advance past this priority to the next currently-registered priority (or +1 to discover lazy ones).
-			$cur_prio = $prio + 1;
+			$target_prio = $prio + 1;
+		}
+		if ( $iter >= $max_iter ) {
+			$exit_reason = 'max_iter_reached';
 		}
 	} catch ( Throwable $e ) {
+		$exit_reason = 'exception';
 		$error = array(
 			'class'    => get_class( $e ),
 			'message'  => $e->getMessage(),
@@ -260,6 +261,8 @@ function s266_run_pipeline( $tag, $params, $max_iter = 600 ) {
 
 	return array(
 		'iterations'         => $iter,
+		'exit_reason'        => $exit_reason,
+		'initial_filter_keys' => $initial_keys,
 		'visited_prios'      => $visited_prios,
 		'iterations_capped'  => $iter >= $max_iter,
 		'stall_detected'     => $stall,
