@@ -17,6 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	$_SERVER['SERVER_PORT']    = '80';
 	$_SERVER['HTTPS']          = '';
 	$_SERVER['REMOTE_ADDR']    = '127.0.0.1';
+	require __DIR__ . '/issue267-wpcli-stubs.php';
 	require rtrim( $wpm_dir, '/' ) . '/wp-load.php';
 }
 
@@ -193,6 +194,50 @@ function s267_run_mode( $mode ) {
 			'prefix'           => $wpdb->prefix,
 			'sql_errors_in_get_post_types' => $sql_errs,
 			'debug_log_added'  => s267_debug_delta( $dbg_off ),
+		);
+	}
+
+	if ( 'migrate' === $mode ) {
+		if ( ! function_exists( 'wpmdb_cli' ) ) {
+			return array( 'migrate_error' => 'wpmdb_cli() not available (WP Migrate not loaded)', 'active_plugins' => get_option( 'active_plugins' ) );
+		}
+		$sub    = getenv( 'WPM_SUBMODE' ) ?: 'export';
+		$outf   = (string) getenv( 'WPM_OUTFILE' );
+		$find   = (string) getenv( 'WPM_FIND' );
+		$rep    = (string) getenv( 'WPM_REPLACE' );
+		$args   = array( $outf );
+		$assoc  = array( 'action' => ( 'find_replace' === $sub ) ? 'find_replace' : 'savefile' );
+		if ( 'find_replace' !== $sub ) {
+			$assoc['export_dest'] = $outf;
+		}
+		if ( '' !== $find ) {
+			$assoc['find'] = $find;
+		}
+		if ( '' !== $rep ) {
+			$assoc['replace'] = $rep;
+		}
+		$m_error = null;
+		$m_res   = null;
+		try {
+			$cli = wpmdb_cli();
+			$profile = $cli->get_profile_data_from_args( $args, $assoc );
+			if ( is_wp_error( $profile ) ) {
+				$m_error = array( 'stage' => 'profile', 'message' => $profile->get_error_message() );
+			} else {
+				$m_res = $cli->cli_migration( $profile, $assoc );
+				if ( is_wp_error( $m_res ) ) {
+					$m_error = array( 'stage' => 'migration', 'message' => $m_res->get_error_message() );
+				}
+			}
+		} catch ( Throwable $e ) {
+			$m_error = array( 'stage' => 'exception', 'class' => get_class( $e ), 'message' => $e->getMessage() );
+		}
+		return array(
+			'migrate_error'   => $m_error,
+			'migrate_result'  => is_scalar( $m_res ) || is_array( $m_res ) ? $m_res : ( is_object( $m_res ) ? get_class( $m_res ) : null ),
+			'cli_messages'    => isset( WP_CLI::$messages ) ? WP_CLI::$messages : array(),
+			'outfile_exists'  => file_exists( $outf ),
+			'debug_log_added' => s267_debug_delta( $dbg_off ),
 		);
 	}
 

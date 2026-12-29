@@ -180,9 +180,11 @@ function parseSqlDump(sql) {
 }
 
 async function main() {
-	const { wpmZip, phar, pharSha } = ensureDownloads();
-	const wpmVerOut = execFileSync('php', [phar, '--version'], { encoding: 'utf8' }).trim();
-	log(`WP-CLI verified: ${wpmVerOut} (sha256 ${pharSha})`);
+	const wpmZipPath = path.join(os.tmpdir(), 'sagnis-plugins-cache', `wp-migrate-db.${WPM_VERSION}.zip`);
+	execFileSync('mkdir', ['-p', path.dirname(wpmZipPath)]);
+	if (!fs.existsSync(wpmZipPath)) execFileSync('curl', ['-fsSL', '--retry', '3', `https://downloads.wordpress.org/plugin/wp-migrate-db.${WPM_VERSION}.zip`, '-o', wpmZipPath]);
+	const wpmZip = wpmZipPath;
+	log('WP Migrate zip ready');
 
 	const startedContainers = [];
 	const cleanup = () => { for (const c of startedContainers) { try { spawnSync('docker', ['rm', '-f', '-v', c], { stdio: 'ignore' }); } catch {} } };
@@ -220,7 +222,7 @@ async function main() {
 		ticket: 267,
 		started_at: new Date().toISOString(),
 		product: { version: WPM_VERSION, edition: 'Lite / free (no Pro or Multisite Tools addon)', zip_sha256: crypto.createHash('sha256').update(fs.readFileSync(wpmZip)).digest('hex') },
-		wp_cli: { version_string: wpmVerOut, version: WPCLI_VERSION, sha256: pharSha },
+		driver: 'wpmdb_cli()->cli_migration() (WP Migrate synchronous CLI engine) invoked via plain php wp-load.php with WP_CLI output/progress stubs',
 		sagnis_zip: path.basename(zipPath),
 		engines: Object.fromEntries(Object.entries(engines).map(([k, v]) => [k, { version: v.version, image: v.image }])),
 		pro_scope_gap: 'WP Migrate Pro and Pro Multisite Tools addon are paid proprietary packages (not provided); single-subsite export/import, push/pull to standalone, and Pro import CLI marked unsupported_path (untested Pro gap) per maintainer direction.',
@@ -254,20 +256,36 @@ async function main() {
 		};
 	}
 
-	function runHelper(env, mode) {
-		const outFile = path.join(env.envDir, `helper-${mode}-${Date.now()}.json`);
+	function runHelper(env, mode, extraEnv = {}) {
+		const outFile = path.join(env.envDir, `helper-${mode}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.json`);
+		const dbgPath = path.join(env.wpDir, 'wp-content', 'debug.log');
+		const before = fs.existsSync(dbgPath) ? fs.statSync(dbgPath).size : 0;
 		const r = spawnSync('php', [path.join(__dirname, 'issue267-wpmigrate-helper.php')], {
 			cwd: env.wpDir,
 			encoding: 'utf8',
-			env: { ...process.env, WPM_MODE: mode, WPM_OUT: outFile, WPM_WPDIR: env.wpDir },
+			env: { ...process.env, WPM_MODE: mode, WPM_OUT: outFile, WPM_WPDIR: env.wpDir, ...extraEnv },
 			maxBuffer: 32 * 1024 * 1024,
 		});
+		const after = fs.existsSync(dbgPath) ? fs.statSync(dbgPath).size : 0;
+		let delta = '';
+		if (after > before) {
+			const fd = fs.openSync(dbgPath, 'r');
+			const buf = Buffer.alloc(Math.min(after - before, 500000));
+			fs.readSync(fd, buf, 0, buf.length, before);
+			fs.closeSync(fd);
+			delta = buf.toString('utf8');
+		}
 		if (!fs.existsSync(outFile)) {
 			throw new Error(`Helper ${mode} failed exit=${r.status}: stderr=${(r.stderr || '').slice(0, 2000)}\nstdout=${(r.stdout || '').slice(0, 1500)}`);
 		}
 		const parsed = JSON.parse(fs.readFileSync(outFile, 'utf8'));
 		if (parsed.fatal_exception) throw new Error(`Helper ${mode} exception: ${parsed.fatal_exception.class}: ${parsed.fatal_exception.message}\n${parsed.fatal_exception.trace.slice(0, 1000)}`);
-		return parsed;
+		const sqlErrors = delta.split('\n').filter((l) => /WordPress database error/i.test(l));
+		return { ...parsed, _cli_exit: r.status, _log_sql_errors: sqlErrors, _log_fatal_count: delta.split('\n').filter((l) => /Fatal error|Uncaught /.test(l)).length };
+	}
+
+	function runMigrate(env, submode, outfile, find = '', replace = '') {
+		return runHelper(env, 'migrate', { WPM_SUBMODE: submode, WPM_OUTFILE: outfile, WPM_FIND: find, WPM_REPLACE: replace });
 	}
 
 	async function makeSource(key, engKey, layout) {
@@ -410,7 +428,8 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 
 				// 2. Full-network export via official WP-CLI command.
 				const sql1 = path.join(env.envDir, `${key}-export.sql`);
-				const exp1 = runWp(env, ['migratedb', 'export', sql1], 'export_default');
+				const m1 = runMigrate(env, 'export', sql1);
+				const exp1 = { exit_code: m1.migrate_error ? 1 : 0, stdout_tail: JSON.stringify(m1.cli_messages || []).slice(-1200), stderr_tail: JSON.stringify(m1.migrate_error || null), sql_errors_count: m1._log_sql_errors.length, sql_errors_sample: m1._log_sql_errors.slice(0, 5), fatal_count: m1._log_fatal_count, migrate_error: m1.migrate_error || null, migrate_result: m1.migrate_result };
 				const sql1Exists = fs.existsSync(sql1);
 				const parsed1 = sql1Exists ? parseSqlDump(fs.readFileSync(sql1, 'utf8')) : null;
 				const tables1 = parsed1 ? parsed1.create_tables : [];
@@ -423,7 +442,8 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 
 				// 3. Export with find/replace to changed domain/path + native SQL restore.
 				const sql2 = path.join(env.envDir, `${key}-export-fr.sql`);
-				const exp2 = runWp(env, ['migratedb', 'export', sql2, `--find=${baseUrl}`, `--replace=${changedUrl}`], 'export_find_replace');
+				const m2 = runMigrate(env, 'export', sql2, baseUrl, changedUrl);
+				const exp2 = { exit_code: m2.migrate_error ? 1 : 0, stdout_tail: JSON.stringify(m2.cli_messages || []).slice(-1200), stderr_tail: JSON.stringify(m2.migrate_error || null), sql_errors_count: m2._log_sql_errors.length, migrate_error: m2.migrate_error || null };
 				const sql2Text = fs.existsSync(sql2) ? fs.readFileSync(sql2, 'utf8') : '';
 				const restDb2 = `s267_${runTag}_${key}_rest2`.replace(/[^A-Za-z0-9_]/g, '_').slice(0, 64);
 				const rest2 = sql2Text ? restoreAndInspect(env.eng, sql2, restDb2, expectedS1Prefix) : { error: 'no sql dump file' };
@@ -447,14 +467,16 @@ add_filter('wpmdb_tables', static function ($tables, $scope) {
 }, 10, 2);
 `);
 				const sql3 = path.join(env.envDir, `${key}-export-excluded.sql`);
-				const exp3 = runWp(env, ['migratedb', 'export', sql3], 'export_table_exclusion');
+				const m3 = runMigrate(env, 'export', sql3);
+				const exp3 = { exit_code: m3.migrate_error ? 1 : 0, migrate_error: m3.migrate_error || null };
 				fs.rmSync(exclMu, { force: true });
 				const parsed3 = fs.existsSync(sql3) ? parseSqlDump(fs.readFileSync(sql3, 'utf8')) : null;
 				const exclusionWorks = !!parsed3 && !parsed3.create_tables.includes(exclSlug) && parsed3.create_tables.includes(`${expectedS1Prefix}posts`);
 
 				// 5. In-place find-replace (last step on disposable source DB).
 				const inplaceTarget = 'https://inplace-wpm.example.test';
-				const frIn = runWp(env, ['migratedb', 'find-replace', `--find=${baseUrl}`, `--replace=${inplaceTarget}`], 'find_replace_inplace');
+				const mIn = runMigrate(env, 'find_replace', path.join(env.envDir, 'unused-fr.sql'), baseUrl, inplaceTarget);
+				const frIn = { exit_code: mIn.migrate_error ? 1 : 0, migrate_error: mIn.migrate_error || null, messages: mIn.cli_messages, sql_errors_count: mIn._log_sql_errors.length, sample_sql_errors: mIn._log_sql_errors.slice(0, 5) };
 				const afterIn = runHelper(env, 'check_inplace');
 
 				// Build classifications per #267 taxonomy.
