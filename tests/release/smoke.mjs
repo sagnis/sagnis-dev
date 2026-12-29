@@ -11,7 +11,9 @@
  * temporary files on exit.
  *
  * Verifies:
- * - fresh install from the ZIP succeeds;
+ * - fresh install from the ZIP succeeds and persists a native one-site Multisite
+ *   network without CLI --define flags, with Network Admin and Add Site working
+ *   for the super-administrator;
  * - login uses the Sagnis SVG logo and `Sagnis` title suffix, and a wrong
  *   password renders an error notice;
  * - plugins screen has 0 preinstalled plugin rows with checkboxes;
@@ -150,14 +152,18 @@ async function main() {
 
 	const siteDir = path.join(workDir, 'site');
 	fs.mkdirSync(siteDir, { recursive: true });
-	const adminPassword = 'SmokePass-' + crypto.randomBytes(12).toString('hex');
+	execFileSync('unzip', ['-q', zipPath, '-d', siteDir]);
+	const wpDir = path.join(siteDir, 'wordpress');
+	if (!fs.existsSync(path.join(wpDir, 'wp-load.php'))) {
+		throw new Error(`ZIP did not extract a wordpress/wp-load.php tree into ${siteDir}`);
+	}
 
+	const adminPassword = 'SmokePass-' + crypto.randomBytes(12).toString('hex');
 	const probePhp = `<?php
 require_once __DIR__ . '/wp-load.php';
-do_action( 'init' );
 require_once ABSPATH . 'wp-admin/includes/file.php';
 require_once ABSPATH . 'wp-admin/includes/translation-install.php';
-global $wp_version;
+global $wp_version, $wpdb;
 $requested_locale = isset( $_GET['set_locale'] ) ? sanitize_text_field( wp_unslash( $_GET['set_locale'] ) ) : '';
 $language_pack = false;
 if ( in_array( $requested_locale, array( 'lt_LT', 'es_ES', 'ar' ), true ) ) {
@@ -186,105 +192,32 @@ echo wp_json_encode( array(
 	'admin_can_manage_options' => $admin ? user_can( $admin, 'manage_options' ) : false,
 	'admin_is_super_admin' => $admin ? is_super_admin( $admin->ID ) : false,
 	'network_marker' => get_option( 'sagnis_multisite_network', false ),
+	'site_table_width' => $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->sitemeta} WHERE meta_key = %s AND site_id = %d LIMIT 1", 'sagnis_site_table_width', 1 ) ),
+	'network_site_count' => is_multisite() ? (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->site}" ) : 0,
 	'wpdb_prefix' => $wpdb->prefix,
 	'wpdb_class' => get_class( $wpdb ),
 	'user_count' => count_users(),
 ) );
 `;
-	const probeBase64 = Buffer.from(probePhp).toString('base64');
-	const activationPhp = `<?php
-header( 'Content-Type: application/json' );
-try {
-	require_once '/wordpress/wp-load.php';
-	require_once '/wordpress/wp-includes/sagnis/installer.php';
-	require_once ABSPATH . 'wp-admin/includes/network.php';
-	require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-	require_once ABSPATH . 'wp-admin/includes/schema.php';
-	$admin = get_user_by( 'login', 'admin' );
-	$config_path = '';
-	$config_write_result = -1;
-	$config_has_multisite = false;
-	if ( ! $admin ) {
-		throw new RuntimeException( 'Administrator user was not found.' );
-	}
-	wp_set_password( '${adminPassword}', $admin->ID );
-	update_option( 'blogname', 'Sagnis Release Smoke' );
-	update_option( 'blogdescription', 'Sagnis release verification' );
-	require_once ABSPATH . 'wp-admin/includes/file.php';
-	WP_Filesystem();
-	foreach ( glob( WP_PLUGIN_DIR . '/*' ) as $plugin_path ) {
-		if ( 'index.php' !== basename( $plugin_path ) ) {
-			$GLOBALS['wp_filesystem']->delete( $plugin_path, true );
-		}
-	}
-	if ( ! is_array( get_option( 'sagnis_multisite_network', false ) ) ) {
-		if ( function_exists( 'sagnis_bind_network_tables' ) ) {
-			sagnis_bind_network_tables();
-		}
-		$home = wp_parse_url( home_url( '/' ) );
-		$domain = ! empty( $home['host'] ) ? $home['host'] : 'localhost';
-		if ( ! empty( $home['port'] ) ) {
-			$domain .= ':' . $home['port'];
-		}
-		$path = empty( $home['path'] ) ? '/' : trailingslashit( $home['path'] );
-		install_network();
-		$network = populate_network( 1, $domain, $admin->user_email, get_option( 'blogname' ), $path, false );
-		if ( is_wp_error( $network ) ) {
-			throw new RuntimeException( $network->get_error_message() );
-		}
-		update_option( 'sagnis_multisite_network', array( 'domain' => $domain, 'path' => $path ), true );
-		$config_path = ABSPATH . 'wp-config.php';
-		if ( ! file_exists( $config_path ) && file_exists( dirname( ABSPATH ) . '/wp-config.php' ) && ! file_exists( dirname( ABSPATH ) . '/wp-settings.php' ) ) {
-			$config_path = dirname( ABSPATH ) . '/wp-config.php';
-		}
-		$config = file_exists( $config_path ) ? file_get_contents( $config_path ) : false;
-		if ( false === $config ) {
-			$config = "<?php\ndefine( 'DB_NAME', 'wordpress' );\ndefine( 'DB_USER', 'wordpress' );\ndefine( 'DB_PASSWORD', 'wordpress' );\ndefine( 'DB_HOST', 'localhost' );\ndefine( 'DB_CHARSET', 'utf8mb4' );\ndefine( 'DB_COLLATE', '' );\n\$table_prefix = 'wp_';\n";
-		}
-		if ( false !== $config && false === strpos( $config, "define( 'MULTISITE'" ) ) {
-			$config .= sprintf( "\ndefine( 'WP_ALLOW_MULTISITE', true );\ndefine( 'MULTISITE', true );\ndefine( 'SUBDOMAIN_INSTALL', false );\ndefine( 'DOMAIN_CURRENT_SITE', '%s' );\ndefine( 'PATH_CURRENT_SITE', '%s' );\ndefine( 'SITE_ID_CURRENT_SITE', 1 );\ndefine( 'BLOG_ID_CURRENT_SITE', 1 );\n", addslashes( $domain ), addslashes( $path ) );
-			$config_write_result = file_put_contents( $config_path, $config );
-		}
-		$config_has_multisite = false !== $config && false !== strpos( $config, "define( 'MULTISITE'" );
-	}
-	echo wp_json_encode( array( 'ok' => true, 'is_multisite' => is_multisite(), 'config_path' => $config_path, 'config_exists' => file_exists( $config_path ), 'config_write_result' => $config_write_result, 'config_has_multisite' => $config_has_multisite ) );
-} catch ( Throwable $error ) {
-	http_response_code( 500 );
-	echo wp_json_encode( array( 'ok' => false, 'error' => $error->getMessage(), 'file' => $error->getFile(), 'line' => $error->getLine() ) );
-}`;
-	const activationBase64 = Buffer.from(activationPhp).toString('base64');
+	fs.writeFileSync(path.join(wpDir, 'sagnis-release-smoke-probe.php'), probePhp);
 
 	const cliBin = process.env.PLAYGROUND_CLI_BIN || '';
-	let cmd;
-	if (cliBin) {
-		cmd = cliBin;
-	} else {
-		cmd = 'npx';
-	}
-	const wpDir = path.join(workDir, 'wordpress');
-	fs.mkdirSync(wpDir, { recursive: true });
-	const startServer = (installMode, bootMultisite = false) => {
+	const startServer = () => {
 		childExited = false;
-		const args = cliBin ? ['server'] : ['--yes', '@wp-playground/cli', 'server'];
+		const cmd = cliBin || 'npx';
+		const args = cliBin ? ['server'] : ['--yes', '@wp-playground/cli@3.1.73', 'server'];
 		args.push(
-			'--wp=7.2',
+			'--mount-dir-before-install', wpDir, '/wordpress',
+			`--wp=${expectedWpShort}`,
 			'--php=8.3',
 			`--port=${port}`,
-			'--mount-dir-before-install', wpDir, '/wordpress',
-			`--wordpress-install-mode=${installMode}`,
-			'--workers=1'
+			`--site-url=${base}`,
+			'--workers=6',
+			'--wordpress-install-mode=do-not-attempt-installing',
+			'--define-bool', 'WP_DEBUG', 'true',
+			'--define-bool', 'WP_DEBUG_LOG', 'true',
+			'--define-bool', 'WP_DEBUG_DISPLAY', 'false'
 		);
-		if ( bootMultisite ) {
-			args.push(
-				'--define-bool', 'WP_ALLOW_MULTISITE', 'true',
-				'--define-bool', 'MULTISITE', 'true',
-				'--define-bool', 'SUBDOMAIN_INSTALL', 'false',
-				'--define', 'DOMAIN_CURRENT_SITE', `127.0.0.1:${port}`,
-				'--define', 'PATH_CURRENT_SITE', '/',
-				'--define-number', 'SITE_ID_CURRENT_SITE', '1',
-				'--define-number', 'BLOG_ID_CURRENT_SITE', '1'
-			);
-		}
 		child = spawn(cmd, args, {
 			cwd: workDir,
 			env: { ...process.env, NO_COLOR: '1' },
@@ -296,30 +229,45 @@ try {
 		child.on('exit', () => { childExited = true; });
 	};
 	const stopServer = async () => {
+		const server = child;
+		if (!server || server.exitCode !== null || server.signalCode) return;
 		killTree();
-		await new Promise((resolve) => setTimeout(resolve, 1000));
+		await Promise.race([
+			new Promise((resolve) => server.once('exit', resolve)),
+			new Promise((resolve) => setTimeout(resolve, 10000)),
+		]);
 	};
 	const waitFor = async (url, predicate, timeoutMs = 120000) => {
 		const deadline = Date.now() + timeoutMs;
+		let lastObservation = 'no response received';
 		while (Date.now() < deadline) {
 			if (childExited) throw new Error(`Playground CLI exited early.\n${logTail.slice(-40).join('\n')}`);
 			try {
 				const response = await fetchWithTimeout(url, 10000);
 				const body = await response.text();
+				lastObservation = `HTTP ${response.status}, final URL ${response.url}, body: ${body.slice(0, 600)}`;
+				if (response.status === 500 && body.trim().startsWith('{') && body.includes('"error"')) {
+					throw new Error(`Server returned a fatal error from ${url}: ${body.slice(0, 1000)}`);
+				}
 				if (predicate(response, body)) return body;
-			} catch {}
-			await new Promise((resolve) => setTimeout(resolve, 1000));
+			} catch (err) {
+				if (err && /Server returned a fatal error/.test(err.message)) throw err;
+				lastObservation = `request error: ${err && err.message ? err.message : String(err)}`;
+			}
+			await new Promise((resolve) => setTimeout(resolve, 2000));
 		}
-		throw new Error(`Timed out waiting for ${url}.\n${logTail.slice(-40).join('\n')}`);
+		throw new Error(`Timed out waiting for ${url}. Last observation: ${lastObservation}\n${logTail.slice(-40).join('\n')}`);
 	};
 
-	// Phase 1: install stock WordPress into the host-mounted tree.
-	startServer('download-and-install');
+	// Single-phase install from the Sagnis ZIP through WordPress/Sagnis's real
+	// wp-admin/install.php over HTTP (no stock overlay, no custom network script),
+	// then restart with no Multisite --define flags to prove persistence.
+	startServer();
 	const installPage = await waitFor(base + '/wp-admin/install.php', (response, body) =>
 		response.status === 200 && (body.includes('weblog_title') || body.includes('Already Installed'))
 	);
 	if (installPage.includes('weblog_title')) {
-		const install = await fetchWithTimeout(base + '/wp-admin/install.php?step=2', 30000, 'follow', {
+		const install = await fetchWithTimeout(base + '/wp-admin/install.php?step=2', 60000, 'follow', {
 			method: 'POST',
 			headers: { 'content-type': 'application/x-www-form-urlencoded' },
 			body: new URLSearchParams({
@@ -331,32 +279,23 @@ try {
 				blog_public: '1',
 				pw_weak: '1',
 				language: 'en_US',
+				Submit: 'Install WordPress',
 			}),
 		});
-		console.log(`  stock installer response: HTTP ${install.status}`);
-		if (install.status < 200 || install.status >= 400) throw new Error('Stock WordPress installation failed.');
+		const installBody = await install.text();
+		if (install.status < 200 || install.status >= 400 || (!installBody.includes('Success!') && !installBody.includes('Sagnis has been installed'))) {
+			throw new Error(`Fresh install from ZIP failed (HTTP ${install.status}): ${installBody.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 600)}`);
+		}
+		console.log('  fresh install via wp-admin/install.php succeeded');
 	} else {
-		console.log('  stock WordPress was installed automatically by Playground');
+		console.log('  WordPress/Sagnis was already installed');
 	}
 	await stopServer();
-
-	// Overlay Sagnis only after the stock database and config exist.
-	const overlayDir = path.join(workDir, 'overlay');
-	execFileSync('unzip', ['-q', zipPath, '-d', overlayDir]);
-	fs.cpSync(path.join(overlayDir, 'wordpress'), wpDir, { recursive: true, force: true });
-	fs.writeFileSync(path.join(wpDir, 'sagnis-release-smoke-probe.php'), Buffer.from(probeBase64, 'base64'));
-	fs.writeFileSync(path.join(wpDir, 'sagnis-activate.php'), Buffer.from(activationBase64, 'base64'));
-
-	// Phase 2: activate Sagnis, then restart so boot-time constants are loaded.
-	startServer('do-not-attempt-installing');
-	await waitFor(base + '/sagnis-activate.php', (response, body) => response.status === 200 && body.includes('"ok":true'));
-	await stopServer();
-
-	// Phase 3: a fresh Playground process validates the persisted installation.
+	smokeCookies.clear();
 	fs.rmSync(path.join(wpDir, 'wp-content', 'debug.log'), { force: true });
-	startServer('do-not-attempt-installing', true);
+
+	startServer();
 	await waitFor(base + '/sagnis-release-smoke-probe.php', (response, body) => response.status === 200 && body.trim().startsWith('{'));
-	let ready = true;
 
 	let passedChecks = 0;
 	const check = (cond, msg) => {
@@ -365,23 +304,21 @@ try {
 		console.log(`  [ok] ${msg}`);
 	};
 
-	let probeRes = await fetchWithTimeout(base + '/sagnis-release-smoke-probe.php', 30000);
-	let probe = JSON.parse(await probeRes.text());
-	if ( probe.is_multisite !== true ) {
-		for ( let attempt = 1; attempt <= 12 && probe.is_multisite !== true; attempt++ ) {
-			smokeCookies.clear();
-			probeRes = await fetchWithTimeout(base + `/sagnis-release-smoke-probe.php?verify=${attempt}`, 30000);
-			probe = JSON.parse(await probeRes.text());
-		}
+	const workerProbes = [];
+	for (let i = 1; i <= 6; i++) {
+		const res = await fetchWithTimeout(base + `/sagnis-release-smoke-probe.php?worker_check=${i}`, 30000);
+		workerProbes.push(JSON.parse(await res.text()));
 	}
+	const probe = workerProbes[0];
+	check(workerProbes.every((p) => p.is_multisite === true), `fresh install boots as Multisite across all 6 probes (marker=${JSON.stringify(probe.network_marker)}, prefix=${probe.wpdb_prefix}, db=${probe.wpdb_class}, users=${JSON.stringify(probe.user_count)}, debug=${JSON.stringify(probe.debug_log.slice(-1000))})`);
 	check(probe.sagnis_version === expectedVersion, `fresh install from ZIP reports SAGNIS_VERSION ${expectedVersion}`);
 	check(String(probe.wp_version).startsWith(expectedWpShort), `WordPress compatibility version is ${probe.wp_version} (${expectedWpShort}.x)`);
 	check(probe.update_core_offers === 0, 'upstream update_core offers list is empty (0)');
 	check(probe.core_http_error_code === 'sagnis_core_updates_disabled', `core version-check HTTP returns WP_Error (${probe.core_http_error_code})`);
 	check(JSON.stringify([...probe.plugin_files].sort()) === JSON.stringify(['index.php']), `wp-content/plugins contains only index.php (${probe.plugin_files.join(', ')})`);
-	check(probe.is_multisite === true, `fresh install boots as Multisite (marker=${JSON.stringify(probe.network_marker)}, prefix=${probe.wpdb_prefix}, db=${probe.wpdb_class}, users=${JSON.stringify(probe.user_count)}, debug=${JSON.stringify(probe.debug_log.slice(-1000))})`);
+	check(Number(probe.site_table_width) >= 1 && probe.network_site_count === 1, `network tables and layout metadata persisted (site_table_width=${probe.site_table_width}, sites=${probe.network_site_count})`);
 	check(probe.admin_can_manage_options === true, 'fresh-install administrator can manage site options');
-	check(probe.admin_is_super_admin === true, 'fresh-install administrator controls the network as super administrator');
+	check(workerProbes.every((p) => p.admin_is_super_admin === true), 'fresh-install administrator is super administrator across all 6 probes');
 
 	const chromium = (() => {
 		try { return require('playwright').chromium; } catch { return require('@playwright/test').chromium; }
@@ -418,6 +355,7 @@ try {
 		const loginPage = await loginCtx.newPage();
 		await loginPage.goto(base + '/wp-login.php', { waitUntil: 'domcontentloaded' });
 		if (await loginPage.locator('#user_login').isVisible().catch(() => false)) {
+			await loginPage.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
 			const title = await loginPage.title();
 			check(/Sagnis\s*$/.test(title), `login browser title ends with Sagnis ("${title}")`);
 			const bg = await loginPage.locator('.login h1 a').evaluate((el) => getComputedStyle(el).backgroundImage);
@@ -448,6 +386,12 @@ try {
 		const pluginsText = await adminPage.locator('body').innerText();
 		check(pluginRows === 0 && pluginCheckboxes === 0, `plugins screen has 0 preinstalled plugin rows with checkboxes (rows=${pluginRows}, checkboxes=${pluginCheckboxes})`);
 		check(!pluginsText.includes('Hello Dolly') && !pluginsText.includes('Akismet'), 'neither Hello Dolly nor Akismet appears on plugins screen');
+
+		await adminPage.goto(base + '/wp-admin/network/', { waitUntil: 'domcontentloaded' });
+		await adminPage.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+		check(new URL(adminPage.url()).pathname.startsWith('/wp-admin/network') && await adminPage.locator('#wpbody-content').isVisible(), `Network Admin dashboard loads as super administrator (${adminPage.url()})`);
+		await adminPage.goto(base + '/wp-admin/network/site-new.php', { waitUntil: 'domcontentloaded' });
+		check(await adminPage.locator('#site-address').isVisible().catch(() => false), 'Add Site form renders in Network Admin for super administrator');
 
 		const swOrgRequests = [];
 		adminPage.on('request', (req) => {
@@ -504,7 +448,9 @@ try {
 		await browser.close();
 	}
 
-	const debugLog = probe.debug_log || '';
+	const finalProbeRes = await fetchWithTimeout(base + '/sagnis-release-smoke-probe.php?final_debug=1', 30000);
+	const finalProbe = JSON.parse(await finalProbeRes.text());
+	const debugLog = finalProbe.debug_log || '';
 	const phpProblems = debugLog.match(/(Fatal error|Uncaught |PHP Warning|PHP Parse error)/i);
 	check(!phpProblems, phpProblems ? `debug.log has PHP errors: ${phpProblems[0]}` : 'debug.log has 0 PHP warnings/fatals');
 
