@@ -345,7 +345,9 @@ jobs:
 
       - name: Install Playwright Chromium for release smoke
         timeout-minutes: 10
-        run: npx playwright install --with-deps chromium
+        run: |
+          npx playwright install chromium
+          node -e "const { chromium } = require('playwright'); chromium.launch({ headless: true }).then(async (b) => { await b.close(); console.log('Chromium launch verified'); }).catch((err) => { console.error(err); process.exit(1); });"
 
       - name: Run pre-publish Playground smoke test on packaged ZIP
         timeout-minutes: 12
