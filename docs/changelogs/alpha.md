@@ -9,6 +9,13 @@ immutable builds on the same Sagnis version train.
 Changes intended for the next Alpha build belong here until that build is
 published. Move them into a dated build section before release.
 
+### Fixed
+
+- Programmatic `WP_INSTALLING` installs with drop-in replacement `wp_install()`
+  implementations now prepare and persist the padded Multisite table layout on
+  `plugins_loaded` before tables are created, without altering existing
+  databases (#231).
+
 ## 1.0.0-build.20261229021425 — 2026-12-29
 
 ### Fixed
