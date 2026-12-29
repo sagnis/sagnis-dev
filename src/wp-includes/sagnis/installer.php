@@ -150,6 +150,28 @@ function sagnis_prepare_site_table_layout() {
  * database marker lets the early Sagnis bootstrap restore the same constants
  * before wp-settings.php enters its multisite initialization branch.
  */
+/**
+ * Multisite get_option() ignores WP_HOME/WP_SITEURL constants unlike single-site.
+ * On Playground, HTTP requests define these constants to the public scoped URL
+ * while DB options may hold internal loopback URLs from install/runPHP. Honor the
+ * constants on Multisite requests so site, admin, and asset URLs stay on the public URL.
+ */
+function sagnis_multisite_constant_home_option( $pre ) {
+	if ( is_multisite() && defined( 'WP_HOME' ) && is_string( WP_HOME ) && '' !== WP_HOME ) {
+		return untrailingslashit( WP_HOME );
+	}
+	return $pre;
+}
+
+function sagnis_multisite_constant_siteurl_option( $pre ) {
+	if ( is_multisite() && defined( 'WP_SITEURL' ) && is_string( WP_SITEURL ) && '' !== WP_SITEURL ) {
+		return untrailingslashit( WP_SITEURL );
+	}
+	return $pre;
+}
+add_filter( 'pre_option_home', 'sagnis_multisite_constant_home_option', 1 );
+add_filter( 'pre_option_siteurl', 'sagnis_multisite_constant_siteurl_option', 1 );
+
 function sagnis_bootstrap_multisite_constants() {
 	global $wpdb;
 
