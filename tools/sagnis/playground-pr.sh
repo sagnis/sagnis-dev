@@ -148,29 +148,71 @@ fi
 unzip -q "${INNER_ZIP}" -d "${WORK_DIR}/site"
 
 PLAYGROUND_ARGS=(
-	"--auto-mount=${WORK_DIR}/site/wordpress"
+	"--mount-dir-before-install" "${WORK_DIR}/site/wordpress" "/wordpress"
 	"--port=${PORT}"
 	"--login"
+	"--wordpress-install-mode=do-not-attempt-installing"
 )
 
 if [[ "${INSTALLER_MODE}" -eq 1 ]]; then
-	PLAYGROUND_ARGS+=("--wordpress-install-mode=do-not-attempt-installing")
 	echo "Starting Playground in installer test mode at http://127.0.0.1:${PORT}/wp-admin/install.php"
-else
-	# Use Playground's default install flow with an explicit site title so fresh
-	# test sites show a Sagnis title instead of Playground's "My WordPress Website".
-	BLUEPRINT_FILE="${WORK_DIR}/blueprint.json"
-	node -e '
-		const fs = require("fs");
-		const [file, title] = process.argv.slice(1);
-		const blueprint = { steps: [ { step: "setSiteOptions", options: { blogname: title } } ] };
-		fs.writeFileSync(file, JSON.stringify(blueprint, null, 2) + "\n");
-	' "${BLUEPRINT_FILE}" "${SITE_TITLE}"
-
-	PLAYGROUND_ARGS+=("--blueprint=${BLUEPRINT_FILE}")
-	echo "Starting Playground for PR #${PR_NUMBER} (site title: ${SITE_TITLE}) at http://127.0.0.1:${PORT}/wp-admin"
+	# Run npx outside the repository so upstream package.json devEngines constraints do not apply to Playground CLI.
+	cd "${WORK_DIR}"
+	npx --yes @wp-playground/cli server "${PLAYGROUND_ARGS[@]}"
+	exit 0
 fi
 
-# Run npx outside the repository so upstream package.json devEngines constraints do not apply to Playground CLI.
+echo "Starting Playground for PR #${PR_NUMBER} (site title: ${SITE_TITLE}) at http://127.0.0.1:${PORT}/wp-admin"
 cd "${WORK_DIR}"
-npx --yes @wp-playground/cli server "${PLAYGROUND_ARGS[@]}"
+npx --yes @wp-playground/cli server "${PLAYGROUND_ARGS[@]}" &
+SERVER_PID=$!
+trap 'kill "${SERVER_PID}" 2>/dev/null || true' EXIT
+trap 'exit 130' INT TERM
+
+ADMIN_PASSWORD="SagnisPR-$(node -e 'process.stdout.write(require("crypto").randomBytes(8).toString("hex"))')"
+node - "${PORT}" "${SITE_TITLE}" "${ADMIN_PASSWORD}" <<'EOF'
+const port = process.argv[2];
+const title = process.argv[3];
+const password = process.argv[4];
+const base = `http://127.0.0.1:${port}`;
+(async () => {
+  for (let i = 0; i < 180; i++) {
+    try {
+      const res = await fetch(`${base}/wp-admin/install.php`);
+      const body = await res.text();
+      if (res.status === 200) {
+        if (body.includes('Already Installed')) process.exit(0);
+        if (body.includes('weblog_title')) {
+          const install = await fetch(`${base}/wp-admin/install.php?step=2`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({
+              weblog_title: title,
+              user_name: 'admin',
+              admin_password: password,
+              admin_password2: password,
+              admin_email: 'admin@example.com',
+              blog_public: '1',
+              pw_weak: '1',
+              language: 'en_US',
+              Submit: 'Install WordPress',
+            }),
+          });
+          const text = await install.text();
+          if (install.status >= 200 && install.status < 400 && (text.includes('Success!') || text.includes('Sagnis has been installed'))) {
+            process.exit(0);
+          }
+          console.error(`Playground install failed (HTTP ${install.status})`);
+          process.exit(1);
+        }
+      }
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  console.error('Timed out waiting for WordPress installer.');
+  process.exit(1);
+})();
+EOF
+
+echo "Installed Multisite Sagnis at http://127.0.0.1:${PORT}/wp-admin (user: admin, password: ${ADMIN_PASSWORD}; auto-login on first browser visit)."
+wait "${SERVER_PID}"
