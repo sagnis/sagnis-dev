@@ -121,9 +121,19 @@ function s266_physical_summary() {
 				$keep[ $v['option_name'] ] = $v['option_value'];
 			}
 			$out['options_tables'][ $t ] = $keep;
+			$surl = $wpdb->get_var( "SELECT option_value FROM `{$t}` WHERE option_name = 's266_serialized_urls' LIMIT 1" );
+			$out['serialized_url_options'][ $t ] = null !== $surl ? maybe_unserialize( $surl ) : null;
 		} elseif ( preg_match( '/^wp_(\d+_)?posts$/', $t ) ) {
 			$titles = $wpdb->get_col( "SELECT post_title FROM `{$t}` WHERE post_status = 'publish' AND post_type = 'post' ORDER BY ID ASC" );
 			$out['posts_tables'][ $t ] = array_values( array_map( 'strval', $titles ) );
+			$rows_c = $wpdb->get_results( "SELECT post_title, post_content FROM `{$t}` WHERE post_title LIKE 'S266_SITE%' ORDER BY ID ASC LIMIT 4", ARRAY_A );
+			$out['post_content_rows'][ $t ] = $rows_c ?: array();
+		}
+	}
+	foreach ( $tables as $t2 ) {
+		if ( false !== strpos( $t2, 'plugin_owned' ) ) {
+			$markers = $wpdb->get_col( "SELECT marker FROM `{$t2}` ORDER BY id ASC" );
+			$out['plugin_owned_rows'][ $t2 ] = array_values( array_map( 'strval', (array) $markers ) );
 		}
 	}
 	$cap_keys = $wpdb->get_col( "SELECT DISTINCT meta_key FROM wp_usermeta WHERE meta_key LIKE '%capabilities' ORDER BY meta_key" );
