@@ -162,11 +162,13 @@ function s266_run_pipeline( $tag, $params, $max_iter = 600 ) {
 		3
 	);
 
-	$filters   = ai1wm_get_filters( $tag );
-	reset( $filters );
-	$start_priority = isset( $params['priority'] ) ? (int) $params['priority'] : (int) key( $filters );
-	while ( false !== current( $filters ) && (int) key( $filters ) < $start_priority ) {
-		next( $filters );
+	$filters        = ai1wm_get_filters( $tag );
+	$priority_list  = array_values( array_keys( $filters ) );
+	$total_prior    = count( $priority_list );
+	$start_priority = isset( $params['priority'] ) ? (int) $params['priority'] : ( $total_prior ? (int) $priority_list[0] : 0 );
+	$idx            = 0;
+	while ( $idx < $total_prior && (int) $priority_list[ $idx ] < $start_priority ) {
+		++$idx;
 	}
 	$ran       = array();
 	$iter      = 0;
@@ -179,13 +181,12 @@ function s266_run_pipeline( $tag, $params, $max_iter = 600 ) {
 	$skip_prio = ( 'ai1wm_export' === $tag ) ? 300 : 400;
 
 	try {
-		while ( ( $hooks = current( $filters ) ) && $iter < $max_iter ) {
-			$prio = (int) key( $filters );
-			// Stop before terminal Ai1wm_*_Clean step (priority 300 export / 400 import),
-			// which flushes storage and calls exit() outside WP-CLI.
+		while ( $idx < $total_prior && $iter < $max_iter ) {
+			$prio = (int) $priority_list[ $idx ];
 			if ( $prio >= $skip_prio ) {
 				break;
 			}
+			$hooks = $filters[ $prio ];
 			++$iter;
 			$params['priority'] = $prio;
 			$GLOBALS['s266_pipeline_state'] = array(
@@ -193,8 +194,6 @@ function s266_run_pipeline( $tag, $params, $max_iter = 600 ) {
 				'current_priority' => $prio,
 				'iteration' => $iter,
 				'params_offsets' => array_intersect_key( $params, array_flip( array( 'query_offset', 'table_index', 'table_offset', 'archive_bytes_offset', 'file_bytes_offset', 'completed', 'storage', 'archive' ) ) ),
-				'snap_keys' => array_keys( $snap ),
-				'database_bytes' => isset( $snap['database.sql.full'] ) ? strlen( $snap['database.sql.full'] ) : 0,
 			);
 
 			foreach ( $hooks as $hook ) {
@@ -230,11 +229,10 @@ function s266_run_pipeline( $tag, $params, $max_iter = 600 ) {
 				continue;
 			}
 			$same_prio_count = 0;
-			$next = next( $filters );
-			if ( false === $next || null === $next ) {
-				break;
+			++$idx;
+			if ( $idx < $total_prior ) {
+				$params['priority'] = (int) $priority_list[ $idx ];
 			}
-			$params['priority'] = key( $filters );
 		}
 	} catch ( Throwable $e ) {
 		$error = array(
