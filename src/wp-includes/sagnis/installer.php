@@ -176,15 +176,20 @@ function sagnis_prepare_site_table_layout() {
  * while DB options may hold internal loopback URLs from install/runPHP. Honor the
  * constants on Multisite requests so site, admin, and asset URLs stay on the public URL.
  */
+function sagnis_multisite_constant_blog_is_main() {
+	$blog_id = function_exists( 'get_current_blog_id' ) ? (int) get_current_blog_id() : (int) ( $GLOBALS['blog_id'] ?? 1 );
+	return $blog_id <= 1;
+}
+
 function sagnis_multisite_constant_home_option( $pre ) {
-	if ( is_multisite() && defined( 'WP_HOME' ) && is_string( WP_HOME ) && '' !== WP_HOME ) {
+	if ( is_multisite() && sagnis_multisite_constant_blog_is_main() && defined( 'WP_HOME' ) && is_string( WP_HOME ) && '' !== WP_HOME ) {
 		return untrailingslashit( WP_HOME );
 	}
 	return $pre;
 }
 
 function sagnis_multisite_constant_siteurl_option( $pre ) {
-	if ( is_multisite() && defined( 'WP_SITEURL' ) && is_string( WP_SITEURL ) && '' !== WP_SITEURL ) {
+	if ( is_multisite() && sagnis_multisite_constant_blog_is_main() && defined( 'WP_SITEURL' ) && is_string( WP_SITEURL ) && '' !== WP_SITEURL ) {
 		return untrailingslashit( WP_SITEURL );
 	}
 	return $pre;

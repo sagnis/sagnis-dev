@@ -33,142 +33,20 @@ get_current_screen()->set_help_sidebar(
 	'<p>' . __( '<a href="https://wordpress.org/support/forum/multisite/">Support forums</a>' ) . '</p>'
 );
 
+$sagnis_site_form_values = sagnis_new_site_form_defaults();
+$sagnis_site_errors      = array();
 if ( isset( $_REQUEST['action'] ) && 'add-site' === $_REQUEST['action'] ) {
 	check_admin_referer( 'add-blog', '_wpnonce_add-blog' );
-
-	if ( ! is_array( $_POST['blog'] ) ) {
-		wp_die( __( 'Cannot create an empty site.' ) );
-	}
-
-	$blog   = $_POST['blog'];
-	$domain = '';
-
-	$blog['domain'] = trim( $blog['domain'] );
-	if ( preg_match( '|^([a-zA-Z0-9-])+$|', $blog['domain'] ) ) {
-		$domain = strtolower( $blog['domain'] );
-	}
-
-	// If not a subdomain installation, make sure the domain isn't a reserved word.
-	if ( ! is_subdomain_install() ) {
-		$subdirectory_reserved_names = get_subdirectory_reserved_names();
-
-		if ( in_array( $domain, $subdirectory_reserved_names, true ) ) {
-			wp_die(
-				sprintf(
-					/* translators: %s: Reserved names list. */
-					__( 'The following words are reserved for use by WordPress functions and cannot be used as site names: %s' ),
-					'<code>' . implode( '</code>, <code>', $subdirectory_reserved_names ) . '</code>'
-				)
-			);
-		}
-	}
-
-	$title = $blog['title'];
-
-	$meta = array(
-		'public' => 1,
+	$sagnis_site_result = sagnis_handle_network_add_site(
+		isset( $_POST['blog'] ) ? $_POST['blog'] : array(),
+		isset( $_POST['WPLANG'] ) ? $_POST['WPLANG'] : null
 	);
-
-	// Handle translation installation for the new site.
-	if ( isset( $_POST['WPLANG'] ) ) {
-		if ( '' === $_POST['WPLANG'] ) {
-			$meta['WPLANG'] = ''; // en_US
-		} elseif ( in_array( $_POST['WPLANG'], get_available_languages(), true ) ) {
-			$meta['WPLANG'] = $_POST['WPLANG'];
-		} elseif ( current_user_can( 'install_languages' ) && wp_can_install_language_pack() ) {
-			$language = wp_download_language_pack( wp_unslash( $_POST['WPLANG'] ) );
-			if ( $language ) {
-				$meta['WPLANG'] = $language;
-			}
-		}
-	}
-
-	if ( empty( $title ) ) {
-		wp_die( __( 'Missing site title.' ) );
-	}
-
-	if ( empty( $domain ) ) {
-		wp_die( __( 'Missing or invalid site address.' ) );
-	}
-
-	if ( isset( $blog['email'] ) && '' === trim( $blog['email'] ) ) {
-		wp_die( __( 'Missing email address.' ) );
-	}
-
-	$email = sanitize_email( $blog['email'] );
-	if ( ! is_email( $email ) ) {
-		wp_die( __( 'Invalid email address.' ) );
-	}
-
-	if ( is_subdomain_install() ) {
-		$newdomain = $domain . '.' . preg_replace( '|^www\.|', '', get_network()->domain );
-		$path      = get_network()->path;
-	} else {
-		$newdomain = get_network()->domain;
-		$path      = get_network()->path . $domain . '/';
-	}
-
-	$password = 'N/A';
-	$user_id  = email_exists( $email );
-	if ( ! $user_id ) { // Create a new user with a random password.
-		/**
-		 * Fires immediately before a new user is created via the network site-new.php page.
-		 *
-		 * @since 4.5.0
-		 *
-		 * @param string $email Email of the non-existent user.
-		 */
-		do_action( 'pre_network_site_new_created_user', $email );
-
-		$user_id = username_exists( $domain );
-		if ( $user_id ) {
-			wp_die( __( 'The domain or path entered conflicts with an existing username.' ) );
-		}
-		$password = wp_generate_password( 12, false );
-		$user_id  = wpmu_create_user( $domain, $password, $email );
-		if ( false === $user_id ) {
-			wp_die( __( 'There was an error creating the user.' ) );
-		}
-
-		/**
-		 * Fires after a new user has been created via the network site-new.php page.
-		 *
-		 * @since 4.4.0
-		 *
-		 * @param int $user_id ID of the newly created user.
-		 */
-		do_action( 'network_site_new_created_user', $user_id );
-	}
-
-	/**
-	 * @global wpdb $wpdb WordPress database abstraction object.
-	 */
-	global $wpdb;
-
-	$wpdb->hide_errors();
-	$id = wpmu_create_blog( $newdomain, $path, $title, $user_id, $meta, get_current_network_id() );
-	$wpdb->show_errors();
-
-	if ( ! is_wp_error( $id ) ) {
-		if ( ! is_super_admin( $user_id ) && ! get_user_option( 'primary_blog', $user_id ) ) {
-			update_user_option( $user_id, 'primary_blog', $id, true );
-		}
-
-		wpmu_new_site_admin_notification( $id, $user_id );
-		wpmu_welcome_notification( $id, $user_id, $password, $title, array( 'public' => 1 ) );
-		wp_redirect(
-			add_query_arg(
-				array(
-					'update' => 'added',
-					'id'     => $id,
-				),
-				'site-new.php'
-			)
-		);
+	if ( ! empty( $sagnis_site_result['redirect'] ) ) {
+		wp_redirect( $sagnis_site_result['redirect'] );
 		exit;
-	} else {
-		wp_die( $id->get_error_message() );
 	}
+	$sagnis_site_errors      = $sagnis_site_result['errors'];
+	$sagnis_site_form_values = array_merge( $sagnis_site_form_values, array_intersect_key( $sagnis_site_result['values'], $sagnis_site_form_values ) );
 }
 
 if ( isset( $_GET['update'] ) ) {
@@ -209,30 +87,37 @@ if ( ! empty( $messages ) ) {
 }
 ?>
 <p><?php echo wp_required_field_message(); ?></p>
+<?php if ( ! empty( $sagnis_site_errors ) ) : ?>
+	<?php foreach ( $sagnis_site_errors as $sagnis_site_error ) : ?>
+		<?php wp_admin_notice( esc_html( $sagnis_site_error ), array( 'type' => 'error', 'dismissible' => false ) ); ?>
+	<?php endforeach; ?>
+<?php endif; ?>
 <form method="post" enctype="multipart/form-data" action="<?php echo esc_url( network_admin_url( 'site-new.php?action=add-site' ) ); ?>" novalidate="novalidate">
 <?php wp_nonce_field( 'add-blog', '_wpnonce_add-blog' ); ?>
 	<table class="form-table" role="presentation">
 		<tr class="form-field form-required">
 			<th scope="row">
 				<label for="site-address">
-					<?php
-					_e( 'Site Address (URL)' );
-					echo ' ' . wp_required_field_indicator();
-					?>
+					<?php _e( 'Domain' ); echo ' ' . wp_required_field_indicator(); ?>
 				</label>
 			</th>
 			<td>
-				<span class="code">
-					<?php if ( is_subdomain_install() ) : ?>
-						<input name="blog[domain]" type="text" class="regular-text code" id="site-address" aria-describedby="site-address-desc" autocapitalize="none" autocorrect="off" required /><!--
-						--><code class="no-break"><?php echo esc_html( '.' . preg_replace( '|^www\.|', '', get_network()->domain ) ); ?></code>
-					<?php else : ?>
-						<code class="no-break"><?php echo esc_html( get_network()->domain . get_network()->path ); ?></code><!--
-						--><input name="blog[domain]" type="text" class="regular-text code" id="site-address" aria-describedby="site-address-desc" autocapitalize="none" autocorrect="off" required />
-					<?php endif; ?>
-				</span>
+				<input name="blog[domain]" type="text" class="regular-text code" id="site-address" value="<?php echo esc_attr( $sagnis_site_form_values['domain'] ); ?>" aria-describedby="site-address-desc" autocapitalize="none" autocorrect="off" required />
 				<p class="description" id="site-address-desc">
-					<?php _e( 'Only lowercase letters (a-z), numbers, and hyphens are allowed.' ); ?>
+					<?php _e( 'Enter the full domain (e.g. blog.example.com or 127.0.0.1:8080) without http:// or https://. Defaults to the network domain and can be customized.' ); ?>
+				</p>
+			</td>
+		</tr>
+		<tr class="form-field form-required">
+			<th scope="row">
+				<label for="site-path">
+					<?php _e( 'Path' ); echo ' ' . wp_required_field_indicator(); ?>
+				</label>
+			</th>
+			<td>
+				<input name="blog[path]" type="text" class="regular-text code" id="site-path" value="<?php echo esc_attr( $sagnis_site_form_values['path'] ); ?>" aria-describedby="site-path-desc" autocapitalize="none" autocorrect="off" required />
+				<p class="description" id="site-path-desc">
+					<?php _e( 'Enter a site path such as / or /site/. Paths are normalized with leading and trailing slashes. Reserved network and admin paths cannot be used.' ); ?>
 				</p>
 			</td>
 		</tr>

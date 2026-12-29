@@ -178,6 +178,7 @@ $check( 0 === $existing_width['dbdelta_count'] && 0 === $existing_width['inserts
 // Idempotency within one request: direct repeat calls do not add extra writes.
 // Verified by source guard presence plus child re-invocation check via include logic:
 $src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/src/wp-includes/sagnis/installer.php' );
+$check( false !== strpos( $src, 'sagnis_multisite_constant_blog_is_main()' ), 'WP_HOME/WP_SITEURL Multisite constant override restricted to main site so subsite options resolve' );
 $check( false !== strpos( $src, 'function sagnis_prepare_site_table_layout()' ) && false !== strpos( $src, 'static $sagnis_preparing = false;' ), 'Layout prep has re-entrancy guard' );
 
 printf( "Sagnis issue #231 programmatic layout tests passed (%d assertions).\n", $assertions );
