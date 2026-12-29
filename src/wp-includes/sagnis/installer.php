@@ -496,6 +496,17 @@ function sagnis_initialize_multisite_on_install( $user, $allow_sqlite = false ) 
 		// explicitly before calling the network population API.
 		sagnis_bind_network_tables();
 
+		// WordPress Multisite ignores WP_HOME/WP_SITEURL constants in get_option(),
+		// whereas single-site Playground relies on them over DB options. Sync DB
+		// options before populating the network so siteurl, home, network domain,
+		// and asset URLs all use the public scoped URL, not internal 127.0.0.1 ports.
+		if ( defined( 'WP_HOME' ) && is_string( WP_HOME ) && '' !== WP_HOME ) {
+			update_option( 'home', untrailingslashit( WP_HOME ) );
+		}
+		if ( defined( 'WP_SITEURL' ) && is_string( WP_SITEURL ) && '' !== WP_SITEURL ) {
+			update_option( 'siteurl', untrailingslashit( WP_SITEURL ) );
+		}
+
 		$home = wp_parse_url( get_option( 'home' ) );
 		if ( empty( $home['host'] ) ) {
 			wp_die( esc_html__( 'Sagnis could not determine the installation domain for the multisite network.' ) );
