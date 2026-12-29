@@ -164,6 +164,10 @@ function s266_run_pipeline( $tag, $params, $max_iter = 600 ) {
 
 	$filters   = ai1wm_get_filters( $tag );
 	reset( $filters );
+	$start_priority = isset( $params['priority'] ) ? (int) $params['priority'] : (int) key( $filters );
+	while ( false !== current( $filters ) && (int) key( $filters ) < $start_priority ) {
+		next( $filters );
+	}
 	$ran       = array();
 	$iter      = 0;
 	$snap      = array();
