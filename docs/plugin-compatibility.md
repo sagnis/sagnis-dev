@@ -49,6 +49,25 @@ supports per-site activation, not network-wide use. [Jetpack](https://jetpack.co
 supports Multisite, but VaultPress Backup, Scan, and its Web Application
 Firewall do not. Keep these limits scoped to the affected feature or mode.
 
+## Multisite activation-scope policy filter
+
+By default (`#219`), Sagnis disables stale single-site activation when a plugin is network-activated so a later network deactivation does not unexpectedly reactivate it on individual sites. This is Sagnis product policy; WordPress Core itself intentionally preserves per-site activation state.
+
+Integrations can opt a specific plugin out via the filter `sagnis.plugin_activation.disable_single_on_network` (default `true`):
+
+```php
+add_filter( 'sagnis.plugin_activation.disable_single_on_network', function ( $disable, $plugin_basename, $network_wide ) {
+    if ( 'example-plugin/example.php' === $plugin_basename && $network_wide ) {
+        return false;
+    }
+    return $disable;
+}, 10, 3 );
+```
+
+- Returning `false` restores native WordPress activation-scope semantics for Sagnis cleanup only — WordPress's own network activation record is never changed by Sagnis's filter or cleanup.
+- It prevents policy marker creation, runtime hiding from `active_plugins`, and cleanup scheduling. If disabled while policy state is already pending, pending state and its scheduled event are cancelled and any orphaned policy lock is cleared without modifying per-site `active_plugins` options.
+- Single-site and non-network Multisite activations are untouched. Re-enabling the filter later never recreates an old cleanup generation; a new network activation starts a fresh generation with a new token.
+
 ## Compatibility issue resolution criteria
 
 When a compatibility issue is confirmed, use the following order of

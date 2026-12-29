@@ -9,6 +9,13 @@ immutable builds on the same Sagnis version train.
 Changes intended for the next Alpha build belong here until that build is
 published. Move them into a dated build section before release.
 
+### Added
+
+- Added the `sagnis.plugin_activation.disable_single_on_network` filter (default
+  `true`) allowing integrations to preserve native WordPress activation-scope
+  semantics for a plugin's network activation cleanup, with safe cancellation
+  of pending state (#263).
+
 ### Fixed
 
 - Programmatic `WP_INSTALLING` installs with drop-in replacement `wp_install()`
