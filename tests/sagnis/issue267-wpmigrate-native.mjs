@@ -342,6 +342,8 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 			const rows = dbAdmin({ host: eng.host, port: eng.port, user: eng.user, password: eng.password, action: 'scalar', db: restDbName, sql: `SELECT marker FROM \`${t}\`` }).rows;
 			pluginRows[t] = rows.map((x) => x.marker);
 		}
+		const capRows = dbAdmin({ host: eng.host, port: eng.port, user: eng.user, password: eng.password, action: 'scalar', db: restDbName, sql: "SELECT DISTINCT meta_key FROM wp_usermeta WHERE meta_key LIKE '%capabilities' ORDER BY meta_key" }).rows;
+		const capabilityMetaKeys = capRows.map((r) => r.meta_key);
 		const s1PostsTable = `${expectedPrefix}posts`;
 		let postsTitles = [];
 		if (tables.includes(s1PostsTable)) {
@@ -354,6 +356,7 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 			tables,
 			options_summary: optsSummary,
 			plugin_rows: pluginRows,
+			capability_meta_keys: capabilityMetaKeys,
 			site1_posts_in_restored_site1_table: postsTitles,
 		};
 	}
@@ -438,12 +441,21 @@ add_filter('wpmdb_tables', static function ($tables, $scope) {
 				const inplaceTarget = 'https://inplace-wpm.example.test';
 				const mIn = runMigrate(env, 'find_replace', path.join(env.envDir, 'unused-fr.sql'), baseUrl, inplaceTarget);
 				const frIn = { exit_code: mIn.migrate_error ? 1 : 0, migrate_error: mIn.migrate_error || null, messages: mIn.cli_messages, sql_errors_count: mIn._log_sql_errors.length, sample_sql_errors: mIn._log_sql_errors.slice(0, 5) };
-				let afterIn;
-				try { afterIn = runHelper(env, 'check_inplace'); }
-				catch (e) { afterIn = { options: null, error: String(e.message || e) }; }
-				log(`${key} sub-steps done: pt=${ptClass}, exp1=${sql1Exists}, frExit=${frIn.exit_code}, afterInErr=${afterIn.error ? 'yes' : 'no'}`);
+				// Inspect in-place find-replace result directly via mysqli (independent of changed domain options).
+				const afterTables = dbAdmin({ host: env.eng.host, port: env.eng.port, user: env.eng.user, password: env.eng.password, action: 'tables', schemas: [env.dbName] })[env.dbName];
+				const afterOpts = [];
+				for (const t of afterTables.filter((x) => /^wp_(\d+_)?options$/.test(x))) {
+					const rows = dbAdmin({ host: env.eng.host, port: env.eng.port, user: env.eng.user, password: env.eng.password, action: 'scalar', db: env.dbName, sql: `SELECT option_name, option_value FROM \`${t}\` WHERE option_name IN ('blogname','home','siteurl','wpm_serialized_urls')` }).rows;
+					const m = {};
+					for (const r of rows) m[r.option_name] = r.option_value;
+					afterOpts.push({ table: t, ...m });
+				}
+				const afterIn = { options: afterOpts };
+				const inplaceRewrittenOpts = afterOpts.filter((o) => typeof o.home === 'string' && o.home.startsWith(inplaceTarget)).length;
+				const inplaceClass = (frIn.exit_code === 0 && inplaceRewrittenOpts >= 2) ? (frIn.sql_errors_count > 0 ? 'verified_compatible_with_nonblocking_sql_noise' : 'verified_compatible') : 'confirmed_blocking_defect';
+				log(`${key} sub-steps done: pt=${ptClass}, exp1=${sql1Exists}, inplaceRewritten=${inplaceRewrittenOpts}`);
 				// Build classifications per #267 taxonomy.
-				const frRestoreClass = (rest2.restore_exit_code === 0 && rest2.plugin_rows && Object.keys(rest2.plugin_rows).length >= 2) ? (oldBaseInOptsCount === 0 && changedUrlOptsCount >= 2 ? 'verified_compatible' : 'confirmed_blocking_defect') : 'confirmed_blocking_defect';
+				const frRestoreClass = (rest2.restore_exit_code === 0 && rest2.plugin_rows && Object.keys(rest2.plugin_rows).length >= 2 && Array.isArray(rest2.capability_meta_keys) && rest2.capability_meta_keys.length >= 2) ? (oldBaseInOptsCount === 0 && changedUrlOptsCount >= 2 ? 'verified_compatible' : 'confirmed_blocking_defect') : 'confirmed_blocking_defect';
 				report.environments[key] = {
 					engine: engKey,
 					engine_version: env.eng.version,
@@ -488,7 +500,7 @@ add_filter('wpmdb_tables', static function ($tables, $scope) {
 						cli_exit_code: exp3.exit_code,
 					},
 					find_replace_in_place: {
-						classification: frIn.exit_code === 0 ? 'verified_compatible' : 'confirmed_blocking_defect',
+						classification: inplaceClass,
 						cli: frIn,
 						post_find_replace_options: afterIn.options,
 					},
