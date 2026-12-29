@@ -320,20 +320,6 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 	}
 
 	// Activate AI1WM network-wide directly via SQL option (active_sitewide_plugins) to avoid login loopbacks.
-	function activateAi1wmSitewide(env) {
-		const raw = dbAdmin({ host: env.eng.host, port: env.eng.port, user: env.eng.user, password: env.eng.password, action: 'scalar', db: env.dbName, sql: "SELECT meta_value FROM wp_sitemeta WHERE site_id = 1 AND meta_key = 'active_sitewide_plugins' LIMIT 1" }).rows;
-		let current = {};
-		if (raw.length && raw[0].meta_value) {
-			const unser = JSON.parse(execFileSync('php', ['-r', 'echo json_encode(unserialize($argv[1]));', raw[0].meta_value], { encoding: 'utf8' }));
-			if (unser && typeof unser === 'object') current = unser;
-		}
-		current['all-in-one-wp-migration/all-in-one-wp-migration.php'] = Math.floor(Date.now() / 1000);
-		const ser = execFileSync('php', ['-r', 'echo serialize(json_decode($argv[1], true));', JSON.stringify(current)], { encoding: 'utf8' });
-		const esc = ser.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-		dbAdmin({ host: env.eng.host, port: env.eng.port, user: env.eng.user, password: env.eng.password, action: 'scalar', db: env.dbName, sql: "DELETE FROM wp_sitemeta WHERE site_id = 1 AND meta_key = 'active_sitewide_plugins'" });
-		dbAdmin({ host: env.eng.host, port: env.eng.port, user: env.eng.user, password: env.eng.password, action: 'scalar', db: env.dbName, sql: `INSERT INTO wp_sitemeta (site_id, meta_key, meta_value) VALUES (1, 'active_sitewide_plugins', '${esc}')` });
-	}
-
 	function summarizeExport(label, info, exp) {
 		const p = info.physical;
 		const sqlErrs = String(exp.debug_log_added || '').split('\n').filter((l) => /WordPress database error/i.test(l));
@@ -399,23 +385,23 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 		const sources = {};
 		for (const [key, engKey, layout] of [['padded-source-mysql', 'mysql', 'fresh'], ['padded-source-mariadb', 'mariadb', 'fresh'], ['legacy-source-mysql', 'mysql', 'legacy']]) {
 			log(`Running source export scenario: ${key}`);
-			const env = await startEnv(key, engKey, layout);
 			try {
-				activateAi1wmSitewide(env);
-				// Verify fresh network really is Multisite before seeding (retry seed after reload).
-				const info0 = await probe(env, 'info');
-				if (!info0.is_multisite) {
-					// Trigger network bootstrap request to site root then re-check.
-					await fetch(`${env.base}/`, { signal: AbortSignal.timeout(30000) });
+				const env = await startEnv(key, engKey, layout);
+				try {
+					await probe(env, 'activate');
+					const info0 = await probe(env, 'info');
+					if (!info0.ai1wm_loaded) throw new Error('AI1WM did not load after activate_plugin: ' + JSON.stringify({ sites: info0.sites, active_err: info0 }));
+					const seed = await probe(env, 'seed', { domain: env.domain });
+					const info = await probe(env, 'info');
+					const exp = await probe(env, 'export');
+					sources[key] = summarizeExport(key, info, exp);
+					sources[key].source_seed = { site2_id: seed.site2_id, editor_uid: seed.editor_uid };
+					sources[key].initial_info = { width: info.physical.width, is_multisite: info.physical.is_multisite, sites: info.sites, initial_tables: info.physical.tables };
+				} finally {
+					await stopEnv(env);
 				}
-				const seed = await probe(env, 'seed', { domain: env.domain });
-				const info = await probe(env, 'info');
-				const exp = await probe(env, 'export');
-				sources[key] = summarizeExport(key, info, exp);
-				sources[key].source_seed = { site2_id: seed.site2_id, editor_uid: seed.editor_uid };
-				sources[key].initial_info = { width: info.physical.width, is_multisite: info.physical.is_multisite, sites: info.sites, initial_tables: info.physical.tables };
-			} finally {
-				await stopEnv(env);
+			} catch (err) {
+				sources[key] = { label: key, harness_error: String(err && err.stack || err) };
 			}
 			report.scenarios[key] = sources[key];
 		}
@@ -428,26 +414,28 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 		];
 		for (const [key, engKey, layout, srcKey] of importPlans) {
 			log(`Running import scenario: ${key} <- ${srcKey}`);
-			const env = await startEnv(key, engKey, layout);
 			try {
-				activateAi1wmSitewide(env);
-				const infoBefore = await probe(env, 'info');
-				const srcInfo = sources[srcKey];
-				const expImport = await probe(env, 'import', {
-					archive_path: srcInfo.archive_path,
-					archive_name: `from-${srcKey}.wpress`,
-				});
-				// Cross-check external physical table inventory via independent mysqli helper.
-				const externalTables = dbTables(eng, env.dbName);
-				report.scenarios[key] = summarizeImport(key, expImport);
-				report.scenarios[key].source_label = srcKey;
-				report.scenarios[key].before_import_sites = infoBefore.sites;
-				report.scenarios[key].external_inventory_tables_count = externalTables.length;
-				report.scenarios[key].external_inventory_tables = externalTables;
-			} finally {
-				await stopEnv(env);
+				const env = await startEnv(key, engKey, layout);
+				try {
+					await probe(env, 'activate');
+					const infoBefore = await probe(env, 'info');
+					const srcInfo = sources[srcKey];
+					const expImport = await probe(env, 'import', {
+						archive_path: srcInfo.archive_path,
+						archive_name: `from-${srcKey}.wpress`,
+					});
+					const externalTables = dbTables(env.eng, env.dbName);
+					report.scenarios[key] = summarizeImport(key, expImport);
+					report.scenarios[key].source_label = srcKey;
+					report.scenarios[key].before_import_sites = infoBefore.sites;
+					report.scenarios[key].external_inventory_tables_count = externalTables.length;
+					report.scenarios[key].external_inventory_tables = externalTables;
+				} finally {
+					await stopEnv(env);
+				}
+			} catch (err) {
+				report.scenarios[key] = { label: key, harness_error: String(err && err.stack || err) };
 			}
-			report.scenarios[key] = report.scenarios[key];
 		}
 	} finally {
 		await cleanup();

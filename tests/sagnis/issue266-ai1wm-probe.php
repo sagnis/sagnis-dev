@@ -82,7 +82,7 @@ function s266_physical_summary() {
 		$out['blogs_rows'] = $wpdb->get_results( 'SELECT blog_id, domain, path FROM wp_blogs ORDER BY blog_id ASC', ARRAY_A );
 	}
 	foreach ( $tables as $t ) {
-		if ( preg_match( '/^wp_\d*options$/', $t ) ) {
+		if ( preg_match( '/^wp_(\d+_)?options$/', $t ) ) {
 			$vals = $wpdb->get_results( "SELECT option_name, option_value FROM `{$t}` WHERE option_name IN ('blogname','siteurl','home','sagnis_multisite_network')", ARRAY_A );
 			$keep = array();
 			foreach ( $vals as $v ) {
@@ -92,7 +92,7 @@ function s266_physical_summary() {
 				$keep[ $v['option_name'] ] = $v['option_value'];
 			}
 			$out['options_tables'][ $t ] = $keep;
-		} elseif ( preg_match( '/^wp_\d*posts$/', $t ) ) {
+		} elseif ( preg_match( '/^wp_(\d+_)?posts$/', $t ) ) {
 			$titles = $wpdb->get_col( "SELECT post_title FROM `{$t}` WHERE post_status = 'publish' AND post_type = 'post' ORDER BY ID ASC" );
 			$out['posts_tables'][ $t ] = array_values( array_map( 'strval', $titles ) );
 		}
@@ -250,6 +250,15 @@ function s266_dispatch( $action, $body ) {
 			'site_health_label'  => is_array( $health ) ? $health['label'] : null,
 			'physical'         => s266_physical_summary(),
 			'debug_log_added'  => s266_debug_delta( $dbg_off ),
+		);
+	}
+
+	if ( 'activate' === $action ) {
+		$res = activate_plugin( 'all-in-one-wp-migration/all-in-one-wp-migration.php', '', true );
+		return array(
+			'activate_error'    => is_wp_error( $res ) ? $res->get_error_message() : null,
+			'network_active'    => (bool) get_site_option( 'active_sitewide_plugins' ) && isset( get_site_option( 'active_sitewide_plugins' )['all-in-one-wp-migration/all-in-one-wp-migration.php'] ),
+			'debug_log_added'   => s266_debug_delta( $dbg_off ),
 		);
 	}
 
