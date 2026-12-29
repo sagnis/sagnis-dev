@@ -530,16 +530,34 @@ function sagnis_initialize_multisite_on_install( $user, $allow_sqlite = false ) 
 		$config_constants .= sprintf( "define( 'SAGNIS_SITE_TABLE_WIDTH', %d );\n", SAGNIS_SITE_TABLE_WIDTH );
 	}
 
-	$marker = "/* That's all, stop editing! Happy publishing. */";
-	if ( false !== strpos( $config, $marker ) ) {
-		$config = str_replace( $marker, $config_constants . "\n" . $marker, $config );
-	} else {
-		$config .= $config_constants;
-	}
+	$config = sagnis_insert_multisite_config_constants( $config, $config_constants );
 
 	// Persistence on Playground is backed by the database marker above when
 	// wp-config.php lives only in a worker's virtual filesystem.
 	file_put_contents( $config_path, $config );
+}
+
+/**
+ * Inserts Multisite constants into wp-config.php before wp-settings.php loads.
+ *
+ * Uses the stop-editing marker when present; otherwise inserts before the
+ * wp-settings.php require/include line so constants are never appended after
+ * WordPress has already bootstrapped (#305).
+ *
+ * @param string $config    Current wp-config.php contents.
+ * @param string $constants Multisite constant definitions block.
+ * @return string
+ */
+function sagnis_insert_multisite_config_constants( $config, $constants ) {
+	$marker = "/* That's all, stop editing! Happy publishing. */";
+	if ( false !== strpos( $config, $marker ) ) {
+		return str_replace( $marker, $constants . "\n" . $marker, $config );
+	}
+	if ( preg_match( '/^[ \t]*(?:require_once|require|include_once|include)\b[^\r\n]*wp-settings\.php[^\r\n]*$/m', $config, $m, PREG_OFFSET_CAPTURE ) ) {
+		$pos = $m[0][1];
+		return substr( $config, 0, $pos ) . rtrim( $constants, "\n" ) . "\n\n" . substr( $config, $pos );
+	}
+	return $config . $constants;
 }
 
 add_filter( 'gettext', 'sagnis_filter_installer_gettext', 10, 2 );
