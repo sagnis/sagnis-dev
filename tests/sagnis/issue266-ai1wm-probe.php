@@ -381,7 +381,7 @@ function s266_dispatch( $action, $body ) {
 		}
 
 		$pkg = isset( $snap['package.json'] ) ? json_decode( $snap['package.json'], true ) : null;
-		$backups_dir = ai1wm_backups_path();
+		$backups_dir = AI1WM_BACKUPS_PATH;
 		$wpress_files = glob( trailingslashit( $backups_dir ) . '*.wpress' ) ?: array();
 		usort( $wpress_files, static function ( $a, $b ) { return filemtime( $b ) <=> filemtime( $a ); } );
 		$archive_path = $wpress_files ? $wpress_files[0] : null;
@@ -407,7 +407,7 @@ function s266_dispatch( $action, $body ) {
 		if ( ! is_file( $src_archive ) ) {
 			return array( 'import_error_pre' => 'Source archive missing: ' . $src_archive );
 		}
-		$dest_backups = ai1wm_backups_path();
+		$dest_backups = AI1WM_BACKUPS_PATH;
 		if ( ! is_dir( $dest_backups ) ) {
 			mkdir( $dest_backups, 0755, true );
 		}

@@ -276,15 +276,20 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 		activeServers.add(server);
 
 		try {
-			if (layout !== 'legacy') {
+			{
 				const deadline = Date.now() + 60000;
+				let up = false;
 				while (Date.now() < deadline) {
+					if (server.exitCode !== null) throw new Error(`php -S exited early with code ${server.exitCode}`);
 					try {
 						const r = await fetch(`${base}/wp-login.php`, { redirect: 'manual', signal: AbortSignal.timeout(5000) });
-						if (r.status === 200 || r.status === 302) break;
+						if (r.status === 200 || r.status === 302 || r.status === 404) { up = true; break; }
 					} catch {}
 					await new Promise((r) => setTimeout(r, 500));
 				}
+				if (!up) throw new Error('php -S server did not become ready within 60s');
+			}
+			if (layout !== 'legacy') {
 				const inst = await fetch(`${base}/wp-admin/install.php?step=2`, {
 					method: 'POST',
 					headers: { 'content-type': 'application/x-www-form-urlencoded' },
