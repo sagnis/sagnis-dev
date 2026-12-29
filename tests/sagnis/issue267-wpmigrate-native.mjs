@@ -73,6 +73,27 @@ async function ensurePristineWpSrc() {
 	return srcDir;
 }
 
+	function normalizeForWpCli(env, eng) {
+		const cfgPath = path.join(env.wpDir, 'wp-config.php');
+		let cfg = fs.readFileSync(cfgPath, 'utf8');
+		// Ensure explicit self-contained Multisite block with portless localhost domain before wp-settings.php.
+		cfg = cfg.replace(/define\s*\(\s*['"](WP_ALLOW_MULTISITE|MULTISITE|SUBDOMAIN_INSTALL|DOMAIN_CURRENT_SITE|PATH_CURRENT_SITE|SITE_ID_CURRENT_SITE|BLOG_ID_CURRENT_SITE)['"][^;]*;\n?/g, '');
+		const msBlock = "define( 'WP_ALLOW_MULTISITE', true );\ndefine( 'MULTISITE', true );\ndefine( 'SUBDOMAIN_INSTALL', false );\ndefine( 'DOMAIN_CURRENT_SITE', 'localhost' );\ndefine( 'PATH_CURRENT_SITE', '/');\ndefine( 'SITE_ID_CURRENT_SITE', 1 );\ndefine( 'BLOG_ID_CURRENT_SITE', 1 );\n";
+		cfg = cfg.replace("require_once ABSPATH . 'wp-settings.php';", msBlock + "require_once ABSPATH . 'wp-settings.php';");
+		fs.writeFileSync(cfgPath, cfg);
+
+		const call = (sql, db) => dbAdmin({ host: eng.host, port: eng.port, user: eng.user, password: eng.password, action: 'scalar', db: db || env.dbName, sql });
+		call("UPDATE wp_blogs SET domain = 'localhost'");
+		call("UPDATE wp_sitemeta SET meta_value = 'http://localhost' WHERE meta_key = 'siteurl'");
+		// Update existing options tables home/siteurl to portless localhost (site 1 root, others /wpmsub path assigned by seed later).
+		const tables = dbAdmin({ host: eng.host, port: eng.port, user: eng.user, password: eng.password, action: 'tables', schemas: [env.dbName] })[env.dbName];
+		for (const t of tables.filter((x) => /^wp_(\d+_)?options$/.test(x))) {
+			if (t === 'wp_options' || t === 'wp_00001_options') {
+				call(`UPDATE \`${t}\` SET option_value = 'http://localhost' WHERE option_name IN ('home','siteurl')`);
+			}
+		}
+	}
+
 function writeWpConfig(wpDir, cfg) {
 	const salt = () => crypto.randomBytes(32).toString('hex');
 	const lines = [
@@ -209,7 +230,7 @@ async function main() {
 	function runWp(env, wpArgs, label) {
 		const dbgPath = path.join(env.wpDir, 'wp-content', 'debug.log');
 		const before = fs.existsSync(dbgPath) ? fs.statSync(dbgPath).size : 0;
-		const fullArgs = [phar, '--allow-root', `--path=${env.wpDir}`, `--url=${env.base}`, ...wpArgs];
+		const fullArgs = [phar, '--allow-root', `--path=${env.wpDir}`, `--url=${env.cliBase}`, ...wpArgs];
 		const r = spawnSync('php', fullArgs, { cwd: env.wpDir, encoding: 'utf8', env: { ...process.env, ...(label === 'seed' ? {} : {}) }, maxBuffer: 32 * 1024 * 1024 });
 		const after = fs.existsSync(dbgPath) ? fs.statSync(dbgPath).size : 0;
 		let delta = '';
@@ -235,7 +256,7 @@ async function main() {
 
 	function runHelper(env, mode) {
 		const outFile = path.join(env.envDir, `helper-${mode}-${Date.now()}.json`);
-		const r = spawnSync('php', [phar, '--allow-root', `--path=${env.wpDir}`, `--url=${env.base}`, 'eval-file', path.join(__dirname, 'issue267-wpmigrate-helper.php')], {
+		const r = spawnSync('php', [phar, '--allow-root', `--path=${env.wpDir}`, `--url=${env.cliBase}`, 'eval-file', path.join(__dirname, 'issue267-wpmigrate-helper.php')], {
 			cwd: env.wpDir,
 			encoding: 'utf8',
 			env: { ...process.env, WPM_MODE: mode, WPM_OUT: outFile },
@@ -308,8 +329,12 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 		}
 
 		const env = { key, eng, engKey, layout, envDir, wpDir, base, domain, dbName };
+		env.cliBase = 'http://localhost';
+		normalizeForWpCli(env, eng);
 		const act = runWp(env, ['plugin', 'activate', 'wp-migrate-db'], 'activate_wp_migrate');
-		if (act.exit_code !== 0) throw new Error(`WP Migrate activation failed: ${JSON.stringify(act)}`);
+		if (act.exit_code !== 0 || /Error:|not found/i.test(act.stdout_tail + act.stderr_tail)) throw new Error(`WP Migrate activation failed: ${JSON.stringify(act)}`);
+		const isAct = runWp(env, ['plugin', 'is-active', 'wp-migrate-db'], 'is_active');
+		if (isAct.exit_code !== 0) throw new Error(`WP Migrate plugin not active after activation: ${JSON.stringify(isAct)}`);
 		const seed = runHelper(env, 'seed');
 		if (seed.error) throw new Error(`Seed failed: ${seed.error}`);
 		return { env, seed, act };
@@ -362,10 +387,10 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 		for (const [key, engKey, layout] of [['mysql-padded', 'mysql', 'fresh'], ['mariadb-padded', 'mariadb', 'fresh'], ['mysql-legacy', 'mysql', 'legacy']]) {
 			log(`Running WP Migrate scenario environment: ${key}`);
 			try {
-				const { env, seed } = await makeSource(key, engKey, layout);
+				const { env, seed, act } = await makeSource(key, engKey, layout);
 				const facts1 = seed.facts[0];
 				const expectedS1Prefix = facts1.prefix; // wp_00001_ or wp_
-				const baseUrl = env.base; // e.g. http://127.0.0.1:<port>
+				const baseUrl = env.cliBase; // portless http://localhost
 				const changedUrl = `https://changed-wpm.example.test:8443/newbase`;
 
 				// 1. Direct post-type discovery with per-method SQL error capture.
@@ -442,7 +467,7 @@ add_filter('wpmdb_tables', static function ($tables, $scope) {
 					php_version: seed.php_version,
 					sagnis_version: seed.sagnis_version,
 					site_facts: seed.facts,
-					plugin_activation_cli: act_summary_placeholder(act),
+					plugin_activation_cli: { exit_code: act.exit_code, stdout: act.stdout_tail, stderr: act.stderr_tail },
 					post_type_discovery: {
 						classification: ptClass,
 						reason: ptReason,
@@ -504,10 +529,6 @@ add_filter('wpmdb_tables', static function ($tables, $scope) {
 		console.error(`Harness failures: ${harnessErrors.join(' | ')}`);
 		process.exit(1);
 	}
-}
-
-function act_summary_placeholder(act) {
-	return { exit_code: act.exit_code, stdout: act.stdout_tail, stderr: act.stderr_tail };
 }
 
 main().catch((err) => {
