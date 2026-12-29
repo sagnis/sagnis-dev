@@ -333,10 +333,9 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 		const env = { key, eng, engKey, layout, envDir, wpDir, base, domain, dbName };
 		env.cliBase = 'http://localhost';
 		normalizeForWpCli(env, eng);
-		const act = runWp(env, ['plugin', 'activate', 'wp-migrate-db'], 'activate_wp_migrate');
-		if (act.exit_code !== 0 || /Error:|not found/i.test(act.stdout_tail + act.stderr_tail)) throw new Error(`WP Migrate activation failed: ${JSON.stringify(act)}`);
-		const isAct = runWp(env, ['plugin', 'is-active', 'wp-migrate-db'], 'is_active');
-		if (isAct.exit_code !== 0) throw new Error(`WP Migrate plugin not active after activation: ${JSON.stringify(isAct)}`);
+		const actHelper = runHelper(env, 'activate');
+		const act = { exit_code: actHelper.activate_error ? 1 : 0, stdout_tail: JSON.stringify(actHelper), stderr_tail: '' };
+		if (actHelper.activate_error) throw new Error(`WP Migrate activate_plugin failed: ${actHelper.activate_error}`);
 		const seed = runHelper(env, 'seed');
 		if (seed.error) throw new Error(`Seed failed: ${seed.error}`);
 		return { env, seed, act };

@@ -47,6 +47,18 @@ function s267_run_mode( $mode ) {
 	$dbg_path = trailingslashit( WP_CONTENT_DIR ) . 'debug.log';
 	$dbg_off  = file_exists( $dbg_path ) ? (int) filesize( $dbg_path ) : 0;
 
+	if ( 'activate' === $mode ) {
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		$res = activate_plugin( 'wp-migrate-db/wp-migrate-db.php', '', true );
+		return array(
+			'activate_error'   => is_wp_error( $res ) ? $res->get_error_message() : null,
+			'active_sitewide'  => get_site_option( 'active_sitewide_plugins' ),
+			'active_plugins'   => get_option( 'active_plugins' ),
+			'blog_id'          => get_current_blog_id(),
+			'is_multisite'     => is_multisite(),
+		);
+	}
+
 	if ( 'seed' === $mode ) {
 		$domain = (string) parse_url( home_url(), PHP_URL_HOST );
 		$port   = (int) parse_url( home_url(), PHP_URL_PORT );
@@ -146,9 +158,23 @@ function s267_run_mode( $mode ) {
 		$dbgl_off = file_exists( $dbg_path ) ? (int) filesize( $dbg_path ) : 0;
 		$pt_result = null;
 		$pt_error  = null;
+		$tables_prefix = null;
 		try {
-			$table_obj = \DeliciousBrains\WPMDB\WPMDBDI::getInstance()->get( \DeliciousBrains\WPMDB\Common\Sql\Table::class );
-			$pt_result = $table_obj->get_post_types();
+			if ( ! class_exists( 'DeliciousBrains\\WPMDB\\WPMDBDI' ) ) {
+				$pt_error = array(
+					'class' => 'WPMDB_Not_Loaded',
+					'message' => wp_json_encode( array(
+						'wpm_path_defined' => defined( 'WPMDB_PATH' ),
+						'blog_id' => get_current_blog_id(),
+						'active_plugins' => get_option( 'active_plugins' ),
+						'sitewide' => get_site_option( 'active_sitewide_plugins' ),
+					) ),
+				);
+			} else {
+				$table_obj = \DeliciousBrains\WPMDB\WPMDBDI::getInstance()->get( \DeliciousBrains\WPMDB\Common\Sql\Table::class );
+				$pt_result = $table_obj->get_post_types();
+				$tables_prefix = $table_obj->get_tables( 'prefix' );
+			}
 		} catch ( Throwable $e ) {
 			$pt_error = array( 'class' => get_class( $e ), 'message' => $e->getMessage() );
 		}
@@ -159,8 +185,6 @@ function s267_run_mode( $mode ) {
 				$sql_errs[] = substr( $line, 0, 300 );
 			}
 		}
-		$table_obj = \DeliciousBrains\WPMDB\WPMDBDI::getInstance()->get( \DeliciousBrains\WPMDB\Common\Sql\Table::class );
-		$tables_prefix = $table_obj->get_tables( 'prefix' );
 		return array(
 			'post_types'       => $pt_result,
 			'post_types_error' => $pt_error,
