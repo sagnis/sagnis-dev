@@ -92,11 +92,38 @@ function sagnis_bind_network_tables() {
  * Chooses and records a layout before WordPress creates the first site.
  */
 function sagnis_prepare_site_table_layout() {
+	static $sagnis_preparing = false;
+
 	global $wpdb;
 
-	if ( is_multisite() || defined( 'SAGNIS_SITE_TABLE_WIDTH' ) || is_blog_installed() ) {
+	if ( $sagnis_preparing || is_multisite() || defined( 'SAGNIS_SITE_TABLE_WIDTH' ) || is_blog_installed() ) {
 		return;
 	}
+
+	// Early bootstrap runs during wp-settings.php before admin schema/upgrade
+	// helpers are loaded. Require them conditionally so unit tests can provide
+	// their own dbDelta/wp_get_db_schema stubs.
+	if ( ! function_exists( 'dbDelta' ) || ! function_exists( 'wp_get_db_schema' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/schema.php';
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+	}
+
+	// Another preparatory call already persisted the layout width: adopt it
+	// without inserting duplicate sitemeta rows or rewriting existing tables.
+	$existing_width = sagnis_get_site_table_width();
+	if ( $existing_width > 0 ) {
+		if ( ! defined( 'SAGNIS_SITE_TABLE_WIDTH' ) ) {
+			define( 'SAGNIS_SITE_TABLE_WIDTH', $existing_width );
+		}
+		sagnis_register_site_table_prefix( $existing_width );
+		sagnis_bind_primary_site_tables();
+		if ( function_exists( 'wp_roles' ) ) {
+			wp_roles()->for_site( 1 );
+		}
+		return;
+	}
+
+	$sagnis_preparing = true;
 
 	/*
 	 * Reserve space for the suffix and its separator within MySQL's
@@ -140,16 +167,9 @@ function sagnis_prepare_site_table_layout() {
 	if ( function_exists( 'wp_roles' ) ) {
 		wp_roles()->for_site( 1 );
 	}
+	$sagnis_preparing = false;
 }
 
-/**
- * Restores multisite constants for a freshly-created Sagnis network.
- *
- * Playground keeps wp-config.php in its virtual filesystem, so a generated
- * config file is not necessarily visible through the mounted package. The
- * database marker lets the early Sagnis bootstrap restore the same constants
- * before wp-settings.php enters its multisite initialization branch.
- */
 /**
  * Multisite get_option() ignores WP_HOME/WP_SITEURL constants unlike single-site.
  * On Playground, HTTP requests define these constants to the public scoped URL
@@ -172,6 +192,14 @@ function sagnis_multisite_constant_siteurl_option( $pre ) {
 add_filter( 'pre_option_home', 'sagnis_multisite_constant_home_option', 1 );
 add_filter( 'pre_option_siteurl', 'sagnis_multisite_constant_siteurl_option', 1 );
 
+/**
+ * Restores multisite constants for a freshly-created Sagnis network.
+ *
+ * Playground keeps wp-config.php in its virtual filesystem, so a generated
+ * config file is not necessarily visible through the mounted package. The
+ * database marker lets the early Sagnis bootstrap restore the same constants
+ * before wp-settings.php enters its multisite initialization branch.
+ */
 function sagnis_bootstrap_multisite_constants() {
 	global $wpdb;
 
@@ -232,6 +260,25 @@ if ( function_exists( 'is_multisite' ) && ! is_multisite() ) {
 	sagnis_bootstrap_multisite_constants();
 }
 unset( $sagnis_site_table_width );
+
+/**
+ * Runs layout preparation on fresh WP_INSTALLING bootstraps before wp-load.php
+ * returns to install.php or a direct caller invokes wp_install(). Hooked at
+ * plugins_loaded so l10n.php and core classes are loaded (admin includes need
+ * get_locale()) while no site tables have been created yet.
+ */
+function sagnis_prepare_layout_on_installing_bootstrap() {
+	if (
+		defined( 'WP_INSTALLING' ) && WP_INSTALLING
+		&& ! defined( 'SAGNIS_SITE_TABLE_WIDTH' )
+		&& ! is_multisite()
+		&& function_exists( 'is_blog_installed' ) && ! is_blog_installed()
+		&& 0 === sagnis_get_site_table_width()
+	) {
+		sagnis_prepare_site_table_layout();
+	}
+}
+add_action( 'plugins_loaded', 'sagnis_prepare_layout_on_installing_bootstrap', 1 );
 
 require_once __DIR__ . '/i18n.php';
 
