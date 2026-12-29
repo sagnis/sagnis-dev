@@ -11,6 +11,10 @@ published. Move them into a dated build section before release.
 
 ### Added
 
+- Added a repeatable native MySQL/MariaDB verification matrix for padded and
+  legacy layouts with HyperDB, LudicrousDB, and Query Monitor drop-in checks
+  (`tests/sagnis/issue228-native-matrix.mjs` plus the `native-db-matrix.yml`
+  workflow) (#228).
 - Network Admin Add Site now provides editable Domain and Path inputs with
   network-derived defaults, full domain/custom path support, pre-write
   validation, duplicate/reserved path checks, and form error messages instead
