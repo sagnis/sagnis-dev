@@ -71,4 +71,8 @@ $bootstrap_fn = isset( $bootstrap_match[0] ) ? (string) $bootstrap_match[0] : ''
 $ok( false === strpos( $bootstrap_fn, 'sagnis_initialize_multisite_on_install' ), 'early bootstrap constants never populate a network mid-wp-settings' );
 $ok( false !== strpos( $bootstrap_fn, '$wpdb->suppress_errors( true )' ), 'early bootstrap reads the marker with SQL errors suppressed' );
 
+$pr_script_src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/tools/sagnis/playground-pr.sh' );
+$ok( false !== strpos( $pr_script_src, '--mount-dir-before-install' ), 'playground-pr.sh mounts Sagnis before install via mount-dir-before-install' );
+$ok( false !== strpos( $pr_script_src, '/wp-admin/install.php?step=2' ), 'playground-pr.sh default mode installs via HTTP wp-admin/install.php instead of auto-mount internal installer' );
+
 printf( "Sagnis issue #223 site table layout tests passed (%d assertions).\n", $assertions );
