@@ -22,6 +22,10 @@ published. Move them into a dated build section before release.
 
 ### Fixed
 
+- Restore persisted Multisite constants before `wp_start_object_cache()` on
+  fresh Sagnis networks so `WP_Object_Cache` and object-cache drop-ins apply
+  per-site cache prefixes (fixes cross-site `get_option()` leakage after
+  `switch_to_blog()`) (#300).
 - Scoped the Multisite `WP_HOME`/`WP_SITEURL` option filter to the main site so
   subsites use their own configured domain/path options (#278).
 - Programmatic `WP_INSTALLING` installs with drop-in replacement `wp_install()`
