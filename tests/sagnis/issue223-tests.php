@@ -59,7 +59,7 @@ $ok = static function ( $condition, $label ) use ( &$assertions ) {
 	}
 };
 
-$installer_src = (string) file_get_contents( ABSPATH . 'wp-includes/sagnis/installer.php' );
+$installer_src = (string) file_get_contents( ABSPATH . 'wp-includes/sagnis/installer.php' ) . "\n" . (string) file_get_contents( ABSPATH . 'wp-includes/sagnis/ms-layout.php' );
 $ok( false !== strpos( $installer_src, 'wp-admin/includes/schema.php' ), 'installer loads schema.php where install_network/populate_network live' );
 $ok( false !== strpos( $installer_src, "in_array( 'siteid_exists', \$network->get_error_codes(), true )" ), 'network activation tolerates siteid_exists from concurrent workers' );
 $ok( substr_count( $installer_src, 'wp_roles()->for_site( 1 );' ) >= 2, 'roles object rebinds to the padded prefix after layout and after network activation' );

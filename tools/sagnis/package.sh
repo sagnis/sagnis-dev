@@ -41,6 +41,7 @@ required_files=(
 	"wp-includes/sagnis/assets/sagnis-favicon.svg"
 	"wp-includes/sagnis/assets/sagnis-admin-mark.svg"
 	"wp-includes/sagnis/installer.php"
+	"wp-includes/sagnis/ms-layout.php"
 	"wp-includes/sagnis/site-icon.php"
 	"wp-content/sagnis/branding/sagnis/theme.json"
 	"wp-content/sagnis/branding/stock/theme.json"

@@ -1,8 +1,17 @@
 diff --git a/src/wp-settings.php b/src/wp-settings.php
-index a38eacc..6441e70 100644
+index a38eacc..6fa3cfd 100644
 --- a/src/wp-settings.php
 +++ b/src/wp-settings.php
-@@ -153,6 +153,9 @@ wp_start_object_cache();
+@@ -147,12 +147,18 @@ if ( ! isset( $GLOBALS['table_prefix'] ) ) {
+ // Set the database table prefix and the format specifiers for database table columns.
+ wp_set_wpdb_vars();
+ 
++// Sagnis: restore Multisite layout and constants before object-cache initialization (patches/core/0001-load-sagnis-bootstrap.patch).
++require ABSPATH . WPINC . '/sagnis/ms-layout.php';
++
+ // Start the WordPress object cache, or an external object cache if the drop-in is present.
+ wp_start_object_cache();
+ 
  // Attach the default filters.
  require ABSPATH . WPINC . '/default-filters.php';
  
