@@ -22,6 +22,9 @@ published. Move them into a dated build section before release.
 
 ### Fixed
 
+- Insert persisted Multisite constants before the `wp-settings.php` require
+  line in custom `wp-config.php` files that omit the stop-editing comment,
+  rather than appending them after WordPress bootstrap (#305).
 - Rebuild a default object cache that a database drop-in (such as LudicrousDB)
   started during DB connection before Multisite constants were restored,
   and wire `multisite-membership.php` into runtime bootstrap (#300, #301).
