@@ -75,5 +75,7 @@ $pr_script_src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/tools/sag
 $ok( false !== strpos( $pr_script_src, '--mount-dir-before-install' ), 'playground-pr.sh mounts Sagnis before install via mount-dir-before-install' );
 $ok( false !== strpos( $pr_script_src, '/wp-admin/install.php?step=2' ), 'playground-pr.sh default mode installs via HTTP wp-admin/install.php instead of auto-mount internal installer' );
 $ok( false !== strpos( $installer_src, "update_option( 'home', untrailingslashit( WP_HOME ) )" ) && false !== strpos( $installer_src, "update_option( 'siteurl', untrailingslashit( WP_SITEURL ) )" ), 'network activation syncs home/siteurl options to WP_HOME/WP_SITEURL constants for Multisite Playground' );
+$ok( false !== strpos( $installer_src, "add_filter( 'pre_option_home', 'sagnis_multisite_constant_home_option', 1 )" ) && false !== strpos( $installer_src, "add_filter( 'pre_option_siteurl', 'sagnis_multisite_constant_siteurl_option', 1 )" ), 'Multisite home/siteurl pre_option filters honor WP_HOME/WP_SITEURL on HTTP requests' );
+$equals( false, sagnis_multisite_constant_home_option( false ), 'Multisite home filter returns pre value when WP_HOME undefined or single-site' );
 
 printf( "Sagnis issue #223 site table layout tests passed (%d assertions).\n", $assertions );
