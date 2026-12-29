@@ -19,6 +19,7 @@ require_once __DIR__ . '/defaults.php';
 require_once __DIR__ . '/core-updates.php';
 require_once __DIR__ . '/site-health.php';
 require_once __DIR__ . '/installer.php';
+require_once __DIR__ . '/multisite-membership.php';
 require_once __DIR__ . '/site-creation.php';
 require_once __DIR__ . '/urls.php';
 require_once __DIR__ . '/language-packs.php';

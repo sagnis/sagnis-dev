@@ -70,4 +70,7 @@ $code = 'define("ABSPATH", "' . ABSPATH . '"); $GLOBALS["meta"] = 0; function ad
 exec( PHP_BINARY . ' -r ' . escapeshellarg( $code ) . ' 2>&1', $out, $rc );
 $check( 0 === $rc && 'OK' === trim( implode( '', $out ) ), 'Legacy unpadded layout delegates to core result with zero extra meta reads' );
 
+$bootstrap_src = (string) file_get_contents( ABSPATH . 'wp-includes/sagnis/bootstrap.php' );
+$check( false !== strpos( $bootstrap_src, "require_once __DIR__ . '/multisite-membership.php';" ), 'bootstrap.php requires multisite-membership.php so the filter is loaded on requests' );
+
 printf( "Sagnis issue #301 membership prefix tests passed (%d assertions).\n", $assertions );

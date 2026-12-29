@@ -22,6 +22,9 @@ published. Move them into a dated build section before release.
 
 ### Fixed
 
+- Rebuild a default object cache that a database drop-in (such as LudicrousDB)
+  started during DB connection before Multisite constants were restored,
+  and wire `multisite-membership.php` into runtime bootstrap (#300, #301).
 - Resolve the `is_user_member_of_blog()` capability meta key through the site
   prefix filter so membership checks match padded `*_capabilities` keys
   instead of unpadded `base_prefix` keys (#301).

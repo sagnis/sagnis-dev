@@ -145,6 +145,8 @@ function sagnis_bootstrap_multisite_constants() {
 	define( 'BLOG_ID_CURRENT_SITE', 1 );
 }
 
+$sagnis_had_multisite_at_ms_layout_start = defined( 'MULTISITE' ) && MULTISITE;
+
 // This runs before wp-settings.php initializes its multisite branch.
 if ( ( $sagnis_site_table_width = sagnis_get_site_table_width() ) > 0 ) {
 	if ( ! defined( 'SAGNIS_SITE_TABLE_WIDTH' ) ) {
@@ -160,3 +162,22 @@ if ( function_exists( 'is_multisite' ) && ! is_multisite() ) {
 	sagnis_bootstrap_multisite_constants();
 }
 unset( $sagnis_site_table_width );
+
+// Some database drop-ins (e.g. LudicrousDB TCP cache calls) call wp_start_object_cache()
+// during require_wp_db(), before MULTISITE is restored above. In that case the default
+// non-persistent WP_Object_Cache was built with multisite=false and must be rebuilt so
+// per-site cache key prefixes apply; wp-settings.php immediately runs wp_start_object_cache()
+// afterwards, which registers global groups on the fresh instance.
+if (
+	! $sagnis_had_multisite_at_ms_layout_start
+	&& defined( 'MULTISITE' ) && MULTISITE
+	&& function_exists( 'wp_using_ext_object_cache' )
+	&& ! wp_using_ext_object_cache()
+	&& isset( $wp_object_cache )
+	&& is_object( $wp_object_cache )
+	&& get_class( $wp_object_cache ) === 'WP_Object_Cache'
+	&& function_exists( 'wp_cache_init' )
+) {
+	wp_cache_init();
+}
+unset( $sagnis_had_multisite_at_ms_layout_start );
