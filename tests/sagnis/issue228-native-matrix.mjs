@@ -476,17 +476,16 @@ async function main() {
 add_filter('pre_http_request', static function ($pre, $args, $url) {
 	$host = wp_parse_url($url, PHP_URL_HOST);
 	if (in_array($host, array('127.0.0.1', 'localhost'), true)) { return $pre; }
-	$path = (string) wp_parse_url( $url, PHP_URL_PATH );
-	$mock_body = array();
-	if ( false !== strpos( $path, '/plugins/update-check' ) ) {
-		$mock_body = array( 'plugins' => array(), 'no_update' => array() );
-	} elseif ( false !== strpos( $path, '/themes/update-check' ) ) {
-		$mock_body = array( 'themes' => array(), 'no_update' => array() );
-	} elseif ( false !== strpos( $path, 'translations' ) ) {
-		$mock_body = array( 'translations' => array(), 'available_translations' => array() );
-	} elseif ( false !== strpos( $path, 'version-check' ) ) {
-		$mock_body = array( 'offers' => array() );
-	}
+	$mock_body = array(
+		'plugins' => array(),
+		'themes' => array(),
+		'no_update' => array(),
+		'translations' => array(),
+		'available_translations' => array(),
+		'offers' => array(),
+		'updates' => array(),
+		'upgrade' => array(),
+	);
 	return array(
 		'response' => array( 'code' => 200, 'message' => 'OK' ),
 		'headers' => array( 'content-type' => 'application/json' ),
