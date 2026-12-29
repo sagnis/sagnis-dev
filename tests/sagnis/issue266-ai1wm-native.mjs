@@ -366,6 +366,9 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 		return {
 			label,
 			pipeline_error: exp.pipeline ? exp.pipeline.error : (exp.probe_exception || exp.import_error_pre || exp.last_php_error || (exp.exited_before_json ? 'exited_before_json' : null)),
+			pipeline_ran: exp.pipeline ? exp.pipeline.ran : null,
+			filters_count: exp.pipeline ? exp.pipeline.filters_count : null,
+			params_summary: exp.pipeline ? exp.pipeline.params_summary : null,
 			exited_before_json: exp.exited_before_json || false,
 			pipeline_capped: exp.pipeline ? exp.pipeline.iterations_capped : null,
 			pipeline_iterations: exp.pipeline ? exp.pipeline.iterations : null,

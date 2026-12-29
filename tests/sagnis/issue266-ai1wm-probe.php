@@ -198,7 +198,9 @@ function s266_run_pipeline( $tag, $params, $max_iter = 600 ) {
 			);
 
 			foreach ( $hooks as $hook ) {
-				$params = call_user_func_array( $hook['function'], array( $params ) );
+				$fn_id = $hook['function'];
+				$ran[] = $prio . ':' . ( is_string( $fn_id ) ? $fn_id : 'nonstring' );
+				$params = call_user_func_array( $fn_id, array( $params ) );
 				$ai1wm_params = $params;
 			}
 
@@ -246,6 +248,8 @@ function s266_run_pipeline( $tag, $params, $max_iter = 600 ) {
 		'iterations'         => $iter,
 		'iterations_capped'  => $iter >= $max_iter,
 		'stall_detected'     => $stall,
+		'filters_count'      => count( $filters ),
+		'ran'                => $ran,
 		'hooks_run_count'    => count( $ran ),
 		'params_summary'     => array_intersect_key( $params, array_flip( array( 'storage', 'archive', 'completed', 'priority', 'query_offset', 'table_index' ) ) ),
 		'error'              => $error,
