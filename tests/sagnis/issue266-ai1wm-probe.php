@@ -433,15 +433,16 @@ function s266_dispatch( $action, $body ) {
 		if ( ! is_file( $src_archive ) ) {
 			return array( 'import_error_pre' => 'Source archive missing: ' . $src_archive );
 		}
-		$dest_backups = AI1WM_BACKUPS_PATH;
-		if ( ! is_dir( $dest_backups ) ) {
-			mkdir( $dest_backups, 0755, true );
+		$storage_id = ai1wm_storage_folder();
+		$stor_dir = ai1wm_storage_path( array( 'storage' => $storage_id ) );
+		if ( ! is_dir( $stor_dir ) ) {
+			mkdir( $stor_dir, 0755, true );
 		}
-		copy( $src_archive, trailingslashit( $dest_backups ) . $arch_name );
+		copy( $src_archive, trailingslashit( $stor_dir ) . $arch_name );
 
 		$params = array(
 			'archive'        => $arch_name,
-			'storage'        => ai1wm_storage_folder(),
+			'storage'        => $storage_id,
 			'secret_key'     => get_option( AI1WM_SECRET_KEY ),
 			'ai1wm_confirmed' => true,
 			'options'        => array(),
