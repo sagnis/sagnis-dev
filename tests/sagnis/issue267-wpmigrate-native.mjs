@@ -265,7 +265,9 @@ async function main() {
 		if (!fs.existsSync(outFile)) {
 			throw new Error(`Helper ${mode} failed exit=${r.status}: stderr=${(r.stderr || '').slice(0, 2000)}\nstdout=${(r.stdout || '').slice(0, 1500)}`);
 		}
-		return JSON.parse(fs.readFileSync(outFile, 'utf8'));
+		const parsed = JSON.parse(fs.readFileSync(outFile, 'utf8'));
+		if (parsed.fatal_exception) throw new Error(`Helper ${mode} exception: ${parsed.fatal_exception.class}: ${parsed.fatal_exception.message}\n${parsed.fatal_exception.trace.slice(0, 1000)}`);
+		return parsed;
 	}
 
 	async function makeSource(key, engKey, layout) {

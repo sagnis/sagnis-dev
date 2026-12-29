@@ -147,7 +147,7 @@ function s267_run_mode( $mode ) {
 		$pt_result = null;
 		$pt_error  = null;
 		try {
-			$table_obj = \WPMDBDI::getInstance()->get( \DeliciousBrains\WPMDB\Common\Sql\Table::class );
+			$table_obj = \DeliciousBrains\WPMDB\WPMDBDI::getInstance()->get( \DeliciousBrains\WPMDB\Common\Sql\Table::class );
 			$pt_result = $table_obj->get_post_types();
 		} catch ( Throwable $e ) {
 			$pt_error = array( 'class' => get_class( $e ), 'message' => $e->getMessage() );
@@ -159,7 +159,7 @@ function s267_run_mode( $mode ) {
 				$sql_errs[] = substr( $line, 0, 300 );
 			}
 		}
-		$table_obj = \WPMDBDI::getInstance()->get( \DeliciousBrains\WPMDB\Common\Sql\Table::class );
+		$table_obj = \DeliciousBrains\WPMDB\WPMDBDI::getInstance()->get( \DeliciousBrains\WPMDB\Common\Sql\Table::class );
 		$tables_prefix = $table_obj->get_tables( 'prefix' );
 		return array(
 			'post_types'       => $pt_result,
@@ -192,6 +192,10 @@ function s267_run_mode( $mode ) {
 	return array( 'error' => 'unknown mode ' . $mode );
 }
 
-$result = s267_run_mode( getenv( 'WPM_MODE' ) ?: 'unknown' );
+try {
+	$result = s267_run_mode( getenv( 'WPM_MODE' ) ?: 'unknown' );
+} catch ( Throwable $e ) {
+	$result = array( 'fatal_exception' => array( 'class' => get_class( $e ), 'message' => $e->getMessage(), 'trace' => $e->getTraceAsString() ) );
+}
 file_put_contents( getenv( 'WPM_OUT' ), json_encode( $result, JSON_UNESCAPED_SLASHES ) );
 echo "WPM_HELPER_OK\n";
