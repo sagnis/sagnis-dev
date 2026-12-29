@@ -1,0 +1,119 @@
+name: Native MySQL/MariaDB matrix
+
+on:
+  workflow_dispatch:
+    inputs:
+      envs:
+        description: 'Optional comma-separated environment IDs (default: all 10 #228 environments)'
+        required: false
+        default: ''
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/wp-includes/sagnis/**'
+      - 'src/wp-includes/class-wpdb.php'
+      - 'src/wp-includes/ms-site.php'
+      - 'src/wp-includes/ms-blogs.php'
+      - 'src/wp-includes/user.php'
+      - 'patches/core/0001-*.patch'
+      - 'patches/core/0010-*.patch'
+      - 'patches/core/0011-*.patch'
+      - 'patches/core/0012-*.patch'
+      - 'patches/core/0013-*.patch'
+      - 'tests/sagnis/issue228-*'
+      - '.github/workflows/native-db-matrix.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'src/wp-includes/sagnis/**'
+      - 'src/wp-includes/class-wpdb.php'
+      - 'src/wp-includes/ms-site.php'
+      - 'src/wp-includes/ms-blogs.php'
+      - 'src/wp-includes/user.php'
+      - 'patches/core/0001-*.patch'
+      - 'patches/core/0010-*.patch'
+      - 'patches/core/0011-*.patch'
+      - 'patches/core/0012-*.patch'
+      - 'patches/core/0013-*.patch'
+      - 'tests/sagnis/issue228-*'
+      - '.github/workflows/native-db-matrix.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  native-db-matrix:
+    name: Verify padded layout on MySQL and MariaDB (#228)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@bf6b4fbd49ca58e4608c9c89fba0b8d90bd2a39f # 2.35.5
+        with:
+          php-version: '8.3'
+          extensions: mysqli, pdo_mysql
+          coverage: none
+
+      - name: Set up Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Set up npm
+        uses: ./.github/actions/setup-npm
+
+      - name: Read Gutenberg lock
+        id: gutenberg
+        run: |
+          node -e "const fs = require('fs'); const config = require('./tools/gutenberg/utils').readGutenbergConfig(); if (config.isMutable) throw new Error('Sagnis packages require an immutable Gutenberg commit'); fs.appendFileSync(process.env.GITHUB_OUTPUT, 'digest=' + config.digest.replace(/^sha256:/, '') + '\n');"
+
+      - name: Cache verified Gutenberg artifact
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: gutenberg
+          key: gutenberg-${{ runner.os }}-${{ steps.gutenberg.outputs.digest }}
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium
+
+      - name: Build WordPress
+        run: npm run build
+
+      - name: Package test ZIP
+        run: bash tools/sagnis/package.sh test
+
+      - name: Run native MySQL/MariaDB matrix
+        env:
+          MATRIX_ENVS: ${{ github.event_name == 'workflow_dispatch' && inputs.envs || '' }}
+        run: |
+          extra=()
+          if [ -n "${MATRIX_ENVS}" ]; then
+            extra+=("--envs=${MATRIX_ENVS}")
+          fi
+          node tests/sagnis/issue228-native-matrix.mjs --zip=dist/sagnis-test.zip --report="${{ runner.temp }}/issue228-report.json" "${extra[@]}"
+
+      - name: Upload native matrix report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: issue228-native-db-report-${{ github.run_id }}
+          path: ${{ runner.temp }}/issue228-report.json
+          if-no-files-found: warn
+          retention-days: 14
