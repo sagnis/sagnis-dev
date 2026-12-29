@@ -22,6 +22,9 @@ published. Move them into a dated build section before release.
 
 ### Fixed
 
+- Resolve the `is_user_member_of_blog()` capability meta key through the site
+  prefix filter so membership checks match padded `*_capabilities` keys
+  instead of unpadded `base_prefix` keys (#301).
 - Restore persisted Multisite constants before `wp_start_object_cache()` on
   fresh Sagnis networks so `WP_Object_Cache` and object-cache drop-ins apply
   per-site cache prefixes (fixes cross-site `get_option()` leakage after
