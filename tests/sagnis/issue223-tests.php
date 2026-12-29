@@ -74,5 +74,6 @@ $ok( false !== strpos( $bootstrap_fn, '$wpdb->suppress_errors( true )' ), 'early
 $pr_script_src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/tools/sagnis/playground-pr.sh' );
 $ok( false !== strpos( $pr_script_src, '--mount-dir-before-install' ), 'playground-pr.sh mounts Sagnis before install via mount-dir-before-install' );
 $ok( false !== strpos( $pr_script_src, '/wp-admin/install.php?step=2' ), 'playground-pr.sh default mode installs via HTTP wp-admin/install.php instead of auto-mount internal installer' );
+$ok( false !== strpos( $installer_src, "update_option( 'home', untrailingslashit( WP_HOME ) )" ) && false !== strpos( $installer_src, "update_option( 'siteurl', untrailingslashit( WP_SITEURL ) )" ), 'network activation syncs home/siteurl options to WP_HOME/WP_SITEURL constants for Multisite Playground' );
 
 printf( "Sagnis issue #223 site table layout tests passed (%d assertions).\n", $assertions );
