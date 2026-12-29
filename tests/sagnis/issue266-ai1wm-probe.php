@@ -12,6 +12,35 @@ if ( ! $token || ! hash_equals( (string) $token, (string) ( $_GET['token'] ?? ''
 	exit;
 }
 
+set_time_limit( 0 );
+ignore_user_abort( true );
+
+$GLOBALS['s266_json_emitted']    = false;
+$GLOBALS['s266_pipeline_state']  = null;
+register_shutdown_function(
+	static function () {
+		if ( ! empty( $GLOBALS['s266_json_emitted'] ) ) {
+			return;
+		}
+		while ( ob_get_level() > 0 ) {
+			ob_end_clean();
+		}
+		if ( ! headers_sent() ) {
+			header( 'Content-Type: application/json' );
+		}
+		$dbg = WP_CONTENT_DIR . '/debug.log';
+		echo json_encode(
+			array(
+				'exited_before_json' => true,
+				'last_php_error'     => error_get_last(),
+				'pipeline_state'     => $GLOBALS['s266_pipeline_state'],
+				'debug_log_tail'     => file_exists( $dbg ) ? substr( (string) file_get_contents( $dbg ), -20000 ) : '',
+			),
+			JSON_UNESCAPED_SLASHES
+		);
+	}
+);
+
 require __DIR__ . '/wp-load.php';
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
 require_once ABSPATH . 'wp-includes/ms-functions.php';
@@ -110,17 +139,18 @@ function s266_physical_summary() {
  * @param int    $max_iter Hard iteration cap for safety.
  * @return array
  */
-function s266_run_pipeline( $tag, $params, $max_iter = 2000 ) {
+function s266_run_pipeline( $tag, $params, $max_iter = 600 ) {
 	global $ai1wm_params;
 	$ai1wm_params = $params;
 	ai1wm_setup_environment();
 
-	// Prevent any unexpected HTTP loopback/network call from hanging model steps.
 	$http_calls = array();
 	add_filter(
 		'pre_http_request',
 		static function ( $pre, $args, $url ) use ( &$http_calls ) {
-			$http_calls[] = (string) $url;
+			if ( count( $http_calls ) < 20 ) {
+				$http_calls[] = (string) $url;
+			}
 			return array(
 				'response' => array( 'code' => 200, 'message' => 'OK' ),
 				'headers'  => array(),
@@ -132,31 +162,43 @@ function s266_run_pipeline( $tag, $params, $max_iter = 2000 ) {
 		3
 	);
 
-	$filters = ai1wm_get_filters( $tag );
+	$filters   = ai1wm_get_filters( $tag );
 	reset( $filters );
-	$ran   = array();
-	$iter  = 0;
-	$snap  = array();
-	$error = null;
-	$start_prio = key( $filters );
-	$params['priority'] = $start_prio;
+	$ran       = array();
+	$iter      = 0;
+	$snap      = array();
+	$error     = null;
+	$stall     = false;
+	$prev_sig  = '';
+	$same_prio_count = 0;
+
+	$skip_prio = ( 'ai1wm_export' === $tag ) ? 300 : 400;
 
 	try {
 		while ( ( $hooks = current( $filters ) ) && $iter < $max_iter ) {
-			++$iter;
-			$prio = key( $filters );
-			$params['priority'] = $prio;
-			foreach ( $hooks as $hook ) {
-				$fn = $hook['function'];
-				$name = is_string( $fn ) ? $fn : ( is_array( $fn ) ? ( is_object( $fn[0] ) ? get_class( $fn[0] ) : $fn[0] ) . '::' . $fn[1] : 'closure' );
-				$ran[] = $prio . ':' . $name;
+			$prio = (int) key( $filters );
+			// Stop before terminal Ai1wm_*_Clean step (priority 300 export / 400 import),
+			// which flushes storage and calls exit() outside WP-CLI.
+			if ( $prio >= $skip_prio ) {
+				break;
 			}
+			++$iter;
+			$params['priority'] = $prio;
+			$GLOBALS['s266_pipeline_state'] = array(
+				'tag' => $tag,
+				'current_priority' => $prio,
+				'iteration' => $iter,
+				'params_offsets' => array_intersect_key( $params, array_flip( array( 'query_offset', 'table_index', 'table_offset', 'archive_bytes_offset', 'file_bytes_offset', 'completed', 'storage', 'archive' ) ) ),
+				'snap_keys' => array_keys( $snap ),
+				'database_bytes' => isset( $snap['database.sql.full'] ) ? strlen( $snap['database.sql.full'] ) : 0,
+			);
+
 			foreach ( $hooks as $hook ) {
 				$params = call_user_func_array( $hook['function'], array( $params ) );
 				$ai1wm_params = $params;
 			}
-			// Snapshot key files before Ai1wm_Export_Clean (priority 300) can remove them.
-			if ( 'ai1wm_export' === $tag && isset( $params['storage'] ) && (int) $prio >= 200 ) {
+
+			if ( 'ai1wm_export' === $tag && isset( $params['storage'] ) && $prio >= 200 ) {
 				$stor = ai1wm_storage_path( $params );
 				foreach ( array( 'tables.csv', 'config.json', 'package.json' ) as $fn_name ) {
 					$fp = $stor . '/' . $fn_name;
@@ -166,15 +208,22 @@ function s266_run_pipeline( $tag, $params, $max_iter = 2000 ) {
 				}
 				$sql_fp = ai1wm_database_path( $params );
 				if ( is_file( $sql_fp ) ) {
-					$sql = (string) file_get_contents( $sql_fp );
-					$snap['database.sql.bytes'] = strlen( $sql );
-					$snap['database.sql.full']  = $sql;
+					$snap['database.sql.full'] = file_get_contents( $sql_fp );
 				}
 			}
+
 			$completed = isset( $params['completed'] ) ? (bool) $params['completed'] : true;
 			if ( false === $completed ) {
+				$sig = md5( wp_json_encode( array_intersect_key( $params, array_flip( array( 'query_offset', 'table_index', 'table_offset', 'total_queries_size' ) ) ) ) );
+				$same_prio_count = ( $sig === $prev_sig ) ? ( $same_prio_count + 1 ) : 0;
+				$prev_sig = $sig;
+				if ( $same_prio_count > 30 ) {
+					$stall = true;
+					break;
+				}
 				continue;
 			}
+			$same_prio_count = 0;
 			$next = next( $filters );
 			if ( false === $next || null === $next ) {
 				break;
@@ -183,22 +232,21 @@ function s266_run_pipeline( $tag, $params, $max_iter = 2000 ) {
 		}
 	} catch ( Throwable $e ) {
 		$error = array(
-			'class'   => get_class( $e ),
-			'message' => $e->getMessage(),
+			'class'    => get_class( $e ),
+			'message'  => $e->getMessage(),
 			'priority' => isset( $params['priority'] ) ? $params['priority'] : null,
 		);
 	}
 
-	// Ensure DB import steps commit their changes (any active transaction state reset).
 	return array(
-		'iterations'  => $iter,
-		'iterations_capped' => $iter >= $max_iter,
-		'hooks_run_count'   => count( $ran ),
-		'hooks_tail'        => array_slice( $ran, -25 ),
-		'error'       => $error,
-		'http_intercepted' => $http_calls,
-		'params_summary' => array_intersect_key( $params, array_flip( array( 'storage', 'archive', 'completed', 'priority', 'query_offset' ) ) ),
-		'snap'        => $snap,
+		'iterations'         => $iter,
+		'iterations_capped'  => $iter >= $max_iter,
+		'stall_detected'     => $stall,
+		'hooks_run_count'    => count( $ran ),
+		'params_summary'     => array_intersect_key( $params, array_flip( array( 'storage', 'archive', 'completed', 'priority', 'query_offset', 'table_index' ) ) ),
+		'error'              => $error,
+		'http_intercepted'   => $http_calls,
+		'snap'               => $snap,
 	);
 }
 
@@ -313,6 +361,9 @@ function s266_dispatch( $action, $body ) {
 			'priority'   => 5,
 		);
 		// Allow custom find/replace values for changed-domain test.
+		if ( isset( $body['sites_filter'] ) && is_array( $body['sites_filter'] ) ) {
+			$params['options']['sites'] = array_map( 'intval', $body['sites_filter'] );
+		}
 		if ( isset( $body['find'] ) && isset( $body['replace'] ) ) {
 			$params['options']['replace'] = array( 'old_value' => array( (string) $body['find'] ), 'new_value' => array( (string) $body['replace'] ) );
 		}
@@ -393,4 +444,5 @@ try {
 	http_response_code( 200 );
 	$out = array( 'probe_exception' => $e->getMessage(), 'trace' => $e->getTraceAsString(), 'physical' => s266_physical_summary() );
 }
+$GLOBALS['s266_json_emitted'] = true;
 echo json_encode( $out, JSON_UNESCAPED_SLASHES );

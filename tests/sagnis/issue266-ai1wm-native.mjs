@@ -332,8 +332,11 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 			expected_prefix_2: info.expected_prefix_2,
 			site_health_status: info.site_health_status,
 			site_health_label: info.site_health_label,
-			pipeline_error: exp.pipeline ? exp.pipeline.error : exp,
-			pipeline_iterations: exp.pipeline ? exp.pipeline.iterations : null,
+			pipeline_error: exp.pipeline ? exp.pipeline.error : (exp.probe_exception || exp.last_php_error || exp.error || (exp.exited_before_json ? 'exited_before_json' : null)),
+			exited_before_json: exp.exited_before_json || false,
+			pipeline_iterations: exp.pipeline ? exp.pipeline.iterations : (exp.pipeline_state && exp.pipeline_state.iteration) || null,
+			pipeline_stall: exp.pipeline ? exp.pipeline.stall_detected : null,
+			pipeline_params: exp.pipeline ? exp.pipeline.params_summary : (exp.pipeline_state && exp.pipeline_state.params_offsets) || null,
 			pipeline_capped: exp.pipeline ? exp.pipeline.iterations_capped : null,
 			tables_csv: exp.tables_csv || null,
 			sql_summary: exp.sql_summary || null,
@@ -357,7 +360,8 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 		const pluginTables = (p.tables || []).filter((t) => t.includes('plugin_owned'));
 		return {
 			label,
-			pipeline_error: exp.pipeline ? exp.pipeline.error : (exp.probe_exception || exp.import_error_pre || null),
+			pipeline_error: exp.pipeline ? exp.pipeline.error : (exp.probe_exception || exp.import_error_pre || exp.last_php_error || (exp.exited_before_json ? 'exited_before_json' : null)),
+			exited_before_json: exp.exited_before_json || false,
 			pipeline_capped: exp.pipeline ? exp.pipeline.iterations_capped : null,
 			pipeline_iterations: exp.pipeline ? exp.pipeline.iterations : null,
 			ai1wm_error_log: exp.ai1wm_error_log || null,
@@ -397,6 +401,11 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 					sources[key] = summarizeExport(key, info, exp);
 					sources[key].source_seed = { site2_id: seed.site2_id, editor_uid: seed.editor_uid };
 					sources[key].initial_info = { width: info.physical.width, is_multisite: info.physical.is_multisite, sites: info.sites, initial_tables: info.physical.tables };
+					if (key === 'padded-source-mysql') {
+						log('Running site-2 subsite export via options.sites on same padded MySQL source');
+						const subExp = await probe(env, 'export', { sites_filter: [seed.site2_id] });
+						report.scenarios['padded-subsite2-export-mysql'] = summarizeExport('padded-subsite2-export-mysql', info, subExp);
+					}
 				} finally {
 					await stopEnv(env);
 				}
@@ -443,6 +452,17 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 		fs.mkdirSync(path.dirname(path.resolve(reportPath)), { recursive: true });
 		fs.writeFileSync(path.resolve(reportPath), JSON.stringify(report, null, 2));
 		log(`Report written: ${reportPath}`);
+	}
+	// Fail CI only on harness/probe malfunctions, not on plugin incompatibility results.
+	const harnessProblems = [];
+	for (const [k, v] of Object.entries(report.scenarios)) {
+		if (!v) { harnessProblems.push(`${k}: missing result`); continue; }
+		if (v.harness_error) harnessProblems.push(`${k}: ${v.harness_error.split('\n')[0]}`);
+		if (v.probe_exception || v.exited_before_json) harnessProblems.push(`${k}: probe exception or early exit`);
+	}
+	if (harnessProblems.length) {
+		console.error(`Harness failures detected (${harnessProblems.length}): ${harnessProblems.join('; ')}`);
+		process.exit(1);
 	}
 }
 
