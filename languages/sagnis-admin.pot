@@ -36,6 +36,16 @@ msgstr ""
 msgid "A Sagnis core update may be available on your subscribed channel."
 msgstr ""
 
+#. translators: 1: domain, 2: path.
+#: src/wp-includes/sagnis/site-creation.php:222
+msgid "A site with domain %1$s and path %2$s already exists in this network."
+msgstr ""
+
+#. translators: 1: domain, 2: path.
+#: src/wp-includes/sagnis/site-creation.php:141
+msgid "A site with domain %1$s and path %2$s already exists in this network. Choose a different domain or path."
+msgstr ""
+
 #: sagnis-catalog-override
 msgid "About Sagnis"
 msgstr ""
@@ -103,6 +113,10 @@ msgstr ""
 
 #: src/wp-includes/sagnis/versioning.php:437
 msgid "Build time (UTC)"
+msgstr ""
+
+#: src/wp-includes/sagnis/site-creation.php:184
+msgid "Cannot create an empty site."
 msgstr ""
 
 #. translators: %s: update channel label.
@@ -189,6 +203,14 @@ msgstr ""
 msgid "Current default: %s"
 msgstr ""
 
+#: src/wp-includes/sagnis/site-creation.php:34
+msgid "Domain may only contain letters, numbers, hyphens, and dots, with an optional port (no spaces, slashes, credentials, or query strings)."
+msgstr ""
+
+#: src/wp-includes/sagnis/site-creation.php:68
+msgid "Domain must use valid labels separated by dots (letters, numbers, hyphens; labels cannot start or end with a hyphen)."
+msgstr ""
+
 #: src/wp-includes/sagnis/release-check.php:563
 msgid "Download verified ZIP"
 msgstr ""
@@ -207,6 +229,38 @@ msgstr ""
 
 #: src/wp-includes/sagnis/site-health.php:96
 msgid "Ed25519 verification is working through PHP Sodium or the bundled sodium_compat library. Signed Sagnis builds can be verified before installation."
+msgstr ""
+
+#: src/wp-includes/sagnis/site-creation.php:28
+msgid "Enter a site domain."
+msgstr ""
+
+#: src/wp-includes/sagnis/site-creation.php:209
+msgid "Enter a site title."
+msgstr ""
+
+#: src/wp-includes/sagnis/site-creation.php:41
+msgid "Enter a valid IPv6 host address in brackets."
+msgstr ""
+
+#: src/wp-includes/sagnis/site-creation.php:24
+msgid "Enter a valid domain such as blog.example.com or 127.0.0.1:8080, without http://."
+msgstr ""
+
+#: src/wp-includes/sagnis/site-creation.php:215
+msgid "Enter a valid email address."
+msgstr ""
+
+#: src/wp-includes/sagnis/site-creation.php:86
+msgid "Enter a valid site path such as / or /site/."
+msgstr ""
+
+#: src/wp-includes/sagnis/site-creation.php:213
+msgid "Enter an administrator email address."
+msgstr ""
+
+#: src/wp-includes/sagnis/site-creation.php:31
+msgid "Enter the domain only — do not include http:// or https://."
 msgstr ""
 
 #: src/wp-includes/sagnis/core-upgrader.php:1437
@@ -367,6 +421,22 @@ msgstr ""
 
 #: src/wp-includes/sagnis/core-upgrader.php:1092
 msgid "Package version.php database schema metadata is invalid."
+msgstr ""
+
+#: src/wp-includes/sagnis/site-creation.php:90
+msgid "Path may not contain spaces, backslashes, percent signs, query strings, or fragments."
+msgstr ""
+
+#: src/wp-includes/sagnis/site-creation.php:98
+msgid "Path segments cannot be \".\" or \"..\"."
+msgstr ""
+
+#: src/wp-includes/sagnis/site-creation.php:60
+msgid "Port must be a number between 1 and 65535."
+msgstr ""
+
+#: src/wp-includes/sagnis/site-creation.php:45
+msgid "Port must be between 1 and 65535."
 msgstr ""
 
 #. translators: %s: update channel label.
@@ -541,6 +611,10 @@ msgstr ""
 msgid "Signed rollback manifest could not be verified."
 msgstr ""
 
+#: src/wp-includes/sagnis/site-creation.php:189
+msgid "Sorry, you are not allowed to add sites to this network."
+msgstr ""
+
 #: src/wp-includes/sagnis/core-upgrader.php:325
 msgid "Sorry, you are not allowed to update this site."
 msgstr ""
@@ -588,6 +662,11 @@ msgstr ""
 msgid "The left-hand navigation menu provides links to all administration screens, with submenu items displayed on hover. You can minimize this menu to a narrow icon strip by clicking on the Collapse Menu arrow at the bottom."
 msgstr ""
 
+#. translators: %s: reserved first path segment.
+#: src/wp-includes/sagnis/site-creation.php:109
+msgid "The path segment \"%s\" is reserved by WordPress for core/admin functions and cannot be the first segment of a site path."
+msgstr ""
+
 #: src/wp-includes/sagnis/core-upgrader.php:332
 msgid "The security token for this update action is missing or invalid. No files were changed."
 msgstr ""
@@ -608,12 +687,20 @@ msgstr ""
 msgid "The staged update package is missing."
 msgstr ""
 
+#: src/wp-includes/sagnis/site-creation.php:259
+msgid "The suggested username %s already exists. Choose a domain or email address that does not conflict with an existing username."
+msgstr ""
+
 #: src/wp-includes/sagnis/core-upgrader.php:730
 msgid "The target is not newer than the installed build or is not eligible for a forward update."
 msgstr ""
 
 #: src/wp-includes/sagnis/versioning.php:397
 msgid "The update channel is controlled by the SAGNIS_UPDATE_CHANNEL configuration constant."
+msgstr ""
+
+#: src/wp-includes/sagnis/site-creation.php:268
+msgid "There was an error creating the site administrator user."
 msgstr ""
 
 #. translators: %s: minimum required PHP version.
@@ -661,6 +748,10 @@ msgstr ""
 #. translators: %s: target base version.
 #: src/wp-includes/sagnis/release-check.php:557
 msgid "Update to Sagnis %s"
+msgstr ""
+
+#: src/wp-includes/sagnis/site-creation.php:54
+msgid "Use brackets for IPv6 addresses, such as [::1]:8080."
 msgstr ""
 
 #: src/wp-includes/sagnis/core-upgrader.php:1240

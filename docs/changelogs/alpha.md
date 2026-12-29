@@ -11,6 +11,10 @@ published. Move them into a dated build section before release.
 
 ### Added
 
+- Network Admin Add Site now provides editable Domain and Path inputs with
+  network-derived defaults, full domain/custom path support, pre-write
+  validation, duplicate/reserved path checks, and form error messages instead
+  of fixed single-label prefixes (#278).
 - Added the `sagnis.plugin_activation.disable_single_on_network` filter (default
   `true`) allowing integrations to preserve native WordPress activation-scope
   semantics for a plugin's network activation cleanup, with safe cancellation
@@ -18,6 +22,8 @@ published. Move them into a dated build section before release.
 
 ### Fixed
 
+- Scoped the Multisite `WP_HOME`/`WP_SITEURL` option filter to the main site so
+  subsites use their own configured domain/path options (#278).
 - Programmatic `WP_INSTALLING` installs with drop-in replacement `wp_install()`
   implementations now prepare and persist the padded Multisite table layout on
   `plugins_loaded` before tables are created, without altering existing
