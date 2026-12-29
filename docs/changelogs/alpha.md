@@ -9,14 +9,42 @@ immutable builds on the same Sagnis version train.
 Changes intended for the next Alpha build belong here until that build is
 published. Move them into a dated build section before release.
 
+## 1.0.0-build.20261229021425 — 2026-12-29
+
+### Fixed
+
+- Multisite `get_option('home')`/`get_option('siteurl')` now honors `WP_HOME` and
+  `WP_SITEURL` on requests where they are defined, so browser Playground emits
+  scoped public admin and asset URLs instead of loopback `127.0.0.1:<port>` URLs
+  (fixing unstyled Playground demos). Ticket #289.
+
+### Verified
+
+- Website Playground demo boots Multisite with all stylesheets loading from
+  scoped URLs and Network Admin Add Site available to super administrators.
+
+## 1.0.0-build.20261229015539 — 2026-12-29
+
+### Fixed
+
+- Synchronizes database `home`/`siteurl` options with `WP_HOME`/`WP_SITEURL`
+  during network activation (interim step; superseded by the request-time option
+  filter in `1.0.0-build.20261229021425` for browser Playground HTTP requests).
+  Ticket #287.
+
+## 1.0.0-build.20261229010049 — 2026-12-29
+
 ### Fixed
 
 - Fresh SQLite installs (including WordPress Playground) now load the network
   schema and population dependencies explicitly, preserving the administrator
-  role option and capabilities under the padded site-1 table prefix.
+  role option and capabilities under the padded site-1 table prefix. Ticket #283.
 - Multisite constants restore reliably from persisted configuration and the
   database network marker across workers and restarts without test- or
   launcher-injected Multisite constants.
+- Release smoke now validates native one-phase Multisite installs through
+  `wp-admin/install.php` with persistence across restarts, plus Network Admin
+  and Add Site checks.
 
 ## 1.0.0-build.20261228121011 — 2026-12-28
 
