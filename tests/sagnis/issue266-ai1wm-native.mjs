@@ -232,7 +232,7 @@ async function main() {
 
 	async function startEnv(key, engineKey, layout) {
 		const eng = engines[engineKey];
-		const dbName = `s266_${runTag}_${key}`.slice(0, 64);
+		const dbName = `s266_${runTag}_${key}`.replace(/[^A-Za-z0-9_]/g, '_').slice(0, 64);
 		dbAdmin({ host: eng.host, port: eng.port, user: eng.user, password: eng.password, action: 'drop_db', name: dbName });
 		dbAdmin({ host: eng.host, port: eng.port, user: eng.user, password: eng.password, action: 'create_db', name: dbName });
 
