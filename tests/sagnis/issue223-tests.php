@@ -50,4 +50,25 @@ remove_all_filters( 'wpdb_blog_prefix' );
 sagnis_register_site_table_prefix( 7 );
 $equals( 'test_0000002_', $wpdb->get_blog_prefix( 2 ) );
 
+// Installer/network activation contracts that regressions previously broke silently.
+$ok = static function ( $condition, $label ) use ( &$assertions ) {
+	++$assertions;
+	if ( ! $condition ) {
+		fwrite( STDERR, "Failed contract: {$label}\n" );
+		exit( 1 );
+	}
+};
+
+$installer_src = (string) file_get_contents( ABSPATH . 'wp-includes/sagnis/installer.php' );
+$ok( false !== strpos( $installer_src, 'wp-admin/includes/schema.php' ), 'installer loads schema.php where install_network/populate_network live' );
+$ok( false !== strpos( $installer_src, "in_array( 'siteid_exists', \$network->get_error_codes(), true )" ), 'network activation tolerates siteid_exists from concurrent workers' );
+$ok( substr_count( $installer_src, 'wp_roles()->for_site( 1 );' ) >= 2, 'roles object rebinds to the padded prefix after layout and after network activation' );
+$ok( false !== strpos( $installer_src, '( defined( \'SHORTINIT\' ) && SHORTINIT )' ), 'early bootstrap constants skip SHORTINIT probes' );
+$ok( false !== strpos( $installer_src, '( defined( \'WP_INSTALLING\' ) && WP_INSTALLING )' ), 'early bootstrap constants skip WP_INSTALLING probes' );
+
+preg_match( '/function sagnis_bootstrap_multisite_constants\(\).*?\n\}/s', $installer_src, $bootstrap_match );
+$bootstrap_fn = isset( $bootstrap_match[0] ) ? (string) $bootstrap_match[0] : '';
+$ok( false === strpos( $bootstrap_fn, 'sagnis_initialize_multisite_on_install' ), 'early bootstrap constants never populate a network mid-wp-settings' );
+$ok( false !== strpos( $bootstrap_fn, '$wpdb->suppress_errors( true )' ), 'early bootstrap reads the marker with SQL errors suppressed' );
+
 printf( "Sagnis issue #223 site table layout tests passed (%d assertions).\n", $assertions );

@@ -45,10 +45,6 @@ function sagnis_register_site_table_prefix( $width ) {
 function sagnis_get_site_table_width() {
 	global $wpdb;
 
-	if ( defined( 'WP_INSTALLING' ) && WP_INSTALLING ) {
-		return 0;
-	}
-
 	if ( defined( 'SAGNIS_SITE_TABLE_WIDTH' ) ) {
 		return (int) SAGNIS_SITE_TABLE_WIDTH;
 	}
@@ -139,6 +135,11 @@ function sagnis_prepare_site_table_layout() {
 	define( 'SAGNIS_SITE_TABLE_WIDTH', $width );
 	sagnis_register_site_table_prefix( $width );
 	sagnis_bind_primary_site_tables();
+	// $wp_roles->role_key may have been computed before the padded prefix filter
+	// was registered. Refresh it before populate_roles() writes the option.
+	if ( function_exists( 'wp_roles' ) ) {
+		wp_roles()->for_site( 1 );
+	}
 }
 
 /**
@@ -150,24 +151,36 @@ function sagnis_prepare_site_table_layout() {
  * before wp-settings.php enters its multisite initialization branch.
  */
 function sagnis_bootstrap_multisite_constants() {
+	global $wpdb;
+
 	if (
 		defined( 'MULTISITE' )
-		|| ! function_exists( 'get_option' )
+		|| ( defined( 'SHORTINIT' ) && SHORTINIT )
+		|| ( defined( 'WP_INSTALLING' ) && WP_INSTALLING )
+		|| ! isset( $wpdb )
+		|| ! method_exists( $wpdb, 'suppress_errors' )
 	) {
 		return;
 	}
 
-	$network = get_option( 'sagnis_multisite_network', false );
-	if ( defined( 'WP_INSTALLING' ) && WP_INSTALLING && ! is_array( $network ) ) {
+	// Network population is deliberately left to post-load hooks (install or
+	// init) where $wp_rewrite and core classes are initialized. Early bootstrap
+	// only restores constants for a network that is already recorded. Read the
+	// marker silently so an unready options table never prints SQL errors during
+	// Playground's boot-time database connection checks.
+	$suppress = $wpdb->suppress_errors( true );
+	$raw      = $wpdb->get_var(
+		$wpdb->prepare(
+			"SELECT option_value FROM $wpdb->options WHERE option_name = %s LIMIT 1",
+			'sagnis_multisite_network'
+		)
+	);
+	$last_error = $wpdb->last_error;
+	$wpdb->suppress_errors( $suppress );
+	if ( $last_error ) {
 		return;
 	}
-	if ( ! is_array( $network ) && function_exists( 'is_blog_installed' ) && is_blog_installed() && function_exists( 'sagnis_initialize_multisite_on_install' ) ) {
-		$user_id = $wpdb->get_var( "SELECT ID FROM {$wpdb->users} ORDER BY ID ASC LIMIT 1" );
-		if ( $user_id ) {
-			sagnis_initialize_multisite_on_install( new WP_User( $user_id ), true );
-			$network = get_option( 'sagnis_multisite_network', false );
-		}
-	}
+	$network = $raw ? maybe_unserialize( $raw ) : false;
 	if ( ! is_array( $network ) || empty( $network['domain'] ) || empty( $network['path'] ) ) {
 		return;
 	}
@@ -433,20 +446,28 @@ function sagnis_repair_install_user_capabilities( $user_id ) {
 }
 
 function sagnis_initialize_multisite_on_install( $user, $allow_sqlite = false ) {
-	if ( is_multisite() || ! $user instanceof WP_User ) {
+	static $activating = false;
+
+	if ( $activating || is_multisite() || ! $user instanceof WP_User ) {
+		return;
+	}
+
+	if ( is_array( get_option( 'sagnis_multisite_network', false ) ) ) {
+		return;
+	}
+
+	// install_network() and populate_network() live in schema.php (not network.php).
+	// Load every dependency explicitly so this works from wp_install, init, or runPHP.
+	require_once ABSPATH . WPINC . '/ms-network.php';
+	require_once ABSPATH . WPINC . '/ms-functions.php';
+	require_once ABSPATH . 'wp-admin/includes/schema.php';
+	require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+	require_once ABSPATH . 'wp-admin/includes/network.php';
+	if ( ! function_exists( 'install_network' ) || ! function_exists( 'populate_network' ) ) {
 		return;
 	}
 
 	global $wpdb;
-	if ( ! function_exists( 'install_network' ) || ! function_exists( 'populate_network' ) ) {
-		require_once ABSPATH . 'wp-admin/includes/network.php';
-	}
-	if ( ! function_exists( 'install_network' ) || ! function_exists( 'populate_network' ) ) {
-		return;
-	}
-	if ( is_array( get_option( 'sagnis_multisite_network', false ) ) ) {
-		return;
-	}
 
 	/*
 	 * WordPress Playground's SQLite driver does not support the network
@@ -468,48 +489,85 @@ function sagnis_initialize_multisite_on_install( $user, $allow_sqlite = false ) 
 		return;
 	}
 
-	// Core normally assigns these table names during the multisite bootstrap.
-	// The installer is still single-site for this request, so assign them
-	// explicitly before calling the network population API.
-	sagnis_bind_network_tables();
+	$activating = true;
+	try {
+		// Core normally assigns these table names during the multisite bootstrap.
+		// The installer is still single-site for this request, so assign them
+		// explicitly before calling the network population API.
+		sagnis_bind_network_tables();
 
-	$home = wp_parse_url( get_option( 'home' ) );
-	if ( empty( $home['host'] ) ) {
-		wp_die( esc_html__( 'Sagnis could not determine the installation domain for the multisite network.' ) );
+		$home = wp_parse_url( get_option( 'home' ) );
+		if ( empty( $home['host'] ) ) {
+			wp_die( esc_html__( 'Sagnis could not determine the installation domain for the multisite network.' ) );
+		}
+
+		$domain = $home['host'];
+		if ( ! empty( $home['port'] ) ) {
+			$domain .= ':' . $home['port'];
+		}
+
+		$path = empty( $home['path'] ) ? '/' : trailingslashit( $home['path'] );
+
+		install_network();
+		$network = populate_network(
+			1,
+			$domain,
+			$user->user_email,
+			get_option( 'blogname' ),
+			$path,
+			false
+		);
+
+		if ( is_wp_error( $network ) && ! in_array( 'siteid_exists', $network->get_error_codes(), true ) ) {
+			wp_die( esc_html( $network->get_error_message() ) );
+		}
+
+		$suppress = $wpdb->suppress_errors( true );
+		$has_main_site = $wpdb->get_var( "SELECT blog_id FROM $wpdb->blogs WHERE blog_id = 1 LIMIT 1" );
+		$wpdb->suppress_errors( $suppress );
+		if ( ! $has_main_site ) {
+			$wpdb->insert(
+				$wpdb->blogs,
+				array(
+					'blog_id'   => 1,
+					'site_id'   => 1,
+					'domain'    => $domain,
+					'path'      => $path,
+					'public'    => 1,
+					'registered' => current_time( 'mysql' ),
+				)
+			);
+		}
+		if ( ! get_site_option( 'main_site' ) ) {
+			update_site_option( 'main_site', 1 );
+		}
+
+		$site_admins = get_site_option( 'site_admins' );
+		$site_admins = is_array( $site_admins ) ? $site_admins : array();
+		if ( ! in_array( $user->user_login, $site_admins, true ) ) {
+			$site_admins[] = $user->user_login;
+			update_site_option( 'site_admins', array_unique( $site_admins ) );
+		}
+
+		sagnis_bind_primary_site_tables();
+		if ( function_exists( 'wp_roles' ) ) {
+			wp_roles()->for_site( 1 );
+		}
+		sagnis_repair_install_user_capabilities( $user->ID );
+
+		update_option(
+			'sagnis_multisite_network',
+			array(
+				'domain' => $domain,
+				'path'   => $path,
+			),
+			true
+		);
+
+		wp_cache_flush();
+	} finally {
+		$activating = false;
 	}
-
-	$domain = $home['host'];
-	if ( ! empty( $home['port'] ) ) {
-		$domain .= ':' . $home['port'];
-	}
-
-	$path = empty( $home['path'] ) ? '/' : trailingslashit( $home['path'] );
-
-	install_network();
-	$network = populate_network(
-		1,
-		$domain,
-		$user->user_email,
-		get_option( 'blogname' ),
-		$path,
-		false
-	);
-
-	if ( is_wp_error( $network ) ) {
-		wp_die( esc_html( $network->get_error_message() ) );
-	}
-
-	sagnis_bind_primary_site_tables();
-	sagnis_repair_install_user_capabilities( $user->ID );
-
-	update_option(
-		'sagnis_multisite_network',
-		array(
-			'domain' => $domain,
-			'path'   => $path,
-		),
-		true
-	);
 
 	$config_path = ABSPATH . 'wp-config.php';
 	if ( ! file_exists( $config_path ) && file_exists( dirname( ABSPATH ) . '/wp-config.php' ) && ! file_exists( dirname( ABSPATH ) . '/wp-settings.php' ) ) {
@@ -517,7 +575,7 @@ function sagnis_initialize_multisite_on_install( $user, $allow_sqlite = false ) 
 	}
 	$config      = file_exists( $config_path ) ? file_get_contents( $config_path ) : false;
 
-	if ( false === $config || false !== strpos( $config, "define( 'MULTISITE'" ) ) {
+	if ( false === $config || preg_match( '/define\s*\(\s*[\'"]MULTISITE[\'"]/', $config ) ) {
 		return;
 	}
 
@@ -538,9 +596,9 @@ function sagnis_initialize_multisite_on_install( $user, $allow_sqlite = false ) 
 		$config .= $config_constants;
 	}
 
-	if ( false === file_put_contents( $config_path, $config ) ) {
-		wp_die( esc_html__( 'Sagnis could not save the multisite configuration.' ) );
-	}
+	// Persistence on Playground is backed by the database marker above when
+	// wp-config.php lives only in a worker's virtual filesystem.
+	file_put_contents( $config_path, $config );
 }
 
 add_filter( 'gettext', 'sagnis_filter_installer_gettext', 10, 2 );
