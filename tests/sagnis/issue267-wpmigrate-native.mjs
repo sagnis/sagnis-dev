@@ -256,14 +256,14 @@ async function main() {
 
 	function runHelper(env, mode) {
 		const outFile = path.join(env.envDir, `helper-${mode}-${Date.now()}.json`);
-		const r = spawnSync('php', [phar, '--allow-root', `--path=${env.wpDir}`, `--url=${env.cliBase}`, 'eval-file', path.join(__dirname, 'issue267-wpmigrate-helper.php')], {
+		const r = spawnSync('php', [path.join(__dirname, 'issue267-wpmigrate-helper.php')], {
 			cwd: env.wpDir,
 			encoding: 'utf8',
-			env: { ...process.env, WPM_MODE: mode, WPM_OUT: outFile },
+			env: { ...process.env, WPM_MODE: mode, WPM_OUT: outFile, WPM_WPDIR: env.wpDir },
 			maxBuffer: 32 * 1024 * 1024,
 		});
 		if (!fs.existsSync(outFile)) {
-			throw new Error(`Helper ${mode} failed exit=${r.status}: stderr=${r.stderr}\nstdout=${r.stdout}`);
+			throw new Error(`Helper ${mode} failed exit=${r.status}: stderr=${(r.stderr || '').slice(0, 2000)}\nstdout=${(r.stdout || '').slice(0, 1500)}`);
 		}
 		return JSON.parse(fs.readFileSync(outFile, 'utf8'));
 	}

@@ -6,7 +6,18 @@
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
-	exit( 1 );
+	$wpm_dir = getenv( 'WPM_WPDIR' );
+	if ( ! $wpm_dir ) {
+		fwrite( STDERR, "WPM_WPDIR env required.\n" );
+		exit( 2 );
+	}
+	$_SERVER['HTTP_HOST']      = 'localhost';
+	$_SERVER['SERVER_NAME']    = 'localhost';
+	$_SERVER['REQUEST_URI']    = '/';
+	$_SERVER['SERVER_PORT']    = '80';
+	$_SERVER['HTTPS']          = '';
+	$_SERVER['REMOTE_ADDR']    = '127.0.0.1';
+	require rtrim( $wpm_dir, '/' ) . '/wp-load.php';
 }
 
 function s267_debug_delta( $offset ) {
