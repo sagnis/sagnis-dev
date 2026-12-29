@@ -2,7 +2,7 @@
 /**
  * Native MySQL/MariaDB verification for WP Migrate 2.7.12 (free Lite edition) — Sagnis #267.
  *
- * Uses official WP-CLI binary (pinned release phar with SHA-256 check) and AI-free direct
+ * Drives WP Migrate's official synchronous CLI engine `wpmdb_cli()->cli_migration()` and
  * `wp eval-file` helper scripts on native PHP with Docker MySQL/MariaDB. No loopback HTTP
  * pipelines. Plugin defects are recorded as data; harness failures fail CI.
  *
@@ -43,22 +43,6 @@ function findFreePort() {
 function dbAdmin(payload) {
 	const script = path.join(__dirname, 'issue228-db-admin.php');
 	return JSON.parse(execFileSync('php', [script, JSON.stringify(payload)], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }));
-}
-
-function ensureDownloads() {
-	const dir = path.join(os.tmpdir(), 'sagnis-plugins-cache');
-	fs.mkdirSync(dir, { recursive: true });
-	const wpmZip = path.join(dir, `wp-migrate-db.${WPM_VERSION}.zip`);
-	if (!fs.existsSync(wpmZip)) execFileSync('curl', ['-fsSL', '--retry', '3', `https://downloads.wordpress.org/plugin/wp-migrate-db.${WPM_VERSION}.zip`, '-o', wpmZip]);
-
-	const phar = path.join(dir, `wp-cli-${WPCLI_VERSION}.phar`);
-	if (!fs.existsSync(phar)) {
-		execFileSync('curl', ['-fsSL', '--retry', '3', `https://github.com/wp-cli/wp-cli/releases/download/v${WPCLI_VERSION}/wp-cli-${WPCLI_VERSION}.phar`, '-o', phar]);
-	}
-	const expectedSha = execFileSync('curl', ['-fsSL', `https://github.com/wp-cli/wp-cli/releases/download/v${WPCLI_VERSION}/wp-cli-${WPCLI_VERSION}.phar.sha256`], { encoding: 'utf8' }).trim().split(/\s+/)[0];
-	const actualSha = crypto.createHash('sha256').update(fs.readFileSync(phar)).digest('hex');
-	if (expectedSha !== actualSha) throw new Error(`WP-CLI phar SHA256 mismatch: ${actualSha} != ${expectedSha}`);
-	return { wpmZip, phar, pharSha: actualSha };
 }
 
 async function ensurePristineWpSrc() {
@@ -229,33 +213,6 @@ async function main() {
 		environments: {},
 	};
 
-	function runWp(env, wpArgs, label) {
-		const dbgPath = path.join(env.wpDir, 'wp-content', 'debug.log');
-		const before = fs.existsSync(dbgPath) ? fs.statSync(dbgPath).size : 0;
-		const fullArgs = [phar, '--allow-root', `--path=${env.wpDir}`, `--url=${env.cliBase}`, ...wpArgs];
-		const r = spawnSync('php', fullArgs, { cwd: env.wpDir, encoding: 'utf8', env: { ...process.env, ...(label === 'seed' ? {} : {}) }, maxBuffer: 32 * 1024 * 1024 });
-		const after = fs.existsSync(dbgPath) ? fs.statSync(dbgPath).size : 0;
-		let delta = '';
-		if (after > before) {
-			const fd = fs.openSync(dbgPath, 'r');
-			const buf = Buffer.alloc(Math.min(after - before, 500000));
-			fs.readSync(fd, buf, 0, buf.length, before);
-			fs.closeSync(fd);
-			delta = buf.toString('utf8');
-		}
-		const sqlErrors = delta.split('\n').filter((l) => /WordPress database error/i.test(l));
-		const fatals = delta.split('\n').filter((l) => /Fatal error|Uncaught /i.test(l));
-		return {
-			label,
-			exit_code: r.status,
-			stdout_tail: (r.stdout || '').slice(-1200),
-			stderr_tail: (r.stderr || '').slice(-1200),
-			sql_errors_count: sqlErrors.length,
-			sql_errors_sample: sqlErrors.slice(0, 5),
-			fatal_count: fatals.length,
-		};
-	}
-
 	function runHelper(env, mode, extraEnv = {}) {
 		const outFile = path.join(env.envDir, `helper-${mode}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.json`);
 		const dbgPath = path.join(env.wpDir, 'wp-content', 'debug.log');
@@ -276,7 +233,9 @@ async function main() {
 			delta = buf.toString('utf8');
 		}
 		if (!fs.existsSync(outFile)) {
-			throw new Error(`Helper ${mode} failed exit=${r.status}: stderr=${(r.stderr || '').slice(0, 2000)}\nstdout=${(r.stdout || '').slice(0, 1500)}`);
+			const outStr = String(r.stdout || '');
+			const mMsg = outStr.match(/<div[^>]*class="[^"]*wp-die-message[^"]*"[^>]*>([\s\S]*?)<\/div>/) || outStr.match(/<p[^>]*>([\s\S]*?)<\/p>/);
+			throw new Error(`Helper ${mode} failed exit=${r.status}: stderr=${(r.stderr || '').slice(0, 1000)} htmlMsg=${mMsg ? mMsg[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 600) : outStr.slice(0, 600)}`);
 		}
 		const parsed = JSON.parse(fs.readFileSync(outFile, 'utf8'));
 		if (parsed.fatal_exception) throw new Error(`Helper ${mode} exception: ${parsed.fatal_exception.class}: ${parsed.fatal_exception.message}\n${parsed.fatal_exception.trace.slice(0, 1000)}`);
@@ -426,7 +385,8 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 					ptReason = `get_post_types() returned correct post types but logged ${pt.sql_errors_in_get_post_types.length} SQL error(s) on unpadded table(s).`;
 				}
 
-				// 2. Full-network export via official WP-CLI command.
+				report.environments[key] = { partial_stage: 'post_type_done', post_type_discovery: { classification: ptClass, reason: ptReason, post_types: ptSlugs, sql_errors: pt.sql_errors_in_get_post_types } };
+				// 2. Full-network export via WP Migrate engine.
 				const sql1 = path.join(env.envDir, `${key}-export.sql`);
 				const m1 = runMigrate(env, 'export', sql1);
 				const exp1 = { exit_code: m1.migrate_error ? 1 : 0, stdout_tail: JSON.stringify(m1.cli_messages || []).slice(-1200), stderr_tail: JSON.stringify(m1.migrate_error || null), sql_errors_count: m1._log_sql_errors.length, sql_errors_sample: m1._log_sql_errors.slice(0, 5), fatal_count: m1._log_fatal_count, migrate_error: m1.migrate_error || null, migrate_result: m1.migrate_result };
@@ -440,6 +400,7 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 				const restDb1 = `s267_${runTag}_${key}_rest1`.replace(/[^A-Za-z0-9_]/g, '_').slice(0, 64);
 				const rest1 = parsed1 ? restoreAndInspect(env.eng, sql1, restDb1, expectedS1Prefix) : { error: 'no sql dump file' };
 
+				report.environments[key] = { partial_stage: 'export1_done', full_network_export: { cli_exit: exp1.exit_code, parsed: parsed1, rest1_exit: rest1.restore_exit_code }, post_type_discovery: { classification: ptClass, reason: ptReason } };
 				// 3. Export with find/replace to changed domain/path + native SQL restore.
 				const sql2 = path.join(env.envDir, `${key}-export-fr.sql`);
 				const m2 = runMigrate(env, 'export', sql2, baseUrl, changedUrl);
@@ -477,8 +438,10 @@ add_filter('wpmdb_tables', static function ($tables, $scope) {
 				const inplaceTarget = 'https://inplace-wpm.example.test';
 				const mIn = runMigrate(env, 'find_replace', path.join(env.envDir, 'unused-fr.sql'), baseUrl, inplaceTarget);
 				const frIn = { exit_code: mIn.migrate_error ? 1 : 0, migrate_error: mIn.migrate_error || null, messages: mIn.cli_messages, sql_errors_count: mIn._log_sql_errors.length, sample_sql_errors: mIn._log_sql_errors.slice(0, 5) };
-				const afterIn = runHelper(env, 'check_inplace');
-
+				let afterIn;
+				try { afterIn = runHelper(env, 'check_inplace'); }
+				catch (e) { afterIn = { options: null, error: String(e.message || e) }; }
+				log(`${key} sub-steps done: pt=${ptClass}, exp1=${sql1Exists}, frExit=${frIn.exit_code}, afterInErr=${afterIn.error ? 'yes' : 'no'}`);
 				// Build classifications per #267 taxonomy.
 				const frRestoreClass = (rest2.restore_exit_code === 0 && rest2.plugin_rows && Object.keys(rest2.plugin_rows).length >= 2) ? (oldBaseInOptsCount === 0 && changedUrlOptsCount >= 2 ? 'verified_compatible' : 'confirmed_blocking_defect') : 'confirmed_blocking_defect';
 				report.environments[key] = {
@@ -537,7 +500,10 @@ add_filter('wpmdb_tables', static function ($tables, $scope) {
 					},
 				};
 			} catch (err) {
-				harnessErrors.push(`${key}: ${String(err && err.stack || err)}`);
+				const msg = String(err && err.stack || err);
+				harnessErrors.push(`${key}: ${msg}`);
+				if (!report.environments[key]) report.environments[key] = { partial_failure_error: msg };
+				else report.environments[key].partial_failure_error = msg;
 			}
 		}
 	} finally {
