@@ -115,6 +115,16 @@ try {
 	} elseif ( 'prefix_and_tables' === $action ) {
 		$db = WPStaging\Core\WPStaging::make( 'WPStaging\\Framework\\Adapter\\Database' );
 		$ts = WPStaging\Core\WPStaging::make( 'WPStaging\\Staging\\Service\\TableScanner' );
+		$stubSetup = new class() {
+			public function getStagingSiteDto() {
+				return new class() {
+					public function getNetworkClone() { return false; }
+				};
+			}
+		};
+		$pSetup = new ReflectionProperty( $ts, 'stagingSetup' );
+		$pSetup->setAccessible( true );
+		$pSetup->setValue( $ts, $stubSetup );
 		$rExcl = new ReflectionMethod( $ts, 'isTableExcluded' );
 		$rExcl->setAccessible( true );
 		$out['context_blog_id'] = get_current_blog_id();
