@@ -45,7 +45,9 @@ $check( false !== strpos( $router, "header( 'Deprecation: true' );" ), 'legacy U
 $check( false !== strpos( $router, "header( 'Link: <' . \$target . '>; rel=\"successor-version\"' );" ), 'legacy URL identifies the REST successor' );
 $check( false !== strpos( $router, 'str_replace( array( \'<\', \'>\' ), array( \'\', \'\' ), $query )' ), 'redirect query strips angle brackets so Link header delimiters cannot be broken' );
 $check( false !== strpos( $router, "function sagnis_route_legacy_ajax_request( \$wp )" ), 'legacy URL is marked during WordPress request parsing' );
-$check( false !== strpos( $router, "error_log( 'Sagnis: deprecated admin-ajax.php request; use /wp-json/sagnis/v1/legacy-ajax' );" ), 'legacy URL logs its deprecation' );
+$check( false === strpos( $router, 'error_log(' ), 'legacy URL does not write unconditional raw error_log lines' );
+$check( false !== strpos( $router, "_deprecated_file( 'wp-admin/admin-ajax.php', '1.0.0', '/wp-json/sagnis/v1/legacy-ajax' )" ), 'legacy URL uses core _deprecated_file deprecation channel' );
+$check( strpos( $router, "header( 'Location: ' . \$target, true, 307 );" ) < strpos( $router, '_deprecated_file(' ), '307 Location header is queued before deprecation notice' );
 $check( false !== strpos( $bootstrap, "add_action( 'parse_request', 'sagnis_route_legacy_ajax_request', 0 );" ), 'bootstrap hooks legacy URL into WordPress request parsing' );
 $check( false !== strpos( $router, "rawurlencode( (string) \$_POST['action'] )" ), 'legacy URL carries the action when the redirect layer drops form bodies' );
 $check( false !== strpos( $router, "'../wp-json/sagnis/v1/legacy-ajax'" ), 'redirect target is the versioned Sagnis route' );
@@ -154,4 +156,44 @@ $check( array() === sagnis_legacy_ajax_core_action_registrations( array( 'action
 $get_delete_post = sagnis_legacy_ajax_build_superglobals( array( 'action' => 'delete-post' ), array(), '', '', array(), 'GET' );
 $check( array() === sagnis_legacy_ajax_core_action_registrations( $get_delete_post['get'], $get_delete_post['post'] ), 'GET ?action=delete-post registers no core callbacks after superglobal rebuild' );
 
+
+// Real HTTP verification of 307 redirect + core deprecation hook via PHP built-in server.
+$http_tmp = sys_get_temp_dir() . '/sagnis-lajax-http-' . getmypid() . '-' . bin2hex( random_bytes( 4 ) );
+mkdir( $http_tmp, 0700, true );
+$hook_log    = $http_tmp . '/deprecated-file-calls.jsonl';
+$php_err_log = $http_tmp . '/php-error.log';
+$router_file = $http_tmp . '/router.php';
+$legacy_src  = var_export( $root . '/src/wp-includes/sagnis/legacy-ajax.php', true );
+$hook_var    = var_export( $hook_log, true );
+file_put_contents(
+	$router_file,
+	"<?php\ndefine( 'ABSPATH', __DIR__ );\nfunction get_query_var( \$k ) { return ( 'sagnis_legacy_ajax' === \$k && false !== strpos( (string) ( \$_SERVER['REQUEST_URI'] ?? '' ), '/wp-admin/admin-ajax.php' ) ) ? 1 : 0; }\nfunction _deprecated_file( \$file, \$version, \$replacement = '', \$message = '' ) { file_put_contents( " . $hook_var . ", json_encode( array( \$file, \$version, \$replacement ) ) . \"\\n\", FILE_APPEND ); }\nrequire " . $legacy_src . ";\nsagnis_maybe_redirect_legacy_ajax();\n"
+);
+$port   = random_int( 19000, 39000 );
+$proc   = proc_open(
+	array( PHP_BINARY, '-S', '127.0.0.1:' . $port, '-d', 'display_errors=0', '-d', 'error_log=' . $php_err_log, $router_file ),
+	array( 0 => array( 'file', '/dev/null', 'r' ), 1 => array( 'file', $http_tmp . '/stdout', 'w' ), 2 => array( 'file', $http_tmp . '/stderr', 'w' ) ),
+	$pipes
+);
+try {
+	$ready = false;
+	for ( $i = 0; $i < 30; ++$i ) {
+		usleep( 100000 );
+		$probe = @fsockopen( '127.0.0.1', $port, $errno, $errstr, 0.2 );
+		if ( is_resource( $probe ) ) { fclose( $probe ); $ready = true; break; }
+	}
+	$check( is_resource( $proc ) && $ready, 'temporary PHP HTTP server started for legacy redirect test' );
+	$raw_resp = (string) shell_exec( 'curl -sS --max-time 5 -D - -o /dev/null -X POST ' . escapeshellarg( 'http://127.0.0.1:' . $port . '/wp-admin/admin-ajax.php?action=ping&x=%3Ctag%3E' ) );
+	$check( false !== stripos( $raw_resp, '307' ) && false !== stripos( $raw_resp, 'location: ../wp-json/sagnis/v1/legacy-ajax?action=ping' ), 'real HTTP response is 307 with expected relative Location header' );
+	$check( false !== stripos( $raw_resp, 'Deprecation: true' ) && false === strpos( $raw_resp, '<tag>' ), 'Deprecation header emitted and angle brackets sanitized' );
+	$hook_lines = file_exists( $hook_log ) ? file( $hook_log, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES ) : array();
+	$decoded_hook = ( is_array( $hook_lines ) && 1 === count( $hook_lines ) ) ? json_decode( (string) $hook_lines[0], true ) : null;
+$check( is_array( $decoded_hook ) && 'wp-admin/admin-ajax.php' === $decoded_hook[0] && '1.0.0' === $decoded_hook[1] && '/wp-json/sagnis/v1/legacy-ajax' === $decoded_hook[2], '_deprecated_file invoked once with expected arguments during legacy redirect request' );
+	$php_err_contents = file_exists( $php_err_log ) ? (string) file_get_contents( $php_err_log ) : '';
+	$check( false === strpos( $php_err_contents, 'deprecated admin-ajax.php request; use' ), 'no raw error_log deprecation line written to PHP error log' );
+} finally {
+	if ( is_resource( $proc ) ) { proc_terminate( $proc ); proc_close( $proc ); }
+	foreach ( glob( $http_tmp . '/*' ) ?: array() as $f ) { @unlink( $f ); }
+	@rmdir( $http_tmp );
+}
 echo "Sagnis issue #194 tests passed ({$tests} assertions).\n";

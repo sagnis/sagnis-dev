@@ -45,8 +45,12 @@ function sagnis_maybe_redirect_legacy_ajax() {
 	header( 'Deprecation: true' );
 	header( 'X-Sagnis-Deprecation: admin-ajax.php is deprecated; use /wp-json/sagnis/v1/legacy-ajax' );
 	header( 'Link: <' . $target . '>; rel="successor-version"' );
-	error_log( 'Sagnis: deprecated admin-ajax.php request; use /wp-json/sagnis/v1/legacy-ajax' );
 	header( 'Location: ' . $target, true, 307 );
+
+	// Standard WordPress deprecation channel after headers are queued (never breaks the 307).
+	if ( function_exists( '_deprecated_file' ) ) {
+		_deprecated_file( 'wp-admin/admin-ajax.php', '1.0.0', '/wp-json/sagnis/v1/legacy-ajax' );
+	}
 	exit;
 }
 
