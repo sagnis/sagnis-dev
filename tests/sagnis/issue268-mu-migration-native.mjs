@@ -77,7 +77,7 @@ function ensureMuMigrationStaging() {
 	if (comp.status !== 0 || !fs.existsSync(path.join(srcDir, 'vendor', 'composer', 'installed.php'))) {
 		throw new Error(`MU Migration composer update failed (status=${comp.status}): stdout=${String(comp.stdout || '').slice(-2000)} stderr=${String(comp.stderr || '').slice(-2000)}`);
 	}
-	const lockInfo = JSON.parse(fs.readFileSync(path.join(srcDir, 'vendor', 'composer', 'installed.php'), 'utf8'));
+	const lockInfo = JSON.parse(execFileSync('php', ['-r', 'echo json_encode(require $argv[1]);', path.join(srcDir, 'vendor', 'composer', 'installed.php')], { encoding: 'utf8' }));
 	const versions = {};
 	for (const [k, v] of Object.entries(lockInfo.versions || {})) versions[k] = v.pretty_version || v.version;
 	return { srcDir, composerExit: comp.status, composerTail: String(comp.stdout || '').slice(-2500) + '\n' + String(comp.stderr || '').slice(-1500), versions };
