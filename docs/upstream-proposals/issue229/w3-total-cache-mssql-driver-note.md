@@ -70,3 +70,15 @@ Channel: `BoldGrid/w3-total-cache` has GitHub Issues enabled (`https://github.co
 > Suggested options: remove the non-functional legacy MSSQL driver in a release (documenting that it is unsupported), or fix namespace/order and route `get_blog_prefix()` through core's prefix filter/contract.
 >
 > Disclosure: AI tooling assisted with test harness drafting and locating the code path; a human reviewed the reproduction.
+
+## 5. Tracking status and future focused test plan (#248)
+
+- **Upstream-work tracking**: [`sagnis/upstream-work#25`](https://github.com/sagnis/upstream-work/issues/25) (cross-linked from #229 and #248).
+- **Alpha 9 status**: tracked compatibility limitation — **not a release blocker**. Alpha 9's required database target stays native MySQL/MariaDB; MSSQL is outside that target. No Sagnis Core patch, plugin-specific hook, or workaround for `lib/Db/mssql.php` is implemented, and the vendor file is never patched downstream.
+- **Support status confirmed at runtime**: unmodified `lib/Db/mssql.php` in W3 Total Cache 2.11.1 fails at `require` time (`Class "SQL_Translations" not found`, line 30) — so no live SQL Server deployment of this driver exists in the unmodified release, and a live driver-boot/operation run cannot be meaningfully executed without modifying vendor code.
+
+If a future W3 Total Cache release repairs the MSSQL driver file and claims support, #248's focused verification checklist (not duplicating #228's full native matrix) is:
+
+1. **Driver boot on unmodified package**: on a dedicated SQL Server instance (Docker SQL Server container or external test server) with PHP `sqlsrv` extension and unmodified W3 Total Cache package, define `DB_TYPE='mssql'` and install `wp-content/db.php` drop-in; verify `require`/`wp-load.php` completes without class-not-found or driver mismatch fatal and records exact driver class and SQL Server version.
+2. **Focused site-1/site-2 prefix and table resolution**: on a fresh padded Sagnis network (`wp_00001_` / `wp_00002_`) and a legacy-layout network (`wp_` / `wp_2_`), compare `$wpdb->get_blog_prefix(1)`, `get_blog_prefix(2)`, `set_blog_id()` table bindings, and `$wpdb->tables('blog')` against expected prefixes, and confirm `wpdb_blog_prefix` filter is honored (site 1/site 2 table existence and queries on those exact tables, zero queries against stray unpadded `wp_options` on padded layout).
+3. **Focused cache/database operations on the driver**: verify driver connects and executes minimal Multisite operations only (options read/write, site 1 vs site 2 post insert/read isolation, `dbDelta`/schema boot check, and DB cache read/hit/write/invalidation on W3TC `file` engine if `DbCache_WpdbNew` supports this driver base) — with direct SQL Server ground-truth table checks independent of the driver. Stop at `unsupported_path` or `confirmed_blocking_defect` classification if the driver still cannot boot or resolves unpadded site prefixes.
