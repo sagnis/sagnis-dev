@@ -243,6 +243,10 @@ try {
 		$GLOBALS['s272_out']['blog_during_migration_start'] = get_current_blog_id();
 		$GLOBALS['s272_capture_sql'] = true;
 		$GLOBALS['s272_sql_options_seen'] = array();
+		// Clear Abstract_Migration static stored_version cache so get_stored_version() reads our seeded version.
+		$rp_ver = new ReflectionProperty( 'WSAL\Utils\Abstract_Migration', 'stored_version' );
+		$rp_ver->setAccessible( true );
+		$rp_ver->setValue( '' );
 		$mig_exc = null;
 		try {
 			\WSAL\Utils\Migration::migrate();
