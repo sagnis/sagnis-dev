@@ -566,6 +566,10 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 				entry.has_subsite_posts = entry.sql_tables_created.includes(`${expPrefix}posts`);
 				entry.has_plugin_table = entry.sql_tables_created.includes(`${expPrefix}mumig_plugin_table`);
 				if (!entry.has_subsite_posts) issues.push(`Export SQL missing ${expPrefix}posts (exported: ${entry.sql_tables_created.join(',')}).`);
+				const site1Leak = job.blog_id === 2
+					? entry.sql_tables_created.filter((t) => (env.layout === 'fresh' ? t.startsWith('wp_00001_') : ['wp_options', 'wp_posts', 'wp_postmeta', 'wp_commentmeta', 'wp_comments', 'wp_links', 'wp_terms', 'wp_termmeta', 'wp_term_taxonomy', 'wp_term_relationships', 'wp_mumig_plugin_table'].includes(t)) && !t.startsWith(expPrefix))
+					: [];
+				if (site1Leak.length) issues.push(`Site 1 tables leaked into site 2 export (mixed-site archive): ${site1Leak.slice(0, 12).join(',')}`);
 				if (job.explicitTables && !entry.has_plugin_table) issues.push(`Explicit --tables list omitted ${expPrefix}mumig_plugin_table.`);
 				if (entry.sql_tables_created.some((t) => t === 'wp_users' || t === 'wp_usermeta' || t === 'wp_blogs')) {
 					issues.push('Global wp_users/wp_usermeta/wp_blogs tables leaked into tables SQL export.');

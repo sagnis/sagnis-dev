@@ -104,7 +104,7 @@ try {
 			$att_count = $posts_exists ? (int) $wpdb->get_var( "SELECT COUNT(*) FROM $ptbl WHERE post_type = 'attachment' AND post_status = 'inherit'" ) : 0;
 			$plugin_rows = $plugin_exists ? $wpdb->get_col( "SELECT marker FROM `{$tbl_plugin}` ORDER BY id" ) : array();
 			$up = wp_upload_dir();
-			$roles = get_option( 'user_roles' );
+			$roles = get_option( $wpdb->prefix . 'user_roles' );
 			$editors = get_users( array( 'blog_id' => $bid, 'role' => 'editor', 'fields' => array( 'ID', 'user_login' ) ) );
 			$editor_logins = array();
 			foreach ( (array) $editors as $eu ) {
