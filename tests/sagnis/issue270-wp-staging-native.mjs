@@ -318,19 +318,21 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 
 			const taskSummary = {};
 			for (const [k, t] of Object.entries(run.tasks || {})) {
-				const reason = t.requirement_fail_reason || '';
-				const resp = t.response_to_array || {};
-				// Check that execute() reached the multisite free-edition gate (requirement fail reason matches Basic/Free version gate)
-				const reachedMultisiteGate = /doesn't support|not supported|Cannot restore.*multisite|Basic version|Free Version/i.test(reason) && /multisite/i.test(reason);
+				const gMsg = t.guard_message || '';
+				const reachedMultisiteGate = t.guard_threw === true && t.guard_class === 'RuntimeException' && /multisite/i.test(gMsg);
+				const noSideEffects = addedTables.length === 0 && removedTables.length === 0 && newDirs.length === 0;
 				taskSummary[k] = {
-					returned: t.returned,
-					thrown: t.thrown || null,
-					requirement_fail_reason: reason || (resp.requirementFailReason || null),
-					status: resp.status,
-					isRunning: resp.isRunning,
-					percentage: resp.percentage,
+					guard_invoked: t.guard_threw !== undefined,
+					guard_threw: t.guard_threw,
+					guard_class: t.guard_class || null,
+					guard_message: gMsg || null,
+					execute_attempt_returned: t.execute_returned !== undefined ? t.execute_returned : t.returned,
+					execute_attempt_fail_reason: t.requirement_fail_reason || null,
+					execute_attempt_thrown: t.execute_thrown || t.thrown || null,
 					reached_multisite_free_guard: reachedMultisiteGate,
-					classification: t.returned && reachedMultisiteGate && addedTables.length === 0 && removedTables.length === 0 && newDirs.length === 0 ? 'unsupported_path' : (reachedMultisiteGate ? 'inconclusive' : 'inconclusive'),
+					no_side_effects: noSideEffects,
+					// unsupported_path: free edition explicitly blocks this Multisite path as Pro-only (paid extension untested).
+					classification: reachedMultisiteGate && noSideEffects ? 'unsupported_path' : (reachedMultisiteGate ? 'inconclusive' : 'inconclusive'),
 				};
 			}
 

@@ -30,10 +30,10 @@ if ( ! function_exists( 'wps_set_task_dto' ) ) {
 }
 
 $out     = array( 'action' => $action );
-$blog_in = get_current_blog_id();
 if ( ! empty( $params['switch_to'] ) && is_multisite() ) {
 	switch_to_blog( (int) $params['switch_to'] );
 }
+$blog_in = get_current_blog_id();
 
 try {
 	global $wpdb;
@@ -70,10 +70,10 @@ try {
 		$out['plugin_version'] = $ver;
 		$out['is_pro'] = WPStaging\Core\WPStaging::isPro();
 		$tasks = array(
-			array( 'key' => 'staging_create', 'task' => 'WPStaging\\Staging\\Tasks\\StagingSiteCreate\\CreateRequirementsCheckTask', 'dto' => 'WPStaging\\Staging\\Dto\\Job\\StagingSiteJobsDataDto' ),
-			array( 'key' => 'staging_update_push', 'task' => 'WPStaging\\Staging\\Tasks\\StagingSiteUpdate\\UpdateRequirementsCheckTask', 'dto' => 'WPStaging\\Staging\\Dto\\Job\\StagingSiteJobsDataDto' ),
-			array( 'key' => 'multisite_backup', 'task' => 'WPStaging\\Backup\\Task\\Tasks\\JobBackup\\BackupRequirementsCheckTask', 'dto' => 'WPStaging\\Backup\\Dto\\Job\\JobBackupDataDto' ),
-			array( 'key' => 'multisite_restore', 'task' => 'WPStaging\\Backup\\Task\\Tasks\\JobRestore\\RestoreRequirementsCheckTask', 'dto' => 'WPStaging\\Backup\\Dto\\Job\\JobRestoreDataDto' ),
+			array( 'key' => 'staging_create', 'guard' => 'cannotCreateStagingSiteOnMultisite', 'task' => 'WPStaging\\Staging\\Tasks\\StagingSiteCreate\\CreateRequirementsCheckTask', 'dto' => 'WPStaging\\Staging\\Dto\\Job\\StagingSiteJobsDataDto' ),
+			array( 'key' => 'staging_update_push', 'guard' => 'cannotUpdateStagingSiteOnMultisite', 'task' => 'WPStaging\\Staging\\Tasks\\StagingSiteUpdate\\UpdateRequirementsCheckTask', 'dto' => 'WPStaging\\Staging\\Dto\\Job\\StagingSiteJobsDataDto' ),
+			array( 'key' => 'multisite_backup', 'guard' => 'cannotBackupMultisite', 'task' => 'WPStaging\\Backup\\Task\\Tasks\\JobBackup\\BackupRequirementsCheckTask', 'dto' => 'WPStaging\\Backup\\Dto\\Job\\JobBackupDataDto' ),
+			array( 'key' => 'multisite_restore', 'guard' => 'cannotRestoreOnMultisite', 'task' => 'WPStaging\\Backup\\Task\\Tasks\\JobRestore\\RestoreRequirementsCheckTask', 'dto' => 'WPStaging\\Backup\\Dto\\Job\\JobRestoreDataDto' ),
 		);
 		$results = array();
 		foreach ( $tasks as $t ) {
@@ -97,11 +97,28 @@ try {
 					$dto->hydrate( $hydrate );
 				}
 				$entry['dto_set'] = wps_set_task_dto( $task, $dto );
-				$resp = $task->execute();
-				$entry['returned'] = true;
-				$entry['response_to_array'] = is_object( $resp ) && method_exists( $resp, 'toArray' ) ? $resp->toArray() : $resp;
-				if ( method_exists( $dto, 'getRequirementFailReason' ) ) {
-					$entry['requirement_fail_reason'] = $dto->getRequirementFailReason();
+				// 1) Directly invoke the exact Multisite guard method that execute() calls inside its try block.
+				try {
+					$gm = new ReflectionMethod( $task, $t['guard'] );
+					$gm->setAccessible( true );
+					$gm->invoke( $task );
+					$entry['guard_threw'] = false;
+				} catch ( Throwable $ge ) {
+					$entry['guard_threw'] = true;
+					$entry['guard_class'] = get_class( $ge );
+					$entry['guard_message'] = $ge->getMessage();
+				}
+				// 2) Also attempt full public execute() (logged separately: job logger's file cache outside a real job runner can fail on SplFileObject).
+				try {
+					$resp = $task->execute();
+					$entry['execute_returned'] = true;
+					$entry['response_to_array'] = is_object( $resp ) && method_exists( $resp, 'toArray' ) ? $resp->toArray() : $resp;
+					if ( method_exists( $dto, 'getRequirementFailReason' ) ) {
+						$entry['requirement_fail_reason'] = $dto->getRequirementFailReason();
+					}
+				} catch ( Throwable $ee ) {
+					$entry['execute_returned'] = false;
+					$entry['execute_thrown'] = array( 'class' => get_class( $ee ), 'message' => $ee->getMessage(), 'line' => $ee->getLine() );
 				}
 			} catch ( Throwable $e ) {
 				$entry['returned'] = false;
