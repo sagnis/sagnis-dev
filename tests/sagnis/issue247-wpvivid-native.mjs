@@ -429,7 +429,7 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 		for (const [env, s2path] of [[srcLegacy, '/sub2'], [srcPadded, '/sub2']]) {
 			const mf = path.join(env.envDir, 'set-source-domain.php');
 			fs.writeFileSync(mf, `<?php
-$_SERVER['HTTP_HOST'] = 'old-src.test'; $_SERVER['SERVER_NAME'] = 'old-src.test'; $_SERVER['REQUEST_URI'] = '/'; $_SERVER['SERVER_PORT'] = '80';
+$_SERVER['HTTP_HOST'] = 'localhost'; $_SERVER['SERVER_NAME'] = 'localhost'; $_SERVER['REQUEST_URI'] = '/'; $_SERVER['SERVER_PORT'] = '80';
 require '${env.wpDir}/wp-load.php';
 global $wpdb;
 $wpdb->update('wp_blogs', array('domain' => 'old-src.test'), array('blog_id' => 1));
