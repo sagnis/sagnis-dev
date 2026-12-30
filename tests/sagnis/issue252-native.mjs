@@ -227,7 +227,8 @@ return true;
 			const sqlRows = (sql) => mysqlAdmin({ host: '127.0.0.1', port: eng.port, user: 'root', password: eng.pass, action: 'scalar', db: dbName, sql }).rows;
 			const sqlExec = (sql) => mysqlAdmin({ host: '127.0.0.1', port: eng.port, user: 'root', password: eng.pass, action: 'scalar', db: dbName, sql });
 
-			return { envDir, wpDir, dbName, base, eng, startServer, stopServer, runProbe, allTables, sqlRows, sqlExec };
+			const blogsTable = tablePrefix + 'blogs';
+			return { envDir, wpDir, dbName, base, eng, blogsTable, startServer, stopServer, runProbe, allTables, sqlRows, sqlExec };
 		});
 	}
 
@@ -249,7 +250,7 @@ return true;
 					// Create site 2 normally (width 2 -> wp_02_).
 					entry.site2_create = await env.runProbe('create_blog', { path: '/site2/', title: 'S252 Blog 2' });
 					// Set wp_blogs AUTO_INCREMENT to exact width boundary 99 on this fresh disposable test DB.
-					env.sqlExec('ALTER TABLE `wp_blogs` AUTO_INCREMENT = 99');
+					env.sqlExec('ALTER TABLE `' + env.blogsTable + '` AUTO_INCREMENT = 99');
 
 					entry.exact_boundary_site = await env.runProbe('create_blog', { path: '/site99/', title: 'S252 Blog 99' });
 					entry.beyond_boundary_site = await env.runProbe('create_blog', { path: '/site100/', title: 'S252 Blog 100' });
@@ -272,7 +273,7 @@ return true;
 						if (r.length) blogMarkerMap[t] = r.map((x) => x.post_title);
 					}
 					entry.physical_marker_posts_map = blogMarkerMap;
-					entry.blogs_rows_physical = env.sqlRows('SELECT blog_id, path FROM wp_blogs ORDER BY blog_id');
+					entry.blogs_rows_physical = env.sqlRows('SELECT blog_id, path FROM `' + env.blogsTable + '` ORDER BY blog_id');
 
 					const bc = entry.exact_boundary_site || {};
 					const b100 = entry.beyond_boundary_site || {};
@@ -315,7 +316,7 @@ return true;
 					// prefix30 length 30; max suffix 'term_relationships' length 18; 30 + digits + 1 + 18 <= 64 -> digits <= 15.
 					const fit15 = 999999999999999;  // 15 nines -> longest table = 64 chars.
 					// Set wp_blogs AUTO_INCREMENT to exact max fitting site ID.
-					env.sqlExec('ALTER TABLE `wp_blogs` AUTO_INCREMENT = 999999999999999');
+					env.sqlExec('ALTER TABLE `' + env.blogsTable + '` AUTO_INCREMENT = 999999999999999');
 
 					// 1) Exact 64-char boundary site creation MUST succeed on MySQL and MariaDB.
 					entry.exact64_site = await env.runProbe('create_blog', { path: '/fit64/', title: 'Fit 64' });
@@ -326,7 +327,7 @@ return true;
 
 					// Candidate next site ID is now 1000000000000000 (16 digits) — verify next auto-inc via preflight result.
 					// Capture table list & blog rows BEFORE blocked attempt.
-					const blogsBeforeBlock = env.sqlRows('SELECT blog_id FROM wp_blogs ORDER BY blog_id').map((r) => String(r.blog_id)).join(',');
+					const blogsBeforeBlock = env.sqlRows('SELECT blog_id FROM `' + env.blogsTable + '` ORDER BY blog_id').map((r) => String(r.blog_id)).join(',');
 					const tablesBeforeBlock = env.allTables().slice().sort();
 
 					// 2) First ID beyond limit (1000000000000000, 16 digits -> 65-char table) MUST be blocked before any writes via wpmu_create_blog AND wp_insert_site.
@@ -340,11 +341,11 @@ return true;
 					const tablesAfterDirect = env.allTables().slice().sort();
 
 					// 3) Third-party plugin-created table filter preflight check on a fresh small ID (move auto_increment back to 500).
-					env.sqlExec('ALTER TABLE `wp_blogs` AUTO_INCREMENT = 500');
+					env.sqlExec('ALTER TABLE `' + env.blogsTable + '` AUTO_INCREMENT = 500');
 					const tablesBeforePluginBlock = env.allTables().slice().sort();
 					entry.plugin_table_block = await env.runProbe('create_blog', { path: '/plugblock/', title: 'Plugin Block', extra_table: 'wp_plugin_custom_' + 'z'.repeat(60) });
 					const tablesAfterPluginBlock = env.allTables().slice().sort();
-					const blog500Inserted = env.sqlRows('SELECT blog_id FROM wp_blogs WHERE blog_id = 500').length;
+					const blog500Inserted = env.sqlRows('SELECT blog_id FROM `' + env.blogsTable + '` WHERE blog_id = 500').length;
 
 					entry.flags = {
 						installOk: !!(entry.browser_install && entry.browser_install.step2_success),

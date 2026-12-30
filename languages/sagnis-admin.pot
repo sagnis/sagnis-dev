@@ -91,7 +91,7 @@ msgid "Base product version"
 msgstr ""
 
 #. translators: 1: base prefix, 2: minimum leading-zero width, 3: current max site ID, 4: max site ID decimal digits that fit, 5: remaining percentage, 6: warning threshold percentage, 7: max identifier length.
-#: src/wp-includes/sagnis/site-table-limits.php:359
+#: src/wp-includes/sagnis/site-table-limits.php:360
 msgid "Base table prefix <code>%1$s</code>, configured minimum site-ID width %2$d, current maximum site ID %3$d. Site IDs can grow to %4$d decimal digits before reaching the %7$d-character database identifier limit (%5$s%% identifier digit headroom remaining; warning threshold %6$s%%). Sagnis never truncates site IDs beyond the minimum width and blocks creation before any writes only when generated table names would exceed the identifier limit. Plan future layout/prefix changes with a supported width-migration plan."
 msgstr ""
 
@@ -572,15 +572,15 @@ msgstr ""
 msgid "Sagnis signed-update verification"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-table-limits.php:404
+#: src/wp-includes/sagnis/site-table-limits.php:405
 msgid "Sagnis site creation warning:"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-table-limits.php:317
+#: src/wp-includes/sagnis/site-table-limits.php:318
 msgid "Sagnis site-table identifier headroom"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-table-limits.php:373
+#: src/wp-includes/sagnis/site-table-limits.php:374
 msgid "Sagnis table limits"
 msgstr ""
 
@@ -633,19 +633,19 @@ msgid "Site ID must be a positive integer."
 msgstr ""
 
 #. translators: 1: site ID, 2: maximum identifier length, 3: offending table names with lengths, 4: minimum configured width.
-#: src/wp-includes/sagnis/site-table-limits.php:219
+#: src/wp-includes/sagnis/site-table-limits.php:220
 msgid "Site creation was stopped before any database writes: site ID %1$s would create table identifiers longer than the %2$d-character database limit (%3$s). Sagnis uses your configured site-table width (%4$d) as a minimum, not a maximum, so site IDs beyond that width use their full decimal digits and are never truncated. Reduce the table prefix or plan a supported site-table width migration before creating more sites."
 msgstr ""
 
-#: src/wp-includes/sagnis/site-table-limits.php:350
+#: src/wp-includes/sagnis/site-table-limits.php:351
 msgid "Site-table identifier headroom is running low"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-table-limits.php:354
+#: src/wp-includes/sagnis/site-table-limits.php:355
 msgid "Site-table identifier headroom is sufficient"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-table-limits.php:346
+#: src/wp-includes/sagnis/site-table-limits.php:347
 msgid "Site-table identifiers exceed the database length limit"
 msgstr ""
 

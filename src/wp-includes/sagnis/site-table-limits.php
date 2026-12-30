@@ -180,16 +180,17 @@ function sagnis_get_next_site_id_for_preflight() {
 	$suppress = method_exists( $wpdb, 'suppress_errors' ) ? $wpdb->suppress_errors( true ) : false;
 	$next_id  = 0;
 	if ( method_exists( $wpdb, 'get_var' ) ) {
+			// MySQL 8 caches information_schema.TABLES stats (information_schema_stats_expiry);
+		// disable stats cache for this session before reading AUTO_INCREMENT.
+		if ( method_exists( $wpdb, 'query' ) ) {
+			$wpdb->query( 'SET SESSION information_schema_stats_expiry = 0' );
+		}
 		$auto_inc = null;
 		if ( method_exists( $wpdb, 'prepare' ) ) {
 			$auto_inc = $wpdb->get_var( $wpdb->prepare( 'SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', $wpdb->blogs ) );
 		}
-		if ( is_numeric( $auto_inc ) && (int) $auto_inc >= 1 ) {
-			$next_id = (int) $auto_inc;
-		} else {
-			$max_existing = (int) $wpdb->get_var( "SELECT MAX(blog_id) FROM {$wpdb->blogs}" );
-			$next_id      = max( 1, $max_existing + 1 );
-		}
+		$max_existing = (int) $wpdb->get_var( "SELECT MAX(blog_id) FROM {$wpdb->blogs}" );
+		$next_id      = max( is_numeric( $auto_inc ) ? (int) $auto_inc : 0, $max_existing + 1, 1 );
 	}
 	if ( method_exists( $wpdb, 'suppress_errors' ) ) {
 		$wpdb->suppress_errors( $suppress );

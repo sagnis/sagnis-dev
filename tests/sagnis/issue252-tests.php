@@ -57,8 +57,11 @@ class S252_Test_WPDB {
 	public function suppress_errors( $suppress = true ) { unset( $suppress ); return false; }
 	public function prepare( $q, ...$args ) { return $q . ' ' . json_encode( $args ); }
 	public function get_var( $q ) {
-		if ( false !== strpos( $q, 'AUTO_INCREMENT' ) || false !== strpos( $q, 'MAX(blog_id)' ) ) {
+		if ( false !== strpos( $q, 'AUTO_INCREMENT' ) ) {
 			return (string) $this->next_auto_inc;
+		}
+		if ( false !== strpos( $q, 'MAX(blog_id)' ) ) {
+			return (string) max( 0, $this->next_auto_inc - 1 );
 		}
 		if ( false !== strpos( $q, 'sagnis_site_table_width' ) ) {
 			return '5';
