@@ -19,6 +19,7 @@ require_once ABSPATH . 'wp-admin/includes/plugin.php';
 require_once ABSPATH . 'wp-admin/includes/file.php';
 require_once ABSPATH . 'wp-admin/includes/misc.php';
 require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader-skins.php';
 require_once ABSPATH . 'wp-includes/ms-functions.php';
 
 @set_time_limit( 0 );
@@ -345,9 +346,10 @@ function s246_dispatch( $action, $body ) {
 			if ( ! class_exists( 'Updraft_Restorer' ) ) {
 				updraft_try_include_file( 'restorer.php', 'include_once' );
 			}
-			$restorer = new Updraft_Restorer( null, $set, false, $restore_options );
+			$skin = class_exists( 'WP_Upgrader_Skin' ) ? new WP_Upgrader_Skin() : null;
+			$restorer = new Updraft_Restorer( $skin, $set, false, $restore_options );
 			$GLOBALS['updraft_restorer'] = $restorer;
-			$ret = $restorer->perform_restore( array( 'db' => 1 ), $restore_options );
+			$ret = $restorer->perform_restore( array( 'db' => 'db' ), $restore_options );
 		} catch ( Throwable $e ) {
 			$restore_exc = array( 'class' => get_class( $e ), 'message' => $e->getMessage(), 'line' => $e->getLine(), 'file' => basename( $e->getFile() ) );
 		}
