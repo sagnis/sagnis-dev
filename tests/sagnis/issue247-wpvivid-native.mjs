@@ -365,7 +365,7 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 
 		const env = { key, eng, engineKey, layout, envDir, wpDir, mainUrl: 'http://localhost', dbName, noUrl: true };
 		const act = activatePlugin(env, 'wpvivid-backuprestore', false);
-		const chk = spawnSync(process.env.WP_CLI_BIN || 'wp', ['eval', 'echo defined("WPVIVID_PLUGIN_DIR") ? "WPV_OK" : "WPV_MISSING";', `--path=${wpDir}`, '--url=http://localhost', '--no-color'], { cwd: wpDir, encoding: 'utf8', timeout: 60000, env: { ...process.env, HOME: envDir } });
+		const chk = spawnSync(process.env.WP_CLI_BIN || 'wp', ['eval', 'echo defined("WPVIVID_PLUGIN_DIR") ? "WPV_OK" : "WPV_MISSING";', `--path=${wpDir}`, '--no-color'], { cwd: wpDir, encoding: 'utf8', timeout: 60000, env: { ...process.env, HOME: envDir } });
 		report.environments[key] = { layout, engine: eng.version, plugin_activate: act, plugin_constant_check: (chk.stdout || '').trim(), plugin_constant_stderr: (chk.stderr || '').slice(-300) };
 		if (!act.code || !(chk.stdout || '').includes('WPV_OK')) {
 			throw new Error(`WPvivid plugin not active/loaded on ${key}: ${JSON.stringify(report.environments[key])}`);
@@ -376,7 +376,7 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 	// Use env WP_CLI_BIN wrapper for plugin activation (wp may not be on PATH).
 	function activatePlugin(env, slug, network = false) {
 		const cli = process.env.WP_CLI_BIN || 'wp';
-		const args = ['plugin', 'activate', slug, `--path=${env.wpDir}`, '--url=http://localhost', '--no-color'];
+		const args = ['plugin', 'activate', slug, `--path=${env.wpDir}`, '--no-color'];
 		if (network) args.push('--network');
 		const r = spawnSync(cli, args, { cwd: env.wpDir, encoding: 'utf8', timeout: 120000, env: { ...process.env, HOME: env.envDir, WP_CLI_PACKAGES_DIR: path.join(env.envDir, 'no-pkgs') } });
 		return { code: r.status, stderr: (r.stderr || '').slice(-400), stdout: (r.stdout || '').slice(-300) };
