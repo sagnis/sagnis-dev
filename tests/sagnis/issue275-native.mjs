@@ -164,7 +164,7 @@ async function waitHttpUp(base, tokenPath = '/wp-login.php') {
 
 async function runBrowserInstall(base) {
 	const r0 = await httpGetText(`${base}/wp-admin/install.php`, 60000);
-	const out = { step0_status: r0.status };
+	const out = { step0_status: r0.status, step0_excerpt: (r0.body || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 800), step0_error: r0.error || null };
 	if (r0.status === 200) {
 		const bodyParams = new URLSearchParams({
 			weblog_title: 'S275 Network', user_name: 'admin', admin_password: ADMIN_PASS, admin_password2: ADMIN_PASS,
@@ -208,6 +208,7 @@ function makeProbeRunner(env, baseRef) {
 				try {
 					const parsed = JSON.parse(txt.slice(idx + '===S275JSON==='.length).trim());
 					parsed._http_status = r.status;
+					if (!parsed.completed) parsed._pre_json_html_excerpt = txt.slice(Math.max(0, idx - 2000), idx).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 800);
 					return parsed;
 				} catch (e) {
 					return { result_parse_error: e.message, http_status: r.status, raw_tail: txt.slice(-600) };
@@ -299,6 +300,7 @@ async function main() {
 			db_errors: lines.filter((l) => l.includes('WordPress database error')).slice(0, 20),
 			fatal_lines: lines.filter((l) => /Fatal error|Uncaught|Parse error/i.test(l)).slice(0, 20),
 			php_warnings_count: lines.filter((l) => l.includes('PHP Warning')).length,
+			tail_lines: lines.slice(-15),
 		};
 	}
 
@@ -681,6 +683,8 @@ return true;
 						wp_install_count: readHookLog(hookLogFile).filter((h) => h && h.hook === 'wp_install').length,
 					};
 					entry.debug_log_summary = scanDebugLog(wpDir);
+					const srvLogP = path.join(envDir, 'php-server.log');
+					entry.php_server_log_tail = fs.existsSync(srvLogP) ? fs.readFileSync(srvLogP, 'utf8').split('\n').slice(-25) : [];
 					if (entry.overall_classification !== 'needs_review') {
 						const pv = entry.physical_dataset_verification;
 						const ds = entry.dataset_summary || {};
@@ -706,6 +710,10 @@ return true;
 	fs.mkdirSync(path.dirname(path.resolve(reportPath)), { recursive: true });
 	fs.writeFileSync(path.resolve(reportPath), JSON.stringify(report, null, 2));
 	log(`Report written: ${reportPath}`);
+	let needsReview = 0;
+	if (report.ephpm) { for (const v of Object.values(report.ephpm.scenarios)) { if (v.overall_classification === 'needs_review' || v.harness_error) needsReview++; } }
+	if (report.fluxdb) { for (const v of Object.values(report.fluxdb.scenarios)) { if (v.overall_classification === 'needs_review' || v.harness_error) needsReview++; } }
+	if (needsReview > 0) { log(`FAILING: ${needsReview} scenario(s) need review`); process.exit(2); }
 }
 
 main().catch((err) => { console.error(err && err.stack || err); process.exit(1); });
