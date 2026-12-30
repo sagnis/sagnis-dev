@@ -248,6 +248,63 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 		return { key, eng, engineKey, layout, envDir, wpDir, base, domain, token, dbName, server };
 	}
 
+	function mysqliSnapshot(env) {
+		const baseQ = { host: env.eng.host, port: env.eng.port, user: env.eng.user, password: env.eng.password, action: 'scalar', db: env.dbName };
+		const tables = dbAdmin({ host: env.eng.host, port: env.eng.port, user: env.eng.user, password: env.eng.password, action: 'tables', schemas: [env.dbName] })[env.dbName] || [];
+		const out = { tables, blogs_rows: [], options: {}, posts: {}, plugin_rows: {}, capability_meta_keys: [] };
+		if (tables.includes('wp_blogs')) out.blogs_rows = dbAdmin({ ...baseQ, sql: 'SELECT blog_id, domain, path FROM wp_blogs ORDER BY blog_id ASC' }).rows || [];
+		for (const t of tables) {
+			if (/^wp_(\d+_)?options$/.test(t)) {
+				const rows = dbAdmin({ ...baseQ, sql: `SELECT option_name, option_value FROM \`${t}\` WHERE option_name IN ('blogname','home','siteurl','ud_test_urls')` }).rows || [];
+				const m = {};
+				for (const r of rows) m[r.option_name] = r.option_value;
+				out.options[t] = m;
+			} else if (/^wp_(\d+_)?posts$/.test(t)) {
+				out.posts[t] = dbAdmin({ ...baseQ, sql: `SELECT post_title, post_content FROM \`${t}\` WHERE post_title LIKE 'UD_SITE%'` }).rows || [];
+			} else if (t.includes('ud_plugin_table')) {
+				out.plugin_rows[t] = (dbAdmin({ ...baseQ, sql: `SELECT marker FROM \`${t}\` ORDER BY id ASC` }).rows || []).map((r) => r.marker);
+			}
+		}
+		if (tables.includes('wp_usermeta')) out.capability_meta_keys = (dbAdmin({ ...baseQ, sql: "SELECT DISTINCT meta_key FROM wp_usermeta WHERE meta_key LIKE '%capabilities' ORDER BY meta_key" }).rows || []).map((r) => r.meta_key);
+		return out;
+	}
+
+	function runRestoreChild(env, payload) {
+		const payloadFile = path.join(env.envDir, 'restore-payload.json');
+		const resultFile = path.join(env.envDir, `restore-result-${Date.now()}.json`);
+		fs.writeFileSync(payloadFile, JSON.stringify(payload));
+		const beforeSnap = mysqliSnapshot(env);
+		const r = spawnSync('php', [path.join(__dirname, 'issue246-restore-child.php')], {
+			cwd: env.wpDir,
+			env: { ...process.env, S246_WPDIR: env.wpDir, S246_PAYLOAD: payloadFile, S246_RESULT_OUT: resultFile, S246_DOMAIN: env.domain },
+			encoding: 'utf8',
+			maxBuffer: 64 * 1024 * 1024,
+			timeout: 300000,
+		});
+		const afterSnap = mysqliSnapshot(env);
+		let res = {};
+		if (fs.existsSync(resultFile)) {
+			try { res = JSON.parse(fs.readFileSync(resultFile, 'utf8')); } catch (e) { res = { result_parse_error: e.message }; }
+		}
+		res._child_exit = r.status;
+		res._child_signal = r.signal || null;
+		res._child_stdout_tail = String(r.stdout || '').slice(-2000);
+		res._child_stderr_tail = String(r.stderr || '').slice(-2000);
+		if (!res.updraft_log_tail && !res.updraft_log_content) {
+			// Fallback: read newest log.*.txt in default updraft dir.
+			const udir = path.join(env.wpDir, 'wp-content', 'updraft');
+			if (fs.existsSync(udir)) {
+				const logs = fs.readdirSync(udir).filter((n) => /^log\..*\.txt$/.test(n)).map((n) => ({ n, m: fs.statSync(path.join(udir, n)).mtimeMs })).sort((a, b) => b.m - a.m);
+				if (logs.length) res.updraft_log_content = fs.readFileSync(path.join(udir, logs[0].n), 'utf8');
+			}
+		}
+		res.updraft_log_tail = res.updraft_log_content || res.updraft_log_tail || '';
+		res.physical_before = beforeSnap;
+		res.physical_after = afterSnap;
+		res.restore_exception = res.restore_error || null;
+		return res;
+	}
+
 	async function probe(env, action, extra = {}) {
 		const r = await fetch(`${env.base}/s246-probe.php?token=${env.token}`, {
 			method: 'POST',
@@ -377,6 +434,8 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 			restor_log_full: res.restor_log_full || null,
 			restor_state: res.restor_state || null,
 			skin_info: res.skin_info || null,
+			child_process_info: { exit_code: res._child_exit, signal: res._child_signal, stdout_tail: res._child_stdout_tail, stderr_tail: res._child_stderr_tail },
+			restorer_state: res.restorer_state || null,
 		};
 	}
 
@@ -425,7 +484,7 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 					// Also activate UpdraftPlus on destination as UI restore would have plugin active.
 					await probe(env, 'activate');
 					const selectId = subMode === 'src_site2' ? (src.site2_id || 2) : 0;
-					const res = await probe(env, 'restore', { backup_set: src.backup_set, db_files: src.db_files, select_site_id: selectId });
+					const res = runRestoreChild(env, { backup_set: src.backup_set, db_files: src.db_files, select_site_id: selectId });
 					if (res.probe_exception || (res.restore_exception && /Class "[^"]+" not found/i.test(res.restore_exception.message || ''))) throw new Error(`Harness class load failure in restore: ${JSON.stringify(res.restore_exception || res.probe_exception)}`);
 					report.destinations[key] = analyzeDestination(key, srcKey, env, res, src, subMode === 'src_site2');
 					log(`Destination ${key}: ${report.destinations[key].classification} (ret=${JSON.stringify(res.restore_ret)})`);
