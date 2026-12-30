@@ -402,6 +402,17 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 			const r = runProbe(env, 'prefix_and_tables');
 			report.prefix_and_tables[k] = r;
 		}
+		{
+			const p = report.prefix_and_tables.padded.in_main;
+			const l = report.prefix_and_tables.legacy.in_main;
+			report.prefix_and_tables.assessment = {
+				bundled_get_db_prefix_classification: 'confirmed_blocking_defect',
+				bundled_get_db_prefix_note: `On padded main-site context get_db_prefix(2)=${p.get_db_prefix['2']} vs resolved wp_00002_; in subsite-2 context get_db_prefix(1)=${report.prefix_and_tables.padded.in_subsite2.get_db_prefix['1']} vs wp_00001_ (and legacy also context-dependent for blog_id 1).`,
+				manager_get_tables_subsite_classification: 'confirmed_blocking_defect',
+				manager_get_tables_subsite_note: `Manager::get_tables(2) returns ${l.manager_get_tables['2'].length} tables on legacy vs ${p.manager_get_tables['2'].length} tables on padded (padded queries SHOW TABLES LIKE 'wp_2_%' instead of resolved 'wp_00002_%'). Bundled web-context search-replace helper (helpers.php:510) passes these tables to Replace, so web-context subsite search-replace would target zero tables.`,
+				manager_get_tables_site1_note: `Manager::get_tables(1) returns [] on legacy too (main-site sentinel in code is blog_id=0; get_tables(0) returns all base_prefix% tables on both layouts).`,
+			};
+		}
 
 		// Site duplication (site 2 and site 1) on legacy and padded.
 		for (const [k, layout, tag2] of [['dup-legacy', 'legacy', 'leg2'], ['dup-padded', 'fresh', 'pad2']]) {
@@ -449,6 +460,12 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 						authAfter: r.admin_auth_after,
 					});
 					classifyImportChecks(entry, checks);
+					if (fromId === 1) {
+						entry.scope_notes = [
+							'Non-default plugin table omission on site 1 is by MUCD design: data.php:270 uses get_primary_tables() only when from_site_id == MUCD_PRIMARY_SITE_ID (occurs on legacy too).',
+							'Broken serialized um_test_urls (double path /dup1-a/dup1-a and literal escaped slashes) reproduced on both legacy and padded — shared upstream main-site URL duplication defect, not Sagnis-padding-specific.',
+						];
+					}
 					if (!entry.checks_detail.some((c) => !c.pass) && !r.blog_restored_to_caller) {
 						// Post-operation context leak recorded as non-blocking defect if data itself is fine.
 						entry.classification = 'confirmed_non_blocking_defect';
@@ -587,7 +604,7 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 				const zi = inspectZipTables(r.zip_path);
 				entry.zip_inspect = zi;
 				entry.manifest_summary = zi.manifest ? { included_blog_ids: zi.manifest.included_blog_ids, main_site_blog_id: zi.manifest.main_site_blog_id, keys: Object.keys(zi.manifest) } : null;
-				entry.classification = zi.files.length > 0 && zi.manifest ? 'verified_compatible' : 'confirmed_blocking_defect';
+				entry.classification = zi.files_count > 0 && zi.manifest ? 'verified_compatible' : 'confirmed_blocking_defect';
 			} else {
 				entry.classification = 'confirmed_blocking_defect';
 			}
