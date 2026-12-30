@@ -53,6 +53,21 @@ function s275_send_result() {
 	$GLOBALS['S275_OUT']['flushed'] = true;
 	$GLOBALS['S275_OUT']['last_php_error'] = error_get_last();
 	$GLOBALS['S275_OUT']['blog_id_at_shutdown'] = function_exists( 'get_current_blog_id' ) ? get_current_blog_id() : null;
+	global $wpdb;
+	if ( isset( $wpdb ) && is_object( $wpdb ) ) {
+		$err_obj = isset( $wpdb->error ) && is_object( $wpdb->error ) && method_exists( $wpdb->error, 'get_error_message' ) ? $wpdb->error->get_error_message() : ( is_string( $wpdb->error ?? null ) ? $wpdb->error : null );
+		$GLOBALS['S275_OUT']['wpdb_diag_at_shutdown'] = array(
+			'class' => get_class( $wpdb ),
+			'last_error' => $wpdb->last_error ?? null,
+			'error_prop' => $err_obj,
+			'last_connection' => $wpdb->last_connection ?? null,
+			'dataset' => $wpdb->dataset ?? null,
+			'table_prop' => $wpdb->table ?? null,
+			'show_errors' => $wpdb->show_errors ?? null,
+			'fluxdb_server_datasets' => isset( $wpdb->fluxdb_servers ) && is_array( $wpdb->fluxdb_servers ) ? array_keys( $wpdb->fluxdb_servers ) : null,
+			'fluxdb_table' => $wpdb->table ?? null,
+		);
+	}
 	if ( ! headers_sent() ) {
 		http_response_code( 200 );
 		header( 'Content-Type: application/json' );

@@ -594,6 +594,12 @@ opcache_validate_timestamps = true
 				// Dataset routing config: global (8 shared tables), site1 (site 1 blog tables), blogs (all other sites).
 				const cfgLines = [
 					`<?php`,
+					`$wpdb->charset = 'utf8mb4';`,
+					`$wpdb->collate = 'utf8mb4_unicode_ci';`,
+					`$wpdb->recheck_timeout = 0.1;`,
+					`$wpdb->persistent = false;`,
+					`$wpdb->allow_bail = false;`,
+					`$wpdb->max_connections = 10;`,
 					`$wpdb->check_tcp_responsiveness = false;`,
 					`$wpdb->save_queries = true;`,
 					`$wpdb->add_database( array( 'host' => '127.0.0.1', 'port' => ${eng.port}, 'user' => 'root', 'password' => ${JSON.stringify(eng.pass)}, 'name' => ${JSON.stringify(dbNames[0])}, 'dataset' => 'global', 'read' => 1, 'write' => 1 ) );`,
