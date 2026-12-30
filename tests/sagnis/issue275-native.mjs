@@ -164,7 +164,7 @@ async function waitHttpUp(base, tokenPath = '/wp-login.php') {
 
 async function runBrowserInstall(base) {
 	const r0 = await httpGetText(`${base}/wp-admin/install.php`, 60000);
-	const out = { step0_status: r0.status, step0_excerpt: (r0.body || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 800), step0_error: r0.error || null };
+	const out = { step0_status: r0.status, step0_excerpt: (r0.body || '').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(-900), step0_error: r0.error || null };
 	if (r0.status === 200) {
 		const bodyParams = new URLSearchParams({
 			weblog_title: 'S275 Network', user_name: 'admin', admin_password: ADMIN_PASS, admin_password2: ADMIN_PASS,
@@ -208,7 +208,7 @@ function makeProbeRunner(env, baseRef) {
 				try {
 					const parsed = JSON.parse(txt.slice(idx + '===S275JSON==='.length).trim());
 					parsed._http_status = r.status;
-					if (!parsed.completed) parsed._pre_json_html_excerpt = txt.slice(Math.max(0, idx - 2000), idx).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 800);
+					if (!parsed.completed) parsed._pre_json_html_excerpt = txt.slice(Math.max(0, idx - 6000), idx).replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(-900);
 					return parsed;
 				} catch (e) {
 					return { result_parse_error: e.message, http_status: r.status, raw_tail: txt.slice(-600) };
