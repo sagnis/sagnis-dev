@@ -68,6 +68,13 @@ jobs:
       - name: Run UpdraftPlus native restore scenarios
         run: node tests/sagnis/issue246-updraft-native.mjs --zip=dist/sagnis-test.zip --report="${{ runner.temp }}/issue246-report.json"
 
+      - name: Run local PHP prefix regression test (unpatched vs patched)
+        run: |
+          mkdir -p "${{ runner.temp }}/updraftplus-src"
+          curl -fsSL --retry 3 https://downloads.wordpress.org/plugin/updraftplus.1.26.17.zip -o "${{ runner.temp }}/updraftplus.zip"
+          php -r 'if (!class_exists("ZipArchive")) exit(1); $z = new ZipArchive(); $z->open($argv[1]); $z->extractTo($argv[2]);' "${{ runner.temp }}/updraftplus.zip" "${{ runner.temp }}/updraftplus-src"
+          php tests/sagnis/issue246-updraft-prefix-regression.php --plugin-dir="${{ runner.temp }}/updraftplus-src/updraftplus"
+
       - name: Upload UpdraftPlus report
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

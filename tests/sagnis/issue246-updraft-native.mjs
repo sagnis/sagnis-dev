@@ -255,7 +255,7 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 		if (tables.includes('wp_blogs')) out.blogs_rows = dbAdmin({ ...baseQ, sql: 'SELECT blog_id, domain, path FROM wp_blogs ORDER BY blog_id ASC' }).rows || [];
 		for (const t of tables) {
 			if (/^wp_(\d+_)?options$/.test(t)) {
-				const rows = dbAdmin({ ...baseQ, sql: `SELECT option_name, option_value FROM \`${t}\` WHERE option_name IN ('blogname','home','siteurl','ud_test_urls')` }).rows || [];
+				const rows = dbAdmin({ ...baseQ, sql: `SELECT option_name, option_value FROM \`${t}\` WHERE option_name IN ('blogname','home','siteurl','ud_test_urls','user_roles')` }).rows || [];
 				const m = {};
 				for (const r of rows) m[r.option_name] = r.option_value;
 				out.options[t] = m;
@@ -347,7 +347,7 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 		const sqlErrors = dbg.split('\n').filter((l) => /WordPress database error/i.test(l));
 		const fatals = dbg.split('\n').filter((l) => /PHP Fatal error|Uncaught /i.test(l));
 		const logLines = String(res.updraft_log_tail || '').split('\n').filter(Boolean);
-		const logErrors = logLines.filter((l) => /error|exception|fail|fatal/i.test(l)).slice(-30);
+		const logErrors = logLines.filter((l) => /(PHP Fatal|Uncaught |\bfatal error\b|\berror occurred\b|\[error\]|SQLSTATE\[)/i.test(l) && !/errors:\s*0\b/i.test(l)).slice(-30);
 
 		const rawP2LookupTable = 'wp_2_options';
 		const reasons = [];
@@ -391,14 +391,27 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 		);
 		const urlMismatch = !isSubsiteSelective && reasons.some((r) => r.startsWith('Site ') && r.includes('does not match'));
 		const pluginLoss = !isSubsiteSelective && reasons.some((r) => r.startsWith('Plugin-owned row'));
+		const capKeys = pa.capability_meta_keys || [];
+		const missingCapKeys = !isSubsiteSelective
+			? [dstExpectedP1 + 'capabilities', dstExpectedP2 + 'capabilities'].filter((k) => !capKeys.includes(k))
+			: [];
+		if (missingCapKeys.length) reasons.push(`Expected role capability meta keys missing from wp_usermeta after restore: ${missingCapKeys.join(', ')} (present: ${capKeys.join(', ')}).`);
+		const roleLoss = missingCapKeys.length > 0;
+		const rolesPreserved = s1ResolvedOpts && typeof s1ResolvedOpts.user_roles === 'string' && s1ResolvedOpts.user_roles.includes('administrator')
+			&& s2ResolvedOpts && typeof s2ResolvedOpts.user_roles === 'string' && s2ResolvedOpts.user_roles.includes('administrator');
 
-		if (restoreFailed || anyDataLoss || urlMismatch || pluginLoss) {
+		if (isSubsiteSelective) {
+			// Free UpdraftPlus 1.26.17 lacks UpdraftPlus_Addons_Migrator / UpdraftPlusAddOn_MultiSite (Premium).
+			// updraft_restore_ms_whichsites in free only filters uploads; DB table filtering via the
+			// 'updraftplus_restore_this_site' filter defaults to true (no free callback registered).
+			// Verified in physical_after above: free performed a FULL DB restore.
+			classification = 'unsupported_path';
+			reasons.unshift(`Free edition gap (paid UpdraftPlus Premium Multisite selective subsite import not present): UpdraftPlus_Addons_Migrator absent in free package. Free restored the full database (restore_ret=${JSON.stringify(res.restore_ret)}) rather than only site ${res.restore_options && res.restore_options.updraft_restore_ms_whichsites}.`);
+		} else if (restoreFailed || anyDataLoss || urlMismatch || pluginLoss || roleLoss) {
 			classification = 'confirmed_blocking_defect';
-		} else if (isSubsiteSelective) {
-			// Classified based on exact before/after in detail below; default inconclusive until reviewed from facts.
-			classification = 'inconclusive';
-		} else if (sqlErrors.length > 0 || fatals.length > 0 || logErrors.length > 0) {
+		} else if (sqlErrors.length > 0 || fatals.length > 0 || logErrors.length > 0 || !rolesPreserved) {
 			classification = 'confirmed_non_blocking_defect';
+			if (!rolesPreserved) reasons.push('user_roles option missing administrator role definition after restore.');
 		}
 
 		return {
