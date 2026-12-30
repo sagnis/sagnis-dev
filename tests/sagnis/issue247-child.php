@@ -201,6 +201,10 @@ try {
 				'plugins_list'   => array(),
 				'uploads_check'  => '1',
 				'uploads_list'   => array(),
+				'content_check'  => '1',
+				'content_list'   => array(),
+				'core_check'     => '1',
+				'additional_file_check' => '0',
 			)
 		);
 		$_POST['additional_db'] = wp_json_encode( array( 'additional_database_check' => '0' ) );

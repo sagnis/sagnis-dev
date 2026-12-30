@@ -715,7 +715,16 @@ echo 'DOMAIN_SET_OK';
 				return { table: t, titles: rows.map((r) => r.post_title) };
 			});
 			const afterLive = mysqliSnapshot(env);
-			const stgDirCreated = fs.existsSync(path.join(env.wpDir, 'wpv-stg-dir', 'wp-config.php'));
+			const stgConfigFile = path.join(env.wpDir, 'wpv-stg-dir', 'wp-config.php');
+			const stgDirCreated = fs.existsSync(stgConfigFile);
+			let stgConfigPrefix = null;
+			if (stgDirCreated) {
+				const m = fs.readFileSync(stgConfigFile, 'utf8').match(/\$table_prefix\s*=\s*['"]([^'"]+)['"]/);
+				stgConfigPrefix = m ? m[1] : null;
+			}
+			const stripStg = (snapObj) => Object.fromEntries(Object.entries(snapObj || {}).filter(([t]) => !t.startsWith(tprefix)));
+			const livePostsUnchanged = JSON.stringify(stripStg(afterLive.posts)) === JSON.stringify(stripStg(beforeLive.posts));
+			const livePlUnchanged = JSON.stringify(stripStg(afterLive.plugin_tables)) === JSON.stringify(stripStg(beforeLive.plugin_tables));
 
 			// Check push methods presence in free class.
 			const pushProbeFile = path.join(env.envDir, 'check-push-methods.php');
@@ -734,10 +743,10 @@ echo 'PUSHJSON:' . json_encode(array('push_like_methods' => $pushLike, 'has_run_
 			const hasStgPosts = stgPosts.some((p) => p.titles.some((t) => t.includes('WPV_')));
 			const checks = [
 				{ label: 'Staging task completed without error', pass: res.staging_task_status_end && res.staging_task_status_end.str === 'completed', status: res.staging_task_status_end, caught_exception: res.caught_exception, create_result: res.create_result },
-				{ label: 'Staging directory and wp-config.php created', pass: stgDirCreated, dir_exists: stgDirCreated },
+				{ label: 'Staging directory and wp-config.php created with staging table_prefix', pass: stgDirCreated && stgConfigPrefix === tprefix, dir_exists: stgDirCreated, config_prefix: stgConfigPrefix },
 				{ label: 'Staging tables created with requested prefix', pass: stgTables.length > 0, stg_table_count: stgTables.length },
-				{ label: 'Staging contains copied marker posts', pass: hasStgPosts, stg_posts: stgPosts },
-				{ label: 'Live site tables unchanged by staging creation', pass: JSON.stringify(afterLive.posts) === JSON.stringify(beforeLive.posts), live_posts_after: afterLive.posts },
+				{ label: 'Staging contains copied marker posts and rewritten URLs', pass: hasStgPosts && stgOptionsRows.some((o) => o.opts.home && o.opts.home.includes('localhost/wpv-stg-dir')), stg_posts: stgPosts },
+				{ label: 'Live site posts and plugin tables unchanged by staging creation', pass: livePostsUnchanged && livePlUnchanged, live_posts_unchanged: livePostsUnchanged, live_plugin_unchanged: livePlUnchanged },
 			];
 			report.staging[key] = {
 				engine: env.eng.version, layout, requested_staging_prefix: tprefix,
@@ -747,8 +756,9 @@ echo 'PUSHJSON:' . json_encode(array('push_like_methods' => $pushLike, 'has_run_
 				stg_tables_count: stgTables.length, stg_tables_sample: stgTables.slice(0, 30),
 				stg_options_rows: stgOptionsRows, stg_posts_rows: stgPosts,
 				stg_dir_wp_config_exists: stgDirCreated,
+				stg_config_table_prefix: stgConfigPrefix,
 				push_methods_in_free: pushInfo,
-				push_to_live_classification: Array.isArray(pushInfo.push_like_methods) && pushInfo.push_like_methods.length > 0 ? 'inconclusive' : 'unsupported_path',
+				push_to_live_classification: Array.isArray(pushInfo.push_like_methods) && pushInfo.push_like_methods.filter((m) => m !== 'wpvivid_get_push_staging_history').length > 0 ? 'inconclusive' : 'unsupported_path',
 				checks,
 				failed_checks: checks.filter((c) => !c.pass).map((c) => c.label),
 				classification: checks.every((c) => c.pass) ? 'verified_compatible' : 'confirmed_blocking_defect',
