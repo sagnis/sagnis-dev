@@ -37,7 +37,7 @@ msgid "A Sagnis core update may be available on your subscribed channel."
 msgstr ""
 
 #. translators: 1: domain, 2: path.
-#: src/wp-includes/sagnis/site-creation.php:222
+#: src/wp-includes/sagnis/site-creation.php:261
 msgid "A site with domain %1$s and path %2$s already exists in this network."
 msgstr ""
 
@@ -120,7 +120,7 @@ msgstr ""
 msgid "Build time (UTC)"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-creation.php:184
+#: src/wp-includes/sagnis/site-creation.php:223
 msgid "Cannot create an empty site."
 msgstr ""
 
@@ -240,7 +240,7 @@ msgstr ""
 msgid "Enter a site domain."
 msgstr ""
 
-#: src/wp-includes/sagnis/site-creation.php:209
+#: src/wp-includes/sagnis/site-creation.php:248
 msgid "Enter a site title."
 msgstr ""
 
@@ -252,7 +252,7 @@ msgstr ""
 msgid "Enter a valid domain such as blog.example.com or 127.0.0.1:8080, without http://."
 msgstr ""
 
-#: src/wp-includes/sagnis/site-creation.php:215
+#: src/wp-includes/sagnis/site-creation.php:254
 msgid "Enter a valid email address."
 msgstr ""
 
@@ -260,7 +260,7 @@ msgstr ""
 msgid "Enter a valid site path such as / or /site/."
 msgstr ""
 
-#: src/wp-includes/sagnis/site-creation.php:213
+#: src/wp-includes/sagnis/site-creation.php:252
 msgid "Enter an administrator email address."
 msgstr ""
 
@@ -649,7 +649,7 @@ msgstr ""
 msgid "Site-table identifiers exceed the database length limit"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-creation.php:189
+#: src/wp-includes/sagnis/site-creation.php:228
 msgid "Sorry, you are not allowed to add sites to this network."
 msgstr ""
 
@@ -735,7 +735,7 @@ msgstr ""
 msgid "The staged update package is missing."
 msgstr ""
 
-#: src/wp-includes/sagnis/site-creation.php:259
+#: src/wp-includes/sagnis/site-creation.php:298
 msgid "The suggested username %s already exists. Choose a domain or email address that does not conflict with an existing username."
 msgstr ""
 
@@ -747,7 +747,7 @@ msgstr ""
 msgid "The update channel is controlled by the SAGNIS_UPDATE_CHANNEL configuration constant."
 msgstr ""
 
-#: src/wp-includes/sagnis/site-creation.php:268
+#: src/wp-includes/sagnis/site-creation.php:307
 msgid "There was an error creating the site administrator user."
 msgstr ""
 
