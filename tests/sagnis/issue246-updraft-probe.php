@@ -187,13 +187,12 @@ function s246_dispatch( $action, $body ) {
 			add_user_to_blog( (int) $id2, (int) $uid, 'editor' );
 		}
 
-		// Set storage service to local only so backup stays local and synchronous.
 		UpdraftPlus_Options::update_updraft_option( 'updraft_service', array() );
 		$boot_err = null;
 		$boot_ret = null;
 		$bnonce   = '';
-		$resumptions_run = array();
 		$jobstatus_final = '';
+		$GLOBALS['s246_result'] = array( 'stage_at_exit' => 'before_boot' );
 		try {
 			if ( ! is_object( $updraftplus ) ) {
 				throw new RuntimeException( 'Global $updraftplus object not available' );
@@ -201,31 +200,56 @@ function s246_dispatch( $action, $body ) {
 			$boot_ret = $updraftplus->boot_backup( false, true, false, false, false );
 			$bnonce = (string) $updraftplus->nonce;
 			$jobstatus_final = (string) $updraftplus->jobdata_get( 'jobstatus' );
-			$resumptions_run[] = 0;
-			// Drive subsequent resumptions synchronously until jobstatus == 'finished'.
-			for ( $r = 1; $r <= 25 && 'finished' !== $jobstatus_final; ++$r ) {
-				// Clear any scheduled WP-Cron follow-up so nothing runs later concurrently.
-				wp_clear_scheduled_hook( 'updraft_backup_resume' );
-				$updraftplus->backup_resume( $r, $bnonce );
-				$resumptions_run[] = $r;
-				$jobstatus_final = (string) $updraftplus->jobdata_get( 'jobstatus' );
-			}
 			wp_clear_scheduled_hook( 'updraft_backup_resume' );
 		} catch ( Throwable $e ) {
 			$boot_err = array( 'class' => get_class( $e ), 'message' => $e->getMessage(), 'file' => basename( $e->getFile() ), 'line' => $e->getLine() );
 		}
 
-		$hist = UpdraftPlus_Options::get_updraft_option( 'updraft_backup_history', array() );
+		$hist_site = get_site_option( 'updraft_backup_history', array() );
+		$hist_ud   = UpdraftPlus_Options::get_updraft_option( 'updraft_backup_history', array() );
+		$hist      = is_array( $hist_site ) && ! empty( $hist_site ) ? $hist_site : ( is_array( $hist_ud ) ? $hist_ud : array() );
 		ksort( $hist );
 		$hkeys = array_keys( $hist );
 		$latest_ts = $hist ? (string) end( $hkeys ) : null;
 		$set = $latest_ts ? $hist[ $latest_ts ] : null;
+
+		// Match backup set by current backup nonce too, if history has multiple.
+		if ( $bnonce ) {
+			foreach ( $hist as $ts => $candidate ) {
+				if ( isset( $candidate['nonce'] ) && $candidate['nonce'] === $bnonce ) {
+					$set = $candidate;
+					$latest_ts = (string) $ts;
+					break;
+				}
+			}
+		}
+
 		$dir = is_object( $updraftplus ) ? $updraftplus->backups_dir_location() : '';
+		$all_files = array();
+		if ( $dir && is_dir( $dir ) ) {
+			foreach ( scandir( $dir ) as $fn ) {
+				if ( in_array( $fn, array( '.', '..' ), true ) || strpos( $fn, '.' ) === 0 || preg_match( '/^(log\.|index\.|\.htaccess|web\.config|robots\.)/', $fn ) ) {
+					continue;
+				}
+				$fp = $dir . '/' . $fn;
+				if ( is_file( $fp ) ) {
+					$all_files[] = array( 'name' => $fn, 'path' => $fp, 'size' => filesize( $fp ), 'mtime' => filemtime( $fp ) );
+				}
+			}
+		}
+		// Select DB archive files from set['db'] filenames if listed, else all non-zip archive files matching nonce.
 		$db_files = array();
+		$set_db_names = array();
 		if ( $set && isset( $set['db'] ) && is_array( $set['db'] ) ) {
 			foreach ( $set['db'] as $fn ) {
-				$fp = trailingslashit( $dir ) . $fn;
-				$db_files[] = array( 'name' => $fn, 'path' => $fp, 'exists' => file_exists( $fp ), 'size' => file_exists( $fp ) ? filesize( $fp ) : 0 );
+				if ( is_string( $fn ) ) $set_db_names[] = $fn;
+			}
+		}
+		foreach ( $all_files as $af ) {
+			if ( $set_db_names && in_array( $af['name'], $set_db_names, true ) ) {
+				$db_files[] = array( 'name' => $af['name'], 'path' => $af['path'], 'exists' => true, 'size' => $af['size'] );
+			} elseif ( ! $set_db_names && $bnonce && strpos( $af['name'], $bnonce ) !== false && ! preg_match( '/\.zip$/', $af['name'] ) ) {
+				$db_files[] = array( 'name' => $af['name'], 'path' => $af['path'], 'exists' => true, 'size' => $af['size'] );
 			}
 		}
 		return array(
@@ -233,8 +257,8 @@ function s246_dispatch( $action, $body ) {
 			'boot_ret'        => $boot_ret,
 			'boot_error'      => $boot_err,
 			'bnonce'          => $bnonce,
-			'resumptions_run' => $resumptions_run,
 			'jobstatus_final' => $jobstatus_final,
+			'backup_dir_all_files' => $all_files,
 			'ud_errors_count' => is_object( $updraftplus ) && method_exists( $updraftplus, 'error_count' ) ? $updraftplus->error_count() : null,
 			'ud_global'       => is_object( $updraftplus ) ? get_class( $updraftplus ) : null,
 			'backup_set'      => $set,
