@@ -129,6 +129,7 @@ try {
 				'home'            => get_option( 'home' ),
 				'siteurl'         => get_option( 'siteurl' ),
 				'mumig_urls'      => get_option( 'mumig_test_urls' ),
+				'user_roles_option_rows' => $wpdb->get_results( "SELECT option_name, LENGTH(option_value) AS len FROM $otbl WHERE option_name LIKE '%user_roles'" ),
 				'user_roles_has_admin' => is_array( $roles ) && isset( $roles['administrator'] ),
 				'user_roles_count' => is_array( $roles ) ? count( $roles ) : 0,
 				'editor_logins'   => $editor_logins,
