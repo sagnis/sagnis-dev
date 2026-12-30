@@ -357,9 +357,14 @@ echo 'LEGACY_OK';
 						throw new Error(`Fresh Sagnis install failed HTTP ${inst.status}`);
 					}
 					// Normalize network domain/URLs to portless localhost for clean WP-CLI HTTP_HOST matching.
+					// Sagnis installer writes DOMAIN_CURRENT_SITE with the install HTTP host into wp-config.php — replace all occurrences.
 					dbAdmin({ ...eng, action: 'scalar', db: dbName, sql: `UPDATE wp_blogs SET domain='localhost' WHERE blog_id=1` });
 					dbAdmin({ ...eng, action: 'scalar', db: dbName, sql: `UPDATE wp_site SET domain='localhost' WHERE id=1` });
 					dbAdmin({ ...eng, action: 'scalar', db: dbName, sql: "UPDATE wp_00001_options SET option_value='http://localhost' WHERE option_name IN ('siteurl','home')" });
+					const cfgFile = path.join(wpDir, 'wp-config.php');
+					let cfgTxt = fs.readFileSync(cfgFile, 'utf8');
+					cfgTxt = cfgTxt.replace(/define\(\s*['"]DOMAIN_CURRENT_SITE['"]\s*,\s*['"][^'"]*['"]\s*\)\s*;?/g, "define('DOMAIN_CURRENT_SITE', 'localhost');");
+					fs.writeFileSync(cfgFile, cfgTxt);
 				}
 			} finally {
 				try { process.kill(-srv.pid, 'SIGKILL'); } catch {}
