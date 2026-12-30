@@ -184,9 +184,6 @@ if ( ! is_multisite() ) {
 	$allowed_options['general'][] = 'users_can_register';
 	$allowed_options['general'][] = 'default_role';
 
-	if ( '1' === get_option( 'blog_public' ) ) {
-	}
-
 	$allowed_options['media'][] = 'uploads_use_yearmonth_folders';
 
 	/*
