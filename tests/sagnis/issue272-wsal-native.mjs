@@ -282,34 +282,59 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 		const after = r.health_after_migration || {};
 		const markerRows = r.migrated_rows_in_sitemeta || [];
 		const markerMigrated = Array.isArray(markerRows) && markerRows.some((m) => String(m.meta_value || '').includes('MIGRATED_MARKER_VALUE_123'));
-		const runnerRanMigrations = r.plugin_version_after === WSAL_VERSION || r.version_helper_after_migrate === WSAL_VERSION;
-		const checks = [];
-		if (params.legacy_table_mode !== 'none') {
-			checks.push({ label: 'Runner migrated legacy wsal_options rows into network sitemeta', pass: markerMigrated, sitemeta_rows: markerRows });
-		}
-		if (params.expectNotificationsMigrated) {
-			checks.push({ label: 'Runner migrated legacy notification into custom notifications table', pass: r.cn_count_after > r.cn_count_before, cn_before: r.cn_count_before, cn_after: r.cn_count_after });
-		}
-		checks.push({ label: 'Migration runner completes without exception and advances version option', pass: !!(r.migration_returned_normally && r.completed_normally && runnerRanMigrations), plugin_version_after: r.plugin_version_after, version_helper_after: r.version_helper_after_migrate, exception: r.migration_exception || null });
-		checks.push({ label: 'Audit logging works before and after migration', pass: (r.health_before_migration && r.health_before_migration.occurrences_delta >= 1) && (after.occurrences_delta >= 1), before_delta: r.health_before_migration ? r.health_before_migration.occurrences_delta : null, after_delta: after.occurrences_delta || null });
-		checks.push({ label: 'Roles, admin login, and role capabilities intact', pass: !!(after.admin_login_ok && after.admin_role_exists && after.editor_role_exists && after.roles_admin_capability) });
-		checks.push({ label: 'Site switching works and blog context restored', pass: !!after.blog_restored_after_switch && r.blog_after_unwind === r.caller_blog_at_start });
-		const failed = checks.filter((c) => !c.pass).map((c) => c.label);
+		const legacyTableDropped = params.legacy_table_mode !== 'none' && !(r.wsal_options_tables_left_after || []).includes(r.legacy_table_created);
+		const legacyMigrated = params.legacy_table_mode === 'none' || (markerMigrated && legacyTableDropped);
+		const runnerClean = !!(r.migration_returned_normally && r.completed_normally && r.plugin_version_after === WSAL_VERSION);
+		const healthOk = !!((r.health_before_migration && r.health_before_migration.occurrences_delta >= 1) && after.occurrences_delta >= 1 && after.admin_login_ok && after.admin_role_exists && after.editor_role_exists && after.roles_admin_capability && after.blog_restored_after_switch && r.blog_after_unwind === r.caller_blog_at_start);
 
-		// Separate direct public API table-name behavior for base_prefix options access on padded:
 		const gns = r.get_notifications_setting_api || {};
-		const basePrefixOptionsFailsOnPadded = params.layout === 'fresh' && !r.wp_options_table_exists && (gns.is_null || gns.returned_count === null || (gns.wpdb_last_error || '').length > 0 || (gns.queries || []).some((q) => /(?<![a-zA-Z0-9_])wp_options(?![a-zA-Z0-9_])/.test(q)));
+		const unpaddedQueryCount = r.unpadded_wp_options_query_count || 0;
+		const gnsHasMissingTableError = (gns.wpdb_last_error || '').length > 0 && !r.wp_options_table_exists;
 
-		let classification = failed.length ? 'confirmed_blocking_defect' : 'verified_compatible';
-		if (classification === 'confirmed_blocking_defect' && failed.length === 1 && params.legacy_table_mode === 'base_prefix') {
-			// If only base-prefix table lookup missed (legacy base-prefixed options table not matched by $wpdb->prefix table name)
-			classification = failed.length === 1 ? 'confirmed_blocking_defect' : classification;
+		const failed = [];
+		if (!legacyMigrated) failed.push('Legacy wsal_options table data not migrated/dropped by migration');
+		if (!runnerClean) failed.push('Migration did not complete cleanly to current plugin version');
+		if (!healthOk) failed.push('Audit logging / roles / admin login / site switching not intact');
+
+		let classification = 'verified_compatible';
+		let reason = '';
+		if (params.seed_notification) {
+			const notifMigrated = r.cn_count_after > r.cn_count_before;
+			if (!runnerClean || r.migration_exception) {
+				classification = 'confirmed_blocking_defect';
+				reason = `Migration threw exception (including shared upstream missing Notification_Helper::normalize_query on legacy notifications with SQL filter queries): ${(r.migration_exception && r.migration_exception.message) || ''}`;
+				if (failed.length) reason += ' Also: ' + failed.join('; ');
+			} else if (!notifMigrated) {
+				// Legacy notification seeded in main site options table was NOT migrated on this layout.
+				classification = 'confirmed_blocking_defect';
+				reason = `Migration completed to ${r.plugin_version_after} but legacy notification option in main site options was not migrated (cn_count ${r.cn_count_before} -> ${r.cn_count_after})${gnsHasMissingTableError ? ', and legacy notification lookup queried non-existent unpadded wp_options (' + gns.wpdb_last_error + ')' : ''}.${legacyMigrated ? '' : ' Legacy wsal_options also not migrated.'}`;
+				if (!legacyMigrated) failed.push('Legacy notification and/or wsal_options data missed during migration');
+			} else if (!healthOk) {
+				classification = 'confirmed_blocking_defect';
+				reason = 'Health checks after notification migration failed: ' + failed.join('; ');
+			} else {
+				classification = 'verified_compatible';
+			}
+		} else {
+			// Clean legacy wsal_options migration without seeded legacy notifications.
+			if (!runnerClean || !legacyMigrated || !healthOk) {
+				classification = 'confirmed_blocking_defect';
+				reason = 'Clean legacy wsal_options migration failed checks: ' + failed.join('; ');
+			} else if (params.layout === 'fresh' && (unpaddedQueryCount > 0 || gnsHasMissingTableError)) {
+				classification = 'confirmed_non_blocking_defect';
+				reason = `Legacy wsal_options migrated and dropped cleanly, version advanced to ${r.plugin_version_after}, audit/roles/switching OK, but migration issued ${unpaddedQueryCount} SQL query/queries against non-existent unpadded wp_options and Settings_Helper::get_notifications_setting errors with "${gns.wpdb_last_error || ''}" on padded networks (legacy wp_options not resolved to main site options).`;
+			} else {
+				classification = 'verified_compatible';
+				reason = 'Legacy wsal_options migration, version advance, audit logging, roles, login, and site switching all verified cleanly on this layout.';
+			}
 		}
-		return { classification, failed_checks: failed, checks, base_prefix_options_api_fails_on_padded: basePrefixOptionsFailsOnPadded, direct_entity_transfer_marker: r.options_entity_direct ? r.options_entity_direct.after_transfer_network_option_marker : null };
+		return { classification, reason, failed_checks: failed, unpadded_wp_options_queries_during_migration: unpaddedQueryCount, gns_last_error: gns.wpdb_last_error || null };
 	}
 
 	try {
 		const plans = [
+			{ key: 'mig441-legacy-clean', engine: 'mysql', layout: 'legacy', from_version: '4.4.1', legacy_table_mode: 'blog_prefix', seed_notification: false, subsite_context: false },
+			{ key: 'mig441-padded-clean', engine: 'mysql', layout: 'fresh', from_version: '4.4.1', legacy_table_mode: 'blog_prefix', seed_notification: false, subsite_context: false },
 			{ key: 'mig441-legacy-blogprefix', engine: 'mysql', layout: 'legacy', from_version: '4.4.1', legacy_table_mode: 'blog_prefix', seed_notification: true, subsite_context: false, expectNotificationsMigrated: true },
 			{ key: 'mig441-padded-blogprefix', engine: 'mysql', layout: 'fresh', from_version: '4.4.1', legacy_table_mode: 'blog_prefix', seed_notification: true, subsite_context: false, expectNotificationsMigrated: true },
 			{ key: 'mig441-padded-baseprefix-table', engine: 'mysql', layout: 'fresh', from_version: '4.4.1', legacy_table_mode: 'base_prefix', seed_notification: true, subsite_context: false, expectNotificationsMigrated: true },
@@ -324,7 +349,7 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 			const r = runProbe(env, { action: 'run_migration', from_version: p.from_version, legacy_table_mode: p.legacy_table_mode, seed_notification: p.seed_notification, subsite_context: p.subsite_context }, p.key);
 			const cls = classifyMigration(r, p);
 			report.migrations[p.key] = { ...r, ...cls, scenario: p, engine_version: env.eng.version };
-			log(`  ${p.key}: ${cls.classification} (failed=${cls.failed_checks.length}, unpadded wp_options queries=${r.unpadded_wp_options_query_count}, legacy_rows=${(r.migrated_rows_in_sitemeta || []).length}, cn ${r.cn_count_before}->${r.cn_count_after})`);
+			log(`  ${p.key}: ${cls.classification} (failed=${cls.failed_checks.length}, unpadded wp_options q during mig=${cls.unpadded_wp_options_queries_during_migration}, cn ${r.cn_count_before}->${r.cn_count_after})`);
 		}
 
 		// Non-1 network context check (network ID 5 with PRIMARY_NETWORK_ID=5, main blog ID != 5).

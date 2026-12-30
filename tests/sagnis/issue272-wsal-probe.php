@@ -244,6 +244,7 @@ try {
 		$GLOBALS['s272_capture_sql'] = true;
 		$GLOBALS['s272_sql_options_seen'] = array();
 		// Clear Abstract_Migration static stored_version cache so get_stored_version() reads our seeded version.
+		$GLOBALS['s272_sql_unpadded_options'] = array();
 		$rp_ver = new ReflectionProperty( 'WSAL\Utils\Abstract_Migration', 'stored_version' );
 		$rp_ver->setAccessible( true );
 		$rp_ver->setValue( '' );
@@ -294,9 +295,9 @@ try {
 		$GLOBALS['s272_out']['notification_options_queries'] = array_slice( array_unique( $notif_queries ), 0, 20 );
 
 		// Direct public API check: Settings_Helper::get_notifications_setting (unconditional base_prefix options query).
+		$GLOBALS['s272_sql_options_seen'] = array();
 		$GLOBALS['s272_capture_sql'] = true;
 		$wpdb->last_error = '';
-		$gn_before_err = $wpdb->last_error;
 		$gn_res = \WSAL\Helpers\Settings_Helper::get_notifications_setting( 'wsal_notification-' );
 		$gn_err = $wpdb->last_error;
 		$GLOBALS['s272_capture_sql'] = false;
