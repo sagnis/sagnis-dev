@@ -11,92 +11,44 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-/**
- * Registers the naming policy for an installation's persisted table layout.
- *
- * This callback also handles site 1 during the initial, single-site phase of
- * the installer. Site ID zero remains reserved for early bootstrap.
- *
- * @param int $width Minimum width of a site ID in a table prefix.
- */
-function sagnis_register_site_table_prefix( $width ) {
-	add_filter(
-		'wpdb_blog_prefix',
-		static function ( $prefix, $site_id, $base_prefix ) use ( $width ) {
-			if ( $site_id < 1 ) {
-				return $prefix;
-			}
-
-			return $base_prefix . str_pad( (string) $site_id, $width, '0', STR_PAD_LEFT ) . '_';
-		},
-		10,
-		3
-	);
-}
-
-/**
- * Reads the layout before touching any site-scoped table.
- *
- * The network metadata is also available on hosts such as Playground where
- * the installer may not be able to persist its generated config file.
- *
- * @return int Minimum width, or zero for the legacy layout.
- */
-function sagnis_get_site_table_width() {
-	global $wpdb;
-
-	if ( defined( 'SAGNIS_SITE_TABLE_WIDTH' ) ) {
-		return (int) SAGNIS_SITE_TABLE_WIDTH;
-	}
-
-	if ( ! isset( $wpdb ) || defined( 'MULTISITE' ) ) {
-		return 0;
-	}
-
-	$sitemeta = $wpdb->base_prefix . 'sitemeta';
-	$suppress = $wpdb->suppress_errors();
-	$width    = $wpdb->get_var(
-		$wpdb->prepare(
-			'SELECT meta_value FROM %i WHERE site_id = 1 AND meta_key = %s ORDER BY meta_id LIMIT 1',
-			$sitemeta,
-			'sagnis_site_table_width'
-		)
-	);
-	$wpdb->suppress_errors( $suppress );
-
-	return (int) $width;
-}
-
-/**
- * Rebinds site 1 before Core writes or reads its site-scoped tables.
- */
-function sagnis_bind_primary_site_tables() {
-	global $wpdb, $blog_id;
-
-	$blog_id = 1;
-	$wpdb->set_blog_id( $blog_id );
-}
-
-/**
- * Assigns network table names when Core started the request in single-site mode.
- */
-function sagnis_bind_network_tables() {
-	global $wpdb;
-
-	foreach ( $wpdb->tables( 'ms_global' ) as $table => $prefixed_table ) {
-		$wpdb->$table = $prefixed_table;
-	}
-}
+require_once __DIR__ . '/ms-layout.php';
 
 /**
  * Chooses and records a layout before WordPress creates the first site.
  */
 function sagnis_prepare_site_table_layout() {
+	static $sagnis_preparing = false;
+
 	global $wpdb;
 
-	if ( is_multisite() || defined( 'SAGNIS_SITE_TABLE_WIDTH' ) || is_blog_installed() ) {
+	if ( $sagnis_preparing || is_multisite() || defined( 'SAGNIS_SITE_TABLE_WIDTH' ) || is_blog_installed() ) {
 		return;
 	}
+
+	// Early bootstrap runs during wp-settings.php before admin schema/upgrade
+	// helpers are loaded. Require them conditionally so unit tests can provide
+	// their own dbDelta/wp_get_db_schema stubs.
+	if ( ! function_exists( 'dbDelta' ) || ! function_exists( 'wp_get_db_schema' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/schema.php';
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+	}
+
+	// Another preparatory call already persisted the layout width: adopt it
+	// without inserting duplicate sitemeta rows or rewriting existing tables.
+	$existing_width = sagnis_get_site_table_width();
+	if ( $existing_width > 0 ) {
+		if ( ! defined( 'SAGNIS_SITE_TABLE_WIDTH' ) ) {
+			define( 'SAGNIS_SITE_TABLE_WIDTH', $existing_width );
+		}
+		sagnis_register_site_table_prefix( $existing_width );
+		sagnis_bind_primary_site_tables();
+		if ( function_exists( 'wp_roles' ) ) {
+			wp_roles()->for_site( 1 );
+		}
+		return;
+	}
+
+	$sagnis_preparing = true;
 
 	/*
 	 * Reserve space for the suffix and its separator within MySQL's
@@ -140,31 +92,29 @@ function sagnis_prepare_site_table_layout() {
 	if ( function_exists( 'wp_roles' ) ) {
 		wp_roles()->for_site( 1 );
 	}
+	$sagnis_preparing = false;
 }
 
-/**
- * Restores multisite constants for a freshly-created Sagnis network.
- *
- * Playground keeps wp-config.php in its virtual filesystem, so a generated
- * config file is not necessarily visible through the mounted package. The
- * database marker lets the early Sagnis bootstrap restore the same constants
- * before wp-settings.php enters its multisite initialization branch.
- */
 /**
  * Multisite get_option() ignores WP_HOME/WP_SITEURL constants unlike single-site.
  * On Playground, HTTP requests define these constants to the public scoped URL
  * while DB options may hold internal loopback URLs from install/runPHP. Honor the
  * constants on Multisite requests so site, admin, and asset URLs stay on the public URL.
  */
+function sagnis_multisite_constant_blog_is_main() {
+	$blog_id = function_exists( 'get_current_blog_id' ) ? (int) get_current_blog_id() : (int) ( $GLOBALS['blog_id'] ?? 1 );
+	return $blog_id <= 1;
+}
+
 function sagnis_multisite_constant_home_option( $pre ) {
-	if ( is_multisite() && defined( 'WP_HOME' ) && is_string( WP_HOME ) && '' !== WP_HOME ) {
+	if ( is_multisite() && sagnis_multisite_constant_blog_is_main() && defined( 'WP_HOME' ) && is_string( WP_HOME ) && '' !== WP_HOME ) {
 		return untrailingslashit( WP_HOME );
 	}
 	return $pre;
 }
 
 function sagnis_multisite_constant_siteurl_option( $pre ) {
-	if ( is_multisite() && defined( 'WP_SITEURL' ) && is_string( WP_SITEURL ) && '' !== WP_SITEURL ) {
+	if ( is_multisite() && sagnis_multisite_constant_blog_is_main() && defined( 'WP_SITEURL' ) && is_string( WP_SITEURL ) && '' !== WP_SITEURL ) {
 		return untrailingslashit( WP_SITEURL );
 	}
 	return $pre;
@@ -172,66 +122,24 @@ function sagnis_multisite_constant_siteurl_option( $pre ) {
 add_filter( 'pre_option_home', 'sagnis_multisite_constant_home_option', 1 );
 add_filter( 'pre_option_siteurl', 'sagnis_multisite_constant_siteurl_option', 1 );
 
-function sagnis_bootstrap_multisite_constants() {
-	global $wpdb;
-
+/**
+ * Runs layout preparation on fresh WP_INSTALLING bootstraps before wp-load.php
+ * returns to install.php or a direct caller invokes wp_install(). Hooked at
+ * plugins_loaded so l10n.php and core classes are loaded (admin includes need
+ * get_locale()) while no site tables have been created yet.
+ */
+function sagnis_prepare_layout_on_installing_bootstrap() {
 	if (
-		defined( 'MULTISITE' )
-		|| ( defined( 'SHORTINIT' ) && SHORTINIT )
-		|| ( defined( 'WP_INSTALLING' ) && WP_INSTALLING )
-		|| ! isset( $wpdb )
-		|| ! method_exists( $wpdb, 'suppress_errors' )
+		defined( 'WP_INSTALLING' ) && WP_INSTALLING
+		&& ! defined( 'SAGNIS_SITE_TABLE_WIDTH' )
+		&& ! is_multisite()
+		&& function_exists( 'is_blog_installed' ) && ! is_blog_installed()
+		&& 0 === sagnis_get_site_table_width()
 	) {
-		return;
+		sagnis_prepare_site_table_layout();
 	}
-
-	// Network population is deliberately left to post-load hooks (install or
-	// init) where $wp_rewrite and core classes are initialized. Early bootstrap
-	// only restores constants for a network that is already recorded. Read the
-	// marker silently so an unready options table never prints SQL errors during
-	// Playground's boot-time database connection checks.
-	$suppress = $wpdb->suppress_errors( true );
-	$raw      = $wpdb->get_var(
-		$wpdb->prepare(
-			"SELECT option_value FROM $wpdb->options WHERE option_name = %s LIMIT 1",
-			'sagnis_multisite_network'
-		)
-	);
-	$last_error = $wpdb->last_error;
-	$wpdb->suppress_errors( $suppress );
-	if ( $last_error ) {
-		return;
-	}
-	$network = $raw ? maybe_unserialize( $raw ) : false;
-	if ( ! is_array( $network ) || empty( $network['domain'] ) || empty( $network['path'] ) ) {
-		return;
-	}
-
-	sagnis_bind_network_tables();
-	define( 'WP_ALLOW_MULTISITE', true );
-	define( 'MULTISITE', true );
-	define( 'SUBDOMAIN_INSTALL', false );
-	define( 'DOMAIN_CURRENT_SITE', $network['domain'] );
-	define( 'PATH_CURRENT_SITE', $network['path'] );
-	define( 'SITE_ID_CURRENT_SITE', 1 );
-	define( 'BLOG_ID_CURRENT_SITE', 1 );
 }
-
-// This runs before wp-settings.php initializes its multisite branch.
-if ( ( $sagnis_site_table_width = sagnis_get_site_table_width() ) > 0 ) {
-	if ( ! defined( 'SAGNIS_SITE_TABLE_WIDTH' ) ) {
-		define( 'SAGNIS_SITE_TABLE_WIDTH', $sagnis_site_table_width );
-	}
-	sagnis_register_site_table_prefix( $sagnis_site_table_width );
-	if ( ! is_multisite() ) {
-		sagnis_bind_primary_site_tables();
-	}
-	sagnis_bootstrap_multisite_constants();
-}
-if ( function_exists( 'is_multisite' ) && ! is_multisite() ) {
-	sagnis_bootstrap_multisite_constants();
-}
-unset( $sagnis_site_table_width );
+add_action( 'plugins_loaded', 'sagnis_prepare_layout_on_installing_bootstrap', 1 );
 
 require_once __DIR__ . '/i18n.php';
 
@@ -622,16 +530,34 @@ function sagnis_initialize_multisite_on_install( $user, $allow_sqlite = false ) 
 		$config_constants .= sprintf( "define( 'SAGNIS_SITE_TABLE_WIDTH', %d );\n", SAGNIS_SITE_TABLE_WIDTH );
 	}
 
-	$marker = "/* That's all, stop editing! Happy publishing. */";
-	if ( false !== strpos( $config, $marker ) ) {
-		$config = str_replace( $marker, $config_constants . "\n" . $marker, $config );
-	} else {
-		$config .= $config_constants;
-	}
+	$config = sagnis_insert_multisite_config_constants( $config, $config_constants );
 
 	// Persistence on Playground is backed by the database marker above when
 	// wp-config.php lives only in a worker's virtual filesystem.
 	file_put_contents( $config_path, $config );
+}
+
+/**
+ * Inserts Multisite constants into wp-config.php before wp-settings.php loads.
+ *
+ * Uses the stop-editing marker when present; otherwise inserts before the
+ * wp-settings.php require/include line so constants are never appended after
+ * WordPress has already bootstrapped (#305).
+ *
+ * @param string $config    Current wp-config.php contents.
+ * @param string $constants Multisite constant definitions block.
+ * @return string
+ */
+function sagnis_insert_multisite_config_constants( $config, $constants ) {
+	$marker = "/* That's all, stop editing! Happy publishing. */";
+	if ( false !== strpos( $config, $marker ) ) {
+		return str_replace( $marker, $constants . "\n" . $marker, $config );
+	}
+	if ( preg_match( '/^[ \t]*(?:require_once|require|include_once|include)\b[^\r\n]*wp-settings\.php[^\r\n]*$/m', $config, $m, PREG_OFFSET_CAPTURE ) ) {
+		$pos = $m[0][1];
+		return substr( $config, 0, $pos ) . rtrim( $constants, "\n" ) . "\n\n" . substr( $config, $pos );
+	}
+	return $config . $constants;
 }
 
 add_filter( 'gettext', 'sagnis_filter_installer_gettext', 10, 2 );

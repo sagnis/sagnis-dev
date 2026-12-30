@@ -9,6 +9,61 @@ immutable builds on the same Sagnis version train.
 Changes intended for the next Alpha build belong here until that build is
 published. Move them into a dated build section before release.
 
+## Alpha 9 build on the 1.0.0 train (2026-12-30, build ID assigned at release time)
+
+### Added
+
+- Added a repeatable native MySQL/MariaDB verification matrix for padded and
+  legacy layouts with HyperDB, LudicrousDB, and Query Monitor drop-in checks
+  (`tests/sagnis/issue228-native-matrix.mjs` plus the `native-db-matrix.yml`
+  workflow) (#228).
+- Network Admin Add Site now provides editable Domain and Path inputs with
+  network-derived defaults, full domain/custom path support, pre-write
+  validation, duplicate/reserved path checks, and form error messages instead
+  of fixed single-label prefixes (#278).
+- Added the `sagnis.plugin_activation.disable_single_on_network` filter (default
+  `true`) allowing integrations to preserve native WordPress activation-scope
+  semantics for a plugin's network activation cleanup, with safe cancellation
+  of pending state (#263).
+
+
+- Site-table leading-zero width is enforced as a minimum width with pre-write
+  64-character table-identifier preflight before any site or table writes, an
+  Add Site preflight warning, and a filterable Site Health identifier-headroom
+  check (5% threshold by default) (#252).
+
+### Fixed
+
+- Insert persisted Multisite constants before the `wp-settings.php` require
+  line in custom `wp-config.php` files that omit the stop-editing comment,
+  rather than appending them after WordPress bootstrap (#305).
+- Rebuild a default object cache that a database drop-in (such as LudicrousDB)
+  started during DB connection before Multisite constants were restored,
+  and wire `multisite-membership.php` into runtime bootstrap (#300, #301).
+- Resolve the `is_user_member_of_blog()` capability meta key through the site
+  prefix filter so membership checks match padded `*_capabilities` keys
+  instead of unpadded `base_prefix` keys (#301).
+- Restore persisted Multisite constants before `wp_start_object_cache()` on
+  fresh Sagnis networks so `WP_Object_Cache` and object-cache drop-ins apply
+  per-site cache prefixes (fixes cross-site `get_option()` leakage after
+  `switch_to_blog()`) (#300).
+- Scoped the Multisite `WP_HOME`/`WP_SITEURL` option filter to the main site so
+  subsites use their own configured domain/path options (#278).
+- Programmatic `WP_INSTALLING` installs with drop-in replacement `wp_install()`
+  implementations now prepare and persist the padded Multisite table layout on
+  `plugins_loaded` before tables are created, without altering existing
+  databases (#231).
+
+- Updated the plugin and drop-in compatibility matrix from native MySQL/MariaDB,
+  PostgreSQL 16, SQLite, and live ePHPm runtime verification (#232, #234, #235,
+  #229): documents verified-compatible paths (standard W3 Total Cache DB cache,
+  SQLite Database Integration 3.2.1, ePHPm db-wordpress on ePHPm runtime, and
+  FluxDB on MySQL/MariaDB) alongside confirmed blocking limitations (All-in-One
+  WP Migration, WPvivid restore, WP SQLite DB site deletion, and PostgreSQL
+  backend fresh install) and unsupported paid/MSSQL boundaries. Width-migration
+  design plan recorded separately without changing live network layouts (#253).
+
+
 ## 1.0.0-build.20261229021425 — 2026-12-29
 
 ### Fixed

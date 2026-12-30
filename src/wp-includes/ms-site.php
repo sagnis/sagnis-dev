@@ -65,6 +65,20 @@ function wp_insert_site( array $data ) {
 		return $prepared_data;
 	}
 
+	/**
+	 * Filters pre-insert validation for a new site before any database writes.
+	 *
+	 * Runs before the site row is inserted into wp_blogs and before site tables
+	 * are created. Returning a WP_Error aborts site creation with zero partial state.
+	 *
+	 * @param mixed $pre          Short-circuit value: null to proceed, or WP_Error to abort.
+	 * @param array $prepared_data Prepared site data for wp_blogs.
+	 */
+	$pre_insert_site = apply_filters( 'pre_wp_insert_site', null, $prepared_data );
+	if ( is_wp_error( $pre_insert_site ) ) {
+		return $pre_insert_site;
+	}
+
 	if ( false === $wpdb->insert( $wpdb->blogs, $prepared_data ) ) {
 		return new WP_Error( 'db_insert_error', __( 'Could not insert site into the database.' ), $wpdb->last_error );
 	}
