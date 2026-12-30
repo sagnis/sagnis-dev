@@ -72,6 +72,14 @@ function t6d_assert( $cond, $message ) {
 
 function add_filter( $tag, $cb, $p = 10, $a = 1 ) { $GLOBALS['filters'][ $tag ][] = compact( 'cb', 'p', 'a' ); return true; }
 function add_action( $tag, $cb, $p = 10, $a = 1 ) { $GLOBALS['actions'][ $tag ][] = compact( 'cb', 'p', 'a' ); return true; }
+function remove_action( $tag, $cb, $p = 10 ) {
+	if ( ! isset( $GLOBALS['actions'][ $tag ] ) ) { return true; }
+	foreach ( $GLOBALS['actions'][ $tag ] as $idx => $h ) {
+		if ( $h['cb'] === $cb && (int) $h['p'] === (int) $p ) { unset( $GLOBALS['actions'][ $tag ][ $idx ] ); }
+	}
+	$GLOBALS['actions'][ $tag ] = array_values( $GLOBALS['actions'][ $tag ] );
+	return true;
+}
 function remove_filter( $tag, $cb, $p = 10 ) {
 	if ( ! isset( $GLOBALS['filters'][ $tag ] ) ) { return true; }
 	foreach ( $GLOBALS['filters'][ $tag ] as $idx => $h ) {
@@ -863,6 +871,65 @@ $allow_y_res = sagnis_resolve_signed_upgrade_target( array( 'mode' => 'rollback'
 $GLOBALS['t6d_last_debug'] = $allow_y_res;
 t6d_assert( is_array( $allow_y_res ), 'sagnis.allow_yanked_rollback filter allows yanked rollback override explicitly' );
 remove_filter( 'sagnis.allow_yanked_rollback', $allow_y_cb );
+
+// #330 L4: bare-base yank entry yanks pre-stable rollback builds of that base.
+$p_bare_yank_rb = $pointer_now;
+$p_bare_yank_rb['yanked_builds'] = array( (string) $m_rb['version'] );
+t6d_serve_channel( $m_rb, $p_bare_yank_rb, $base_zip );
+$bare_yank_rb_res = sagnis_resolve_signed_upgrade_target( array( 'mode' => 'rollback', 'artifact_version' => $m_rb['artifact_version'] ) );
+$GLOBALS['t6d_last_debug'] = $bare_yank_rb_res;
+t6d_assert( is_wp_error( $bare_yank_rb_res ) && 'sagnis_rollback_target_yanked' === $bare_yank_rb_res->get_error_code(), 'bare-base yanked_builds entry blocks rollback of pre-stable build' );
+
+// #330 L3: minimum_safe_version enforced on rollback by default with explicit filter override.
+$p_min_rb = $pointer_now;
+$p_min_rb['yanked_builds'] = array();
+$p_min_rb['minimum_safe_version'] = '1.0.1';
+t6d_serve_channel( $m_rb, $p_min_rb, $base_zip );
+$min_rb_res = sagnis_resolve_signed_upgrade_target( array( 'mode' => 'rollback', 'artifact_version' => $m_rb['artifact_version'] ) );
+$GLOBALS['t6d_last_debug'] = $min_rb_res;
+t6d_assert( is_wp_error( $min_rb_res ) && 'sagnis_rollback_target_below_minimum_safe' === $min_rb_res->get_error_code(), 'rollback to build below minimum_safe_version refused by default' );
+$allow_min_rb_cb = static function () { return true; };
+add_filter( 'sagnis.allow_below_minimum_safe_rollback', $allow_min_rb_cb );
+$min_rb_allowed = sagnis_resolve_signed_upgrade_target( array( 'mode' => 'rollback', 'artifact_version' => $m_rb['artifact_version'] ) );
+$GLOBALS['t6d_last_debug'] = $min_rb_allowed;
+t6d_assert( is_array( $min_rb_allowed ) && 'rollback' === $min_rb_allowed['mode'], 'sagnis.allow_below_minimum_safe_rollback filter explicitly overrides floor on rollback' );
+remove_filter( 'sagnis.allow_below_minimum_safe_rollback', $allow_min_rb_cb );
+
+// #330 L1/L2: package staging passes limit_response_size and enforces HTTPS-only redirect hops (hooks cleaned up).
+if ( ! class_exists( 'WpOrg\\Requests\\Exception' ) ) { require_once dirname( __DIR__, 2 ) . '/src/wp-includes/Requests/src/Exception.php'; }
+$serve_stg = static function ( $url ) use ( $m_rb, $base_zip ) {
+	if ( $url === $m_rb['package_url'] ) {
+		return http_raw_response( $base_zip, 200 );
+	}
+	return http_raw_response( '{}', 404 );
+};
+$GLOBALS['http_handler'] = $serve_stg;
+$GLOBALS['http_calls'] = array();
+$stg_ok = sagnis_stage_verified_package( $m_rb );
+$GLOBALS['t6d_last_debug'] = $stg_ok;
+t6d_assert( is_array( $stg_ok ) && isset( $stg_ok['dir'] ), 'staging fixture package downloads cleanly for size-cap check' );
+if ( is_array( $stg_ok ) && isset( $stg_ok['dir'] ) ) { sagnis_core_upgrade_remove_dir( $stg_ok['dir'] ); }
+$pkg_http_args = array();
+foreach ( $GLOBALS['http_calls'] as $c ) { if ( str_ends_with( $c['url'], '.zip' ) ) { $pkg_http_args = $c['args']; } }
+t6d_assert( (int) ( $pkg_http_args['limit_response_size'] ?? 0 ) === (int) $m_rb['size'] + 1, 'package streaming request passes limit_response_size of signed size + 1' );
+
+$redirect_test_state = array( 'https_blocked' => false, 'hook_present_during' => false );
+$GLOBALS['http_handler'] = static function ( $url, $args ) use ( &$redirect_test_state ) {
+	if ( str_ends_with( $url, '.zip' ) ) {
+		$cbs = $GLOBALS['actions']['requests-before_redirect'] ?? array();
+		$redirect_test_state['hook_present_during'] = count( $cbs ) > 0;
+		try {
+			foreach ( $cbs as $h ) { call_user_func( $h['cb'], 'http://github.com/insecure-download.zip' ); }
+		} catch ( WpOrg\Requests\Exception $e ) {
+			$redirect_test_state['https_blocked'] = true;
+		}
+	}
+	return http_raw_response( '{}', 404 );
+};
+$GLOBALS['http_calls'] = array();
+$stg_redir = sagnis_stage_verified_package( $m_rb );
+t6d_assert( is_wp_error( $stg_redir ) && $redirect_test_state['hook_present_during'] && $redirect_test_state['https_blocked'], 'package redirect guard blocks HTTP downgrade hop and fails download safely' );
+t6d_assert( empty( $GLOBALS['actions']['requests-before_redirect'] ), 'package redirect guard hook removed in finally after staging attempt' );
 
 // Rollback DB == current succeeds and never calls wp_upgrade downgrade when T_db == C.
 update_option( 'db_version', 64486, false );

@@ -228,17 +228,36 @@ function sagnis_update_client_http_get( $url, $etag = '' ) {
 		}
 	}
 
-	$response = wp_remote_get(
-		$url,
-		array(
-			'method'             => 'GET',
-			'timeout'            => $timeout,
-			'redirection'        => 2,
-			'blocking'           => true,
-			'reject_unsafe_urls' => true,
-			'headers'            => $headers,
-		)
-	);
+	$max_bytes = defined( 'SAGNIS_UPDATE_MAX_MANIFEST_BYTES' ) ? SAGNIS_UPDATE_MAX_MANIFEST_BYTES : 65536;
+	// Redirect hops must also pass the Sagnis fetchable URL allowlist (never leave allowlist or downgrade to HTTP).
+	$redirect_guard = static function ( $location ) {
+		if ( ! sagnis_update_client_is_fetchable_url( (string) $location ) ) {
+			throw new WpOrg\Requests\Exception( 'Redirect target failed Sagnis update URL validation.', 'sagnis_update_redirect_blocked' );
+		}
+	};
+	$hook_added = function_exists( 'add_action' );
+	if ( $hook_added ) {
+		add_action( 'requests-before_redirect', $redirect_guard, 10, 1 );
+	}
+
+	try {
+		$response = wp_remote_get(
+			$url,
+			array(
+				'method'             => 'GET',
+				'timeout'            => $timeout,
+				'redirection'        => 2,
+				'blocking'           => true,
+				'reject_unsafe_urls' => true,
+				'limit_response_size' => $max_bytes + 1,
+				'headers'            => $headers,
+			)
+		);
+	} finally {
+		if ( $hook_added && function_exists( 'remove_action' ) ) {
+			remove_action( 'requests-before_redirect', $redirect_guard, 10 );
+		}
+	}
 	if ( ( function_exists( 'is_wp_error' ) && is_wp_error( $response ) ) || ! is_array( $response ) ) {
 		return $fail( 'transport_error' );
 	}
@@ -253,7 +272,6 @@ function sagnis_update_client_http_get( $url, $etag = '' ) {
 	if ( 200 !== $code ) {
 		return $fail( 'http_' . $code, $code );
 	}
-	$max_bytes = defined( 'SAGNIS_UPDATE_MAX_MANIFEST_BYTES' ) ? SAGNIS_UPDATE_MAX_MANIFEST_BYTES : 65536;
 	if ( '' === $body || strlen( $body ) > $max_bytes ) {
 		return $fail( 'empty_or_oversize_body', $code );
 	}
@@ -411,14 +429,14 @@ function sagnis_update_client_evaluate_candidate( $manifest, $pointer, $channel,
 		$min_safe_seq_ok  = (int) $pointer['minimum_safe_sequence'] <= (int) $pointer['sequence'];
 		$yanked           = is_array( $pointer['yanked_builds'] ?? null ) ? $pointer['yanked_builds'] : array();
 		$artifact         = (string) ( $manifest['artifact_version'] ?? '' );
-		$candidate_yanked = in_array( $artifact, $yanked, true );
+		$candidate_yanked = sagnis_update_is_yanked_in_list( $artifact, (string) ( $manifest['version'] ?? '' ), $yanked );
 		$min_version      = isset( $pointer['minimum_safe_version'] ) && is_string( $pointer['minimum_safe_version'] ) && '' !== $pointer['minimum_safe_version'] ? $pointer['minimum_safe_version'] : null;
 		$min_ver_ok       = null === $min_version || ! version_compare( $target_base, $min_version, '<' );
 
 		$inst_artifact = (string) ( $installed_meta['artifact_version'] ?? '' );
 		$inst_bid      = (string) ( $installed_meta['build_id'] ?? '' );
 		$inst_full     = ctype_digit( $inst_bid ) ? $installed_base . '-build.' . $inst_bid : '';
-		$installed_yanked = ( '' !== $inst_artifact && in_array( $inst_artifact, $yanked, true ) ) || ( '' !== $inst_full && in_array( $inst_full, $yanked, true ) );
+		$installed_yanked = sagnis_update_is_yanked_in_list( $inst_artifact, $installed_base, $yanked ) || ( '' !== $inst_full && in_array( $inst_full, $yanked, true ) );
 		$installed_below_min = null !== $min_version && sagnis_update_is_base_version( $installed_base ) && version_compare( $installed_base, $min_version, '<' );
 	}
 
