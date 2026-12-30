@@ -286,6 +286,7 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 		if (fs.existsSync(resultFile)) {
 			try { res = JSON.parse(fs.readFileSync(resultFile, 'utf8')); } catch (e) { res = { result_parse_error: e.message }; }
 		}
+		res.exited_before_json = !!res.exited_without_normal_return;
 		res._child_exit = r.status;
 		res._child_signal = r.signal || null;
 		res._child_stdout_tail = String(r.stdout || '').slice(-2000);

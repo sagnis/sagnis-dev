@@ -70,7 +70,7 @@ require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader-skins.php';
 @ini_set( 'max_execution_time', '0' );
 
 try {
-	global $updraftplus, $wpdb;
+	global $updraftplus, $updraftplus_restorer, $wpdb;
 	$payload = json_decode( (string) file_get_contents( getenv( 'S246_PAYLOAD' ) ), true );
 	$set     = isset( $payload['backup_set'] ) ? $payload['backup_set'] : array();
 
@@ -102,9 +102,9 @@ try {
 	if ( ! class_exists( 'Updraft_Restorer' ) ) {
 		updraft_try_include_file( 'restorer.php', 'include_once' );
 	}
-	$skin = class_exists( 'WP_Upgrader_Skin' ) ? new WP_Upgrader_Skin() : null;
-	$restorer = new Updraft_Restorer( $skin, $set, false, $restore_options );
-	$GLOBALS['updraft_restorer'] = $restorer;
+	// Exact match to admin.php restore_backup() (line ~6203): global $updraftplus_restorer is read by migrator-lite.php.
+	$updraftplus_restorer = new Updraft_Restorer( new Updraft_Restorer_Skin(), $set, false, $restore_options );
+	$restorer = $updraftplus_restorer;
 
 	$GLOBALS['s246_extra_state'] = array( 'copied_files' => $copied, 'restore_options' => $restore_options, 'stage' => 'before_perform_restore' );
 
