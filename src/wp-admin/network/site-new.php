@@ -95,32 +95,7 @@ if ( ! empty( $messages ) ) {
 <form method="post" enctype="multipart/form-data" action="<?php echo esc_url( network_admin_url( 'site-new.php?action=add-site' ) ); ?>" novalidate="novalidate">
 <?php wp_nonce_field( 'add-blog', '_wpnonce_add-blog' ); ?>
 	<table class="form-table" role="presentation">
-		<tr class="form-field form-required">
-			<th scope="row">
-				<label for="site-address">
-					<?php _e( 'Domain' ); echo ' ' . wp_required_field_indicator(); ?>
-				</label>
-			</th>
-			<td>
-				<input name="blog[domain]" type="text" class="regular-text code" id="site-address" value="<?php echo esc_attr( $sagnis_site_form_values['domain'] ); ?>" aria-describedby="site-address-desc" autocapitalize="none" autocorrect="off" required />
-				<p class="description" id="site-address-desc">
-					<?php _e( 'Enter the full domain (e.g. blog.example.com or 127.0.0.1:8080) without http:// or https://. Defaults to the network domain and can be customized.' ); ?>
-				</p>
-			</td>
-		</tr>
-		<tr class="form-field form-required">
-			<th scope="row">
-				<label for="site-path">
-					<?php _e( 'Path' ); echo ' ' . wp_required_field_indicator(); ?>
-				</label>
-			</th>
-			<td>
-				<input name="blog[path]" type="text" class="regular-text code" id="site-path" value="<?php echo esc_attr( $sagnis_site_form_values['path'] ); ?>" aria-describedby="site-path-desc" autocapitalize="none" autocorrect="off" required />
-				<p class="description" id="site-path-desc">
-					<?php _e( 'Enter a site path such as / or /site/. Paths are normalized with leading and trailing slashes. Reserved network and admin paths cannot be used.' ); ?>
-				</p>
-			</td>
-		</tr>
+<?php sagnis_render_new_site_address_fields( $sagnis_site_form_values ); ?>
 		<tr class="form-field form-required">
 			<th scope="row">
 				<label for="site-title">

@@ -1,7 +1,9 @@
 # Plugin and drop-in compatibility
 
 This list tracks known Sagnis compatibility issues and documented WordPress
-Multisite restrictions. It is not a list of tested or certified plugins.
+Multisite restrictions. Inclusion in this matrix is not a Sagnis certification;
+formal, version-scoped Sagnis Verified Compatibility reports and badge usage terms
+are published separately in [docs/certifications/](certifications/).
 An unlisted plugin may still need testing.
 
 ## A. Sagnis compatibility issues

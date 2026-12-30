@@ -821,9 +821,20 @@ function sagnis_resolve_signed_upgrade_target( $target_spec, $context = array() 
 	} else {
 		$full_id  = $manifest['version'] . '-build.' . $manifest['build_id'];
 		$yanked   = is_array( $pointer['yanked_builds'] ?? null ) ? $pointer['yanked_builds'] : array();
-		$is_yanked = in_array( $artifact, $yanked, true ) || in_array( $full_id, $yanked, true );
+		$is_yanked = sagnis_update_is_yanked_in_list( $artifact, (string) $manifest['version'], $yanked ) || in_array( $full_id, $yanked, true );
 		if ( $is_yanked && ! (bool) apply_filters( 'sagnis.allow_yanked_rollback', false, $manifest, $pointer ) ) {
 			return sagnis_update_error( 'sagnis_rollback_target_yanked', __( 'The selected build has been yanked on this channel and cannot be installed for rollback.', 'sagnis-admin' ) );
+		}
+		$min_safe = isset( $pointer['minimum_safe_version'] ) && is_string( $pointer['minimum_safe_version'] ) ? trim( $pointer['minimum_safe_version'] ) : '';
+		if ( '' !== $min_safe && version_compare( (string) $manifest['version'], $min_safe, '<' ) && ! (bool) apply_filters( 'sagnis.allow_below_minimum_safe_rollback', false, $manifest, $pointer, $min_safe ) ) {
+			return sagnis_update_error(
+				'sagnis_rollback_target_below_minimum_safe',
+				sprintf(
+					/* translators: %s: minimum safe base version from signed channel policy. */
+					__( 'The selected build is below the channel minimum safe version (%s) and cannot be installed for rollback.', 'sagnis-admin' ),
+					$min_safe
+				)
+			);
 		}
 	}
 
@@ -950,6 +961,16 @@ function sagnis_stage_verified_package( $manifest ) {
 	@chmod( $file, 0600 );
 
 	$outcome = null;
+	// Redirect hops for GitHub release assets must stay on HTTPS (never downgrade to cleartext HTTP).
+	$redirect_guard = static function ( $location ) {
+		if ( 0 !== stripos( (string) $location, 'https://' ) ) {
+			throw new WpOrg\Requests\Exception( 'Package download redirects must use HTTPS.', 'sagnis_package_redirect_insecure' );
+		}
+	};
+	$hook_added = function_exists( 'add_action' );
+	if ( $hook_added ) {
+		add_action( 'requests-before_redirect', $redirect_guard, 10, 1 );
+	}
 	try {
 		$response = wp_remote_get(
 			$package_url,
@@ -960,6 +981,7 @@ function sagnis_stage_verified_package( $manifest ) {
 				'filename'           => $file,
 				'redirection'        => 3,
 				'reject_unsafe_urls' => true,
+				'limit_response_size' => max( 1, (int) ( $manifest['size'] ?? 0 ) ) + 1,
 				'blocking'           => true,
 				'headers'            => array(
 					'User-Agent' => 'SagnisCoreUpgrade/' . (string) $manifest['version'],
@@ -982,6 +1004,10 @@ function sagnis_stage_verified_package( $manifest ) {
 		}
 	} catch ( Throwable $e ) {
 		$outcome = sagnis_update_error( 'sagnis_package_download_failed', __( 'Package download failed before unpacking. No files were changed.', 'sagnis-admin' ) );
+	} finally {
+		if ( $hook_added && function_exists( 'remove_action' ) ) {
+			remove_action( 'requests-before_redirect', $redirect_guard, 10 );
+		}
 	}
 
 	if ( is_wp_error( $outcome ) ) {

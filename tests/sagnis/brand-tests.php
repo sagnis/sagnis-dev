@@ -670,6 +670,18 @@ foreach ( glob( dirname( ABSPATH ) . '/patches/core/*.patch' ) ?: array() as $pa
 	__test_assert( 0 === $patch_hits, 'No added sagnis_* custom hook tag in patch ' . basename( $patch_file ) );
 }
 
+// #332 Patches table parity: every patches/core/*.patch is listed in patches/README.md and none missing.
+$patch_readme   = (string) file_get_contents( dirname( ABSPATH ) . '/patches/README.md' );
+$table_section  = substr( $patch_readme, strpos( $patch_readme, '## Patches' ), strpos( $patch_readme, '## Commands' ) - strpos( $patch_readme, '## Patches' ) );
+$patch_files    = array_map( 'basename', glob( dirname( ABSPATH ) . '/patches/core/*.patch' ) ?: array() );
+foreach ( $patch_files as $patch_basename ) {
+	__test_assert( false !== strpos( $table_section, '`' . $patch_basename . '`' ), 'Patch ' . $patch_basename . ' is documented in patches/README.md table' );
+}
+preg_match_all( '/`([0-9]{4}-[^`]+\.patch)`/', $table_section, $readme_refs );
+foreach ( array_unique( $readme_refs[1] ?? array() ) as $listed_patch ) {
+	__test_assert( in_array( $listed_patch, $patch_files, true ), 'Listed patch ' . $listed_patch . ' exists in patches/core/' );
+}
+
 // Zero bundled plugins guard (#61): Gruntfile, package.sh, and CI must exclude Akismet and ship only index.php.
 $repo_root = dirname( ABSPATH );
 $grunt_src = (string) file_get_contents( $repo_root . '/Gruntfile.js' );

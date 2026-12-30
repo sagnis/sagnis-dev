@@ -154,13 +154,13 @@ diff --git a/src/wp-admin/options.php b/src/wp-admin/options.php
 index 8f065f6..fb7cc1f 100644
 --- a/src/wp-admin/options.php
 +++ b/src/wp-admin/options.php
-@@ -200,7 +200,6 @@ if ( ! is_multisite() ) {
+@@ -200,7 +200,3 @@ if ( ! is_multisite() ) {
  	$allowed_options['general'][] = 'default_role';
  
- 	if ( '1' === get_option( 'blog_public' ) ) {
+-	if ( '1' === get_option( 'blog_public' ) ) {
 -		$allowed_options['writing'][] = 'ping_sites';
- 	}
- 
+-	}
+-
  	$allowed_options['media'][] = 'uploads_use_yearmonth_folders';
 diff --git a/src/wp-includes/comment.php b/src/wp-includes/comment.php
 index 6a1641c..89ae4a1 100644

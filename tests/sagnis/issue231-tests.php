@@ -118,12 +118,25 @@ if ( '' !== $mode ) {
 	$before_hook_inserts  = count( $GLOBALS['test_sitemeta_inserts'] );
 	$before_hook_prefix   = $wpdb->prefix;
 
+	$GLOBALS['test_before_schema_actions'] = 0;
+	add_action(
+		'sagnis.before_install_schema',
+		static function () {
+			++$GLOBALS['test_before_schema_actions'];
+		},
+		9999
+	);
+
 	// Simulate wp-settings.php firing plugins_loaded (still before wp-load returns).
 	do_action( 'plugins_loaded' );
+	$after_bootstrap_before_schema_actions = $GLOBALS['test_before_schema_actions'];
 
 	// Calling again after the hook must be a complete no-op.
 	sagnis_prepare_site_table_layout();
 	sagnis_prepare_site_table_layout();
+	sagnis_run_before_install_schema_once();
+	sagnis_run_before_install_schema_once();
+	do_action( 'wp_before_install_schema' );
 
 	echo json_encode(
 		array(
@@ -136,6 +149,11 @@ if ( '' !== $mode ) {
 			'before_hook_dbdelta' => $before_hook_dbdelta,
 			'before_hook_inserts' => $before_hook_inserts,
 			'before_hook_prefix'  => $before_hook_prefix,
+			'before_schema_after_bootstrap' => $after_bootstrap_before_schema_actions,
+			'before_schema_after_repeat'    => $GLOBALS['test_before_schema_actions'],
+			'multisite_wrapper_hook_priority' => has_action( 'wp_install', 'sagnis_initialize_multisite_from_wp_install' ),
+			'multisite_wrapper_exists'         => function_exists( 'sagnis_initialize_multisite_from_wp_install' ),
+			'old_multisite_direct_hook_absent' => false === has_action( 'wp_install', 'sagnis_initialize_multisite_on_install' ),
 		)
 	);
 	exit( 0 );
@@ -166,10 +184,13 @@ $check( 'test_00001_' === $fresh['prefix'] && 'test_00001_' === $fresh['blog1'],
 $check( 'test_00002_' === $fresh['blog2'], 'Site 2 resolves to padded test_00002_ through prefix filter' );
 $check( 1 === $fresh['dbdelta_count'] && 1 === $fresh['inserts_count'], 'Fresh layout preparation is idempotent: one dbDelta and one width marker despite repeat calls' );
 $check( 0 === $fresh['before_hook_dbdelta'] && 0 === $fresh['before_hook_inserts'] && 'test_' === $fresh['before_hook_prefix'], 'Layout prep runs on plugins_loaded, not prematurely during installer.php include' );
+$check( 1 === $fresh['before_schema_after_bootstrap'] && 1 === $fresh['before_schema_after_repeat'], 'sagnis.before_install_schema fires once on WP_INSTALLING bootstrap despite repeat and wp_before_install_schema calls' );
 
 $existing = $run( 'existing_db' );
 $check( null === $existing['width_const'], 'Existing installed database never gets SAGNIS_SITE_TABLE_WIDTH defined during prep' );
 $check( 'test_' === $existing['prefix'] && 0 === $existing['dbdelta_count'] && 0 === $existing['inserts_count'], 'Existing database layout is completely untouched' );
+$check( 0 === $existing['before_schema_after_bootstrap'] && 1 === $existing['before_schema_after_repeat'], 'sagnis.before_install_schema once-guard still fires once on a later schema hook when bootstrap prep was skipped' );
+$check( $fresh['multisite_wrapper_exists'] && 100 === $fresh['multisite_wrapper_hook_priority'] && $fresh['old_multisite_direct_hook_absent'], 'wp_install registers sagnis_initialize_multisite_from_wp_install at priority 100 instead of direct callback' );
 
 $existing_width = $run( 'existing_width' );
 $check( 'test_00001_' === $existing_width['prefix'] && 5 === $existing_width['width_const'], 'Existing persisted width meta adopts padded prefix' );

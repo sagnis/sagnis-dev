@@ -327,6 +327,14 @@ $higher_installed = array_merge( $base_installed, array( 'version' => '2.0.0' ) 
 t6a_assert( ! sagnis_update_is_candidate_allowed( $target_manifest, $target_pointer, $higher_installed ), 'base downgrade blocked in normal context' );
 t6a_assert( sagnis_update_is_candidate_allowed( $target_manifest, $target_pointer, $higher_installed, array( 'rollback' => true ) ), 'explicit rollback context permits base downgrade' );
 $yank_ptr = array_merge( $target_pointer, array( 'yanked_builds' => array( $target_manifest['artifact_version'] ) ) );
+// Bare-base yank entries match every build of that base version across policy helpers and candidate checks.
+t6a_assert( sagnis_update_is_yanked_in_list( $target_manifest['artifact_version'], '1.0.0', array( '1.0.0' ) ), 'bare-base helper matches pre-stable build of that base' );
+t6a_assert( ! sagnis_update_is_yanked_in_list( '1.0.1-build.20261223120000', '1.0.1', array( '1.0.0' ) ), 'bare-base helper does not cross-match different base' );
+$bare_yank_policy = array( 'yanked_builds' => array( '1.0.0' ), 'minimum_safe_version' => null );
+t6a_assert( ! sagnis_update_is_version_allowed_by_policy( '1.0.0', $bare_yank_policy, '1.0.0-build.20261223120000' ), 'bare-base yank blocks build via version policy helper with artifact param' );
+t6a_assert( sagnis_update_is_version_allowed_by_policy( '1.0.1', $bare_yank_policy, '1.0.1-build.20261223120000' ), 'bare-base yank allows unrelated base build' );
+$bare_yank_candidate_ptr = array_merge( $target_pointer, array( 'yanked_builds' => array( '1.0.0' ) ) );
+t6a_assert( ! sagnis_update_is_candidate_allowed( $target_manifest, $bare_yank_candidate_ptr, $base_installed ), 'bare-base yank blocks candidate pre-stable build in candidate_allowed' );
 t6a_assert( ! sagnis_update_is_candidate_allowed( $target_manifest, $yank_ptr, $higher_installed, array( 'rollback' => true ) ), 'yanked build blocked even in rollback context' );
 $min_seq_ptr = array_merge( $target_pointer, array( 'minimum_safe_sequence' => $target_pointer['sequence'] + 1 ) );
 t6a_assert( ! sagnis_update_is_candidate_allowed( $target_manifest, $min_seq_ptr, $base_installed ), 'pointer below minimum_safe_sequence blocked' );
