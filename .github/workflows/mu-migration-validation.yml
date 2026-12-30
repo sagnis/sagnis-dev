@@ -65,9 +65,14 @@ jobs:
       - name: Package test ZIP
         run: bash tools/sagnis/package.sh test
 
-      - name: Verify WP-CLI, Composer, and sed
+      - name: Install WP-CLI and verify Composer/sed
         run: |
-          wp --version || true
+          mkdir -p "${{ runner.temp }}/bin"
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar -o "${{ runner.temp }}/wp-cli.phar"
+          printf '#!/usr/bin/env bash\nexec php "%s" "$@"\n' "${{ runner.temp }}/wp-cli.phar" > "${{ runner.temp }}/bin/wp"
+          chmod +x "${{ runner.temp }}/bin/wp"
+          echo "WP_CLI_BIN=${{ runner.temp }}/bin/wp" >> "$GITHUB_ENV"
+          "${{ runner.temp }}/bin/wp" --version
           composer --version
           sed --version | head -1
 
