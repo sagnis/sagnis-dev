@@ -23,7 +23,10 @@ function sagnis_language_pack_error( $code, $message ) {
 }
 
 /**
- * Verify a pack and return its extracted catalog paths.
+ * Verify a pack's internal structure and self-consistent file hashes and return extracted catalog paths.
+ *
+ * Note: hashes inside manifest.json are self-consistent checks only, not a signature.
+ * Release authenticity must be verified by the caller via the signed release manifest.
  *
  * @param string $zip_file Pack ZIP path.
  * @param string $locale Expected locale.
@@ -64,10 +67,15 @@ function sagnis_verify_language_pack( $zip_file, $locale, $temp_dir ) {
 }
 
 /**
- * Verify and atomically install a Sagnis language pack, retaining rollback files
- * until both catalogs have been copied successfully.
+ * Install a verified Sagnis language pack, retaining rollback files until both
+ * catalogs have been copied successfully.
  *
- * @param string $zip_file Pack ZIP path.
+ * Callers MUST verify the outer signed release envelope (Ed25519 release manifest)
+ * and match the ZIP SHA-256 before invoking this function on a downloaded pack:
+ * the per-file hashes inside manifest.json are integrity self-checks only and do
+ * not authenticate the pack on their own.
+ *
+ * @param string $zip_file Pack ZIP path (from an already signature-verified release).
  * @param string $locale Locale.
  * @param string|null $lang_dir Override directory, defaults to WP_LANG_DIR.
  * @return true|WP_Error
@@ -77,23 +85,46 @@ function sagnis_install_language_pack( $zip_file, $locale, $lang_dir = null ) {
 	if ( '' === $lang_dir || ( is_dir( $lang_dir ) && is_link( $lang_dir ) ) ) { return sagnis_language_pack_error( 'sagnis_language_pack_target_failed', 'The language-pack destination is unavailable.' ); }
 	$temp = rtrim( sys_get_temp_dir(), '/\\' ) . '/sagnis-language-pack-' . bin2hex( function_exists( 'random_bytes' ) ? random_bytes( 8 ) : uniqid( '', true ) );
 	$verified = sagnis_verify_language_pack( $zip_file, $locale, $temp );
-	if ( ! is_array( $verified ) ) { return $verified; }
-	if ( ! is_dir( $lang_dir ) && ! mkdir( $lang_dir, 0755, true ) ) { return sagnis_language_pack_error( 'sagnis_language_pack_target_failed', 'Could not create the language-pack destination.' ); }
-	$installed = array(); $backups = array();
-	foreach ( $verified['files'] as $domain => $source ) {
-		$target = rtrim( $lang_dir, '/\\' ) . '/' . basename( $source );
-		if ( is_link( $target ) ) { $installed = array(); break; }
-		if ( is_file( $target ) ) { $backup = $target . '.sagnis-backup-' . bin2hex( random_bytes( 6 ) ); if ( ! rename( $target, $backup ) ) { $installed = array(); break; } $backups[ $target ] = $backup; }
-		if ( ! copy( $source, $target ) ) { $installed = array(); break; }
-		$installed[] = $target;
+	if ( ! is_array( $verified ) ) {
+		foreach ( glob( $temp . '/*' ) ?: array() as $file ) { @unlink( $file ); }
+		@rmdir( $temp );
+		return $verified;
 	}
-	if ( 2 !== count( $installed ) ) {
-		foreach ( $installed as $target ) { @unlink( $target ); }
-		foreach ( $backups as $target => $backup ) { @rename( $backup, $target ); }
-		return sagnis_language_pack_error( 'sagnis_language_pack_install_failed', 'The Sagnis language pack was not installed; previous catalogs were restored.' );
+
+	try {
+		if ( ! is_dir( $lang_dir ) && ! mkdir( $lang_dir, 0755, true ) ) {
+			return sagnis_language_pack_error( 'sagnis_language_pack_target_failed', 'Could not create the language-pack destination.' );
+		}
+		$installed = array();
+		$backups   = array();
+		$ok        = true;
+		foreach ( $verified['files'] as $domain => $source ) {
+			$target = rtrim( $lang_dir, '/\\' ) . '/' . basename( $source );
+			if ( is_link( $target ) ) { $ok = false; break; }
+			if ( is_file( $target ) ) {
+				$backup = $target . '.sagnis-backup-' . bin2hex( random_bytes( 6 ) );
+				if ( ! rename( $target, $backup ) ) { $ok = false; break; }
+				$backups[ $target ] = $backup;
+			}
+			if ( ! copy( $source, $target ) ) { $ok = false; break; }
+			$installed[] = $target;
+		}
+		if ( ! $ok ) {
+			// Unlink any partial new copy at a backed-up target first, then restore backups.
+			foreach ( $backups as $target => $backup ) {
+				if ( is_file( $target ) ) { @unlink( $target ); }
+				@rename( $backup, $target );
+			}
+			foreach ( $installed as $target ) {
+				if ( ! isset( $backups[ $target ] ) ) { @unlink( $target ); }
+			}
+			return sagnis_language_pack_error( 'sagnis_language_pack_install_failed', 'The Sagnis language pack was not installed; previous catalogs were restored.' );
+		}
+		foreach ( $backups as $backup ) { @unlink( $backup ); }
+		if ( function_exists( 'sagnis_i18n_reset_cache' ) ) { sagnis_i18n_reset_cache(); }
+		return true;
+	} finally {
+		foreach ( glob( $temp . '/*' ) ?: array() as $file ) { @unlink( $file ); }
+		@rmdir( $temp );
 	}
-	foreach ( $backups as $backup ) { @unlink( $backup ); }
-	foreach ( glob( $temp . '/*' ) ?: array() as $file ) { @unlink( $file ); } @rmdir( $temp );
-	if ( function_exists( 'sagnis_i18n_reset_cache' ) ) { sagnis_i18n_reset_cache(); }
-	return true;
 }

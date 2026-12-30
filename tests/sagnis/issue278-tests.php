@@ -197,9 +197,15 @@ $check( empty( $res['errors'] ) && ! empty( $res['redirect'] ), 'Valid custom do
 $last = $GLOBALS['t278_last_blog_args'];
 $check( 'custom.example.test' === $last[0] && '/my-section/sub/' === $last[1], 'wpmu_create_blog receives exact entered domain and normalized slash-safe path' );
 
-// Creation failure cleans up partial site row and newly created user.
+// Creation failure never deletes a blog found by domain (it may belong to a concurrent request); cleans up only the new user.
+$before_deleted_count = count( $GLOBALS['t278_deleted_sites'] ?? array() );
 $res_fail = sagnis_handle_network_add_site( array( 'domain' => 'fail.example.test', 'path' => '/oops/', 'title' => 'Fail Site', 'email' => 'fail@example.test' ), '' );
 $check( ! empty( $res_fail['errors'] ) && empty( $res_fail['redirect'] ), 'wpmu_create_blog failure returns form error instead of success redirect' );
-$check( in_array( 777, $GLOBALS['t278_deleted_sites'] ?? array(), true ), 'Partial site record on creation failure is cleaned up via wpmu_delete_blog' );
+$check( count( $GLOBALS['t278_deleted_sites'] ?? array() ) === $before_deleted_count, 'wpmu_delete_blog is never called on wpmu_create_blog WP_Error even when domain_exists now returns an ID' );
+
+// Reserved first path segments are rejected case-insensitively.
+$check( is_wp_error( sagnis_validate_site_path_input( '/WP-ADMIN/' ) ) && 'path_reserved' === sagnis_validate_site_path_input( '/WP-ADMIN/' )->get_error_code(), '/WP-ADMIN/ rejected as reserved path case-insensitively' );
+$check( is_wp_error( sagnis_validate_site_path_input( '/Blog/' ) ), '/Blog/ rejected as reserved path case-insensitively' );
+$check( '/Blog-Archive/' === sagnis_validate_site_path_input( '/Blog-Archive/' ), 'Non-reserved case variation path still accepted' );
 
 printf( "Sagnis issue #278 editable site address tests passed (%d assertions).\n", $assertions );

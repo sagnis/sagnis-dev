@@ -42,6 +42,14 @@ function t22_assert( $cond, $message ) {
 }
 function add_filter( $tag, $cb, $p = 10, $a = 2 ) { $GLOBALS['filters'][ $tag ][] = compact( 'cb', 'p', 'a' ); return true; }
 function add_action( $tag, $cb, $p = 10, $a = 1 ) { $GLOBALS['actions'][ $tag ][] = compact( 'cb', 'p', 'a' ); return true; }
+function remove_action( $tag, $cb, $p = 10 ) {
+	if ( ! isset( $GLOBALS['actions'][ $tag ] ) ) { return true; }
+	foreach ( $GLOBALS['actions'][ $tag ] as $idx => $h ) {
+		if ( $h['cb'] === $cb && (int) $h['p'] === (int) $p ) { unset( $GLOBALS['actions'][ $tag ][ $idx ] ); }
+	}
+	$GLOBALS['actions'][ $tag ] = array_values( $GLOBALS['actions'][ $tag ] );
+	return true;
+}
 function apply_filters( $tag, $value, ...$extra ) {
 	$hooks = $GLOBALS['filters'][ $tag ] ?? array();
 	usort( $hooks, static fn( $x, $y ) => $x['p'] <=> $y['p'] );
@@ -408,6 +416,33 @@ sagnis_update_client_http_get( 'https://sagnis.org/updates/channels/alpha.json' 
 $last_args = $GLOBALS['http_calls'][ count( $GLOBALS['http_calls'] ) - 1 ]['args'];
 t22_assert( 8.0 === $last_args['timeout'], 'non-numeric timeout filter falls back to 8' );
 clear22_filter( 'sagnis.update_http_timeout' );
+
+// #330 L1/L2: metadata request passes limit_response_size and validates redirect hops against allowlist.
+if ( ! class_exists( 'WpOrg\\Requests\\Exception' ) ) { require_once dirname( __DIR__, 2 ) . '/src/wp-includes/Requests/src/Exception.php'; }
+$redir_probe_url = 'https://www.sagnis.org/updates/channels/alpha.json';
+$GLOBALS['t22_redir_checks'] = null;
+$GLOBALS['http_routes'][ $redir_probe_url ] = static function () {
+	$cbs = $GLOBALS['actions']['requests-before_redirect'] ?? array();
+	$results = array( 'callback_count' => count( $cbs ) );
+	foreach ( $cbs as $h ) { call_user_func( $h['cb'], 'https://www.sagnis.org/updates/builds/1.0.0-build.20261223120000.json' ); }
+	$results['good_hop_ok'] = true;
+	foreach ( array( 'http://www.sagnis.org/updates/channels/alpha.json', 'https://evil.example.com/updates/channels/alpha.json' ) as $bad_hop ) {
+		try {
+			foreach ( $cbs as $h ) { call_user_func( $h['cb'], $bad_hop ); }
+			$results['blocked'][] = false;
+		} catch ( WpOrg\Requests\Exception $e ) {
+			$results['blocked'][] = true;
+		}
+	}
+	$GLOBALS['t22_redir_checks'] = $results;
+	return http_response( 200, '{}' );
+};
+sagnis_update_client_http_get( $redir_probe_url );
+$meta_args = $GLOBALS['http_calls'][ count( $GLOBALS['http_calls'] ) - 1 ]['args'];
+t22_assert( isset( $meta_args['limit_response_size'] ) && (int) $meta_args['limit_response_size'] === ( defined( 'SAGNIS_UPDATE_MAX_MANIFEST_BYTES' ) ? SAGNIS_UPDATE_MAX_MANIFEST_BYTES : 65536 ) + 1, 'metadata HTTP request sets limit_response_size to max manifest bytes + 1' );
+t22_assert( is_array( $GLOBALS['t22_redir_checks'] ) && 1 === $GLOBALS['t22_redir_checks']['callback_count'] && ! empty( $GLOBALS['t22_redir_checks']['good_hop_ok'] ) && array( true, true ) === $GLOBALS['t22_redir_checks']['blocked'], 'metadata redirect guard allows allowlisted HTTPS hops and blocks HTTP downgrade / non-allowlisted hosts' );
+t22_assert( empty( $GLOBALS['actions']['requests-before_redirect'] ), 'metadata redirect guard hook removed after HTTP request' );
+unset( $GLOBALS['http_routes'][ $redir_probe_url ] );
 
 // ============================================================================
 // 2. Valid signed pointer->manifest offer and offer card contract.

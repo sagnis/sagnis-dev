@@ -101,7 +101,7 @@ function sagnis_validate_site_path_input( $raw ) {
 	$first_segment = explode( '/', trim( $path_norm, '/' ) )[0];
 	if ( '' !== $first_segment ) {
 		$reserved = function_exists( 'get_subdirectory_reserved_names' ) ? get_subdirectory_reserved_names() : array( 'page', 'comments', 'blog', 'files', 'feed', 'wp-admin', 'wp-content', 'wp-includes', 'wp-json', 'embed' );
-		if ( in_array( $first_segment, array_map( 'strtolower', (array) $reserved ), true ) ) {
+		if ( in_array( strtolower( $first_segment ), array_map( 'strtolower', (array) $reserved ), true ) ) {
 			return new WP_Error(
 				'path_reserved',
 				sprintf(
@@ -279,11 +279,9 @@ function sagnis_handle_network_add_site( $blog, $wplang_raw = null ) {
 	$wpdb->show_errors();
 
 	if ( is_wp_error( $id ) ) {
-		// Clean up partial site records/tables for this attempt and any new user we created.
-		$existing_site_id = domain_exists( $domain, $path, $network_id );
-		if ( $existing_site_id && function_exists( 'wpmu_delete_blog' ) ) {
-			wpmu_delete_blog( (int) $existing_site_id, true );
-		}
+		// Never delete a site looked up by domain after wpmu_create_blog() fails: on WP_Error
+		// no site was inserted by this call, so a site now at that address belongs to another request.
+		// Only clean up the administrator user account created by this request.
 		if ( $created_user_here && function_exists( 'wpmu_delete_user' ) ) {
 			wpmu_delete_user( $user_id );
 		}
