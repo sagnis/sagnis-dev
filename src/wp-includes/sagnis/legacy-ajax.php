@@ -11,25 +11,6 @@
  */
 
 /**
- * Prepare the REST compatibility request before WordPress loads plugins.
- */
-function sagnis_prepare_legacy_ajax_rest_request() {
-	$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '';
-	$path        = (string) parse_url( $request_uri, PHP_URL_PATH );
-
-	if ( ! preg_match( '#/wp-json/sagnis/v1/legacy-ajax$#', $path ) ) {
-		return;
-	}
-
-	if ( ! defined( 'DOING_AJAX' ) ) {
-		define( 'DOING_AJAX', true );
-	}
-	if ( ! defined( 'WP_ADMIN' ) ) {
-		define( 'WP_ADMIN', true );
-	}
-}
-
-/**
  * Mark the request after WordPress has parsed its rewrite/query request.
  *
  * @param WP $wp WordPress bootstrap instance.
@@ -56,6 +37,8 @@ function sagnis_maybe_redirect_legacy_ajax() {
 	if ( ! isset( $_GET['action'] ) && isset( $_POST['action'] ) && is_scalar( $_POST['action'] ) ) {
 		$query .= ( '' === $query ? '?' : '&' ) . 'action=' . rawurlencode( (string) $_POST['action'] );
 	}
+	// Strip angle brackets so untrusted query values cannot break the Link header's <...> delimiters.
+	$query  = str_replace( array( '<', '>' ), array( '', '' ), $query );
 	$target = '../wp-json/sagnis/v1/legacy-ajax' . $query;
 
 	header( 'Cache-Control: no-store, no-cache, must-revalidate, max-age=0' );
@@ -115,48 +98,80 @@ function sagnis_filter_legacy_ajax_url( $url, $path ) {
 }
 
 /**
- * Dispatch a redirected request using WordPress's legacy AJAX contract.
+ * Build the legacy AJAX superglobals from isolated REST request parameters.
  *
- * @return never
+ * Query parameters only populate `get`. Body parameters (plus decoded JSON
+ * bodies for application/json, and raw form bodies for non-POST
+ * application/x-www-form-urlencoded requests such as PUT/PATCH) populate
+ * `post`; query parameters are never merged into `post`. `request` merges
+ * cookies, query, and body parameters according to PHP's `request_order`
+ * (defaulting to `GP`, so POST overrides GET).
+ *
+ * @param mixed  $query_params   Query string parameters.
+ * @param mixed  $body_params    Parsed body parameters.
+ * @param mixed  $raw_body       Raw request body.
+ * @param mixed  $content_type   Request Content-Type header value.
+ * @param mixed  $file_params    Uploaded file parameters.
+ * @param string $request_method HTTP request method. Defaults to REQUEST_METHOD.
+ * @return array{get: array, post: array, request: array, files: array}
  */
-function sagnis_dispatch_legacy_ajax( $request ) {
-	if ( ! defined( 'DOING_AJAX' ) ) {
-		define( 'DOING_AJAX', true );
-	}
-	if ( ! defined( 'WP_ADMIN' ) ) {
-		define( 'WP_ADMIN', true );
-	}
+function sagnis_legacy_ajax_build_superglobals( $query_params, $body_params, $raw_body, $content_type, $file_params, $request_method = '' ) {
+	$get   = is_array( $query_params ) ? $query_params : array();
+	$post  = is_array( $body_params ) ? $body_params : array();
+	$files = is_array( $file_params ) ? $file_params : array();
 
-	/*
-	 * REST requests do not populate the superglobals used by admin-ajax.php.
-	 * Rehydrate them so existing AJAX callbacks receive the same input.
-	 */
-	$body_params = $request instanceof WP_REST_Request ? $request->get_params() : array();
-	if ( $request instanceof WP_REST_Request && '' !== $request->get_body() ) {
-		$raw_body_params = array();
-		parse_str( $request->get_body(), $raw_body_params );
-		$body_params = array_merge( $body_params, $raw_body_params );
+	if ( is_array( $content_type ) ) {
+		$content_type = isset( $content_type['value'] ) ? (string) $content_type['value'] : '';
 	}
-	$file_params = $request instanceof WP_REST_Request ? $request->get_file_params() : array();
-	$_POST       = array_merge( $_POST, $body_params );
-	$_REQUEST    = array_merge( $_REQUEST, $_POST );
-	$_FILES      = array_merge( $_FILES, $file_params );
+	$mime_parts = explode( ';', strtolower( trim( (string) $content_type ) ), 2 );
+	$mime       = trim( $mime_parts[0] );
 
-	send_origin_headers();
-	header( 'Content-Type: text/html; charset=' . get_option( 'blog_charset' ) );
-	header( 'X-Robots-Tag: noindex' );
+	$method = '' !== (string) $request_method ? strtoupper( (string) $request_method ) : strtoupper( (string) ( $_SERVER['REQUEST_METHOD'] ?? 'POST' ) );
+	$raw    = is_string( $raw_body ) ? $raw_body : '';
 
-	if ( empty( $_REQUEST['action'] ) || ! is_scalar( $_REQUEST['action'] ) ) {
-		wp_die( '0', 400 );
+	if ( 'application/json' === $mime && '' !== $raw ) {
+		$json_params = json_decode( $raw, true );
+		if ( is_array( $json_params ) ) {
+			$post = array_merge( $post, $json_params );
+		}
+	} elseif ( 'application/x-www-form-urlencoded' === $mime && 'POST' !== $method && '' !== $raw ) {
+		$form_params = array();
+		parse_str( $raw, $form_params );
+		$post = array_merge( $post, $form_params );
 	}
 
-	require_once ABSPATH . 'wp-admin/includes/admin.php';
-	require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
+	$order        = (string) ini_get( 'request_order' );
+	$order        = '' !== $order ? strtoupper( $order ) : 'GP';
+	$sources      = array( 'G' => $get, 'P' => $post );
+	$request_data = array();
+	if ( isset( $_COOKIE ) && is_array( $_COOKIE ) && ! empty( $_COOKIE ) ) {
+		$sources['C'] = $_COOKIE;
+	}
+	foreach ( str_split( $order ) as $source ) {
+		if ( isset( $sources[ $source ] ) ) {
+			$request_data = array_merge( $request_data, $sources[ $source ] );
+		}
+	}
 
-	send_nosniff_header();
-	nocache_headers();
-	do_action( 'admin_init' );
+	return array(
+		'get'     => $get,
+		'post'    => $post,
+		'request' => $request_data,
+		'files'   => $files,
+	);
+}
 
+/**
+ * Determine which core AJAX action callbacks apply to the request method.
+ *
+ * Mirrors wp-admin/admin-ajax.php: GET actions must arrive in `$_GET` and POST
+ * actions must arrive in `$_POST`.
+ *
+ * @param mixed $get  Query parameters (`$_GET`).
+ * @param mixed $post Body parameters (`$_POST`).
+ * @return string[] Unique core action names to register on `wp_ajax_{action}`.
+ */
+function sagnis_legacy_ajax_core_action_registrations( $get, $post ) {
 	$core_actions_get = array(
 		'fetch-list',
 		'ajax-tag-search',
@@ -257,6 +272,7 @@ function sagnis_dispatch_legacy_ajax( $request ) {
 		'send-password-reset',
 	);
 
+	// Deprecated.
 	$core_actions_post_deprecated = array(
 		'wp-fullscreen-save-post',
 		'press-this-save-post',
@@ -269,12 +285,84 @@ function sagnis_dispatch_legacy_ajax( $request ) {
 
 	$core_actions_post = array_merge( $core_actions_post, $core_actions_post_deprecated );
 
-	if ( ! empty( $_GET['action'] ) && in_array( $_GET['action'], $core_actions_get, true ) ) {
-		add_action( 'wp_ajax_' . $_GET['action'], 'wp_ajax_' . str_replace( '-', '_', $_GET['action'] ), 1 );
+	$actions = array();
+	if ( is_array( $get ) && isset( $get['action'] ) && is_scalar( $get['action'] ) && in_array( (string) $get['action'], $core_actions_get, true ) ) {
+		$actions[] = (string) $get['action'];
+	}
+	if ( is_array( $post ) && isset( $post['action'] ) && is_scalar( $post['action'] ) && in_array( (string) $post['action'], $core_actions_post, true ) ) {
+		$actions[] = (string) $post['action'];
 	}
 
-	if ( ! empty( $_POST['action'] ) && in_array( $_POST['action'], $core_actions_post, true ) ) {
-		add_action( 'wp_ajax_' . $_POST['action'], 'wp_ajax_' . str_replace( '-', '_', $_POST['action'] ), 1 );
+	return array_values( array_unique( $actions ) );
+}
+
+/**
+ * Dispatch a redirected request using WordPress's legacy AJAX contract.
+ *
+ * DOING_AJAX and WP_ADMIN are defined only here, inside the REST route callback,
+ * after REST routing and plugin bootstrap have already run.
+ *
+ * @param WP_REST_Request $request REST request.
+ * @return never
+ */
+function sagnis_dispatch_legacy_ajax( $request ) {
+	if ( ! defined( 'DOING_AJAX' ) ) {
+		define( 'DOING_AJAX', true );
+	}
+	if ( ! defined( 'WP_ADMIN' ) ) {
+		define( 'WP_ADMIN', true );
+	}
+
+	/*
+	 * REST requests do not populate the superglobals used by admin-ajax.php.
+	 * Rehydrate them from isolated query/body sources so existing AJAX callbacks
+	 * receive the same input without merging query params into $_POST.
+	 */
+	if ( $request instanceof WP_REST_Request ) {
+		$query_params = $request->get_query_params();
+		$body_params  = $request->get_body_params();
+		$file_params  = $request->get_file_params();
+		$raw_body     = (string) $request->get_body();
+		$content_type = (string) $request->get_header( 'content-type' );
+		$method       = $request->get_method();
+		if ( 0 === stripos( trim( $content_type ), 'application/json' ) ) {
+			$json_params = $request->get_json_params();
+			if ( is_array( $json_params ) ) {
+				$body_params = array_merge( $body_params, $json_params );
+			}
+		}
+	} else {
+		$query_params = isset( $_GET ) && is_array( $_GET ) ? $_GET : array();
+		$body_params  = isset( $_POST ) && is_array( $_POST ) ? $_POST : array();
+		$file_params  = isset( $_FILES ) && is_array( $_FILES ) ? $_FILES : array();
+		$raw_body     = (string) file_get_contents( 'php://input' );
+		$content_type = isset( $_SERVER['CONTENT_TYPE'] ) ? (string) $_SERVER['CONTENT_TYPE'] : '';
+		$method       = isset( $_SERVER['REQUEST_METHOD'] ) ? (string) $_SERVER['REQUEST_METHOD'] : 'GET';
+	}
+
+	$superglobals = sagnis_legacy_ajax_build_superglobals( $query_params, $body_params, $raw_body, $content_type, $file_params, $method );
+	$_GET         = $superglobals['get'];
+	$_POST        = $superglobals['post'];
+	$_REQUEST     = $superglobals['request'];
+	$_FILES       = $superglobals['files'];
+
+	send_origin_headers();
+	header( 'Content-Type: text/html; charset=' . get_option( 'blog_charset' ) );
+	header( 'X-Robots-Tag: noindex' );
+
+	if ( empty( $_REQUEST['action'] ) || ! is_scalar( $_REQUEST['action'] ) ) {
+		wp_die( '0', 400 );
+	}
+
+	require_once ABSPATH . 'wp-admin/includes/admin.php';
+	require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
+
+	send_nosniff_header();
+	nocache_headers();
+	do_action( 'admin_init' );
+
+	foreach ( sagnis_legacy_ajax_core_action_registrations( $_GET, $_POST ) as $core_action ) {
+		add_action( 'wp_ajax_' . $core_action, 'wp_ajax_' . str_replace( '-', '_', $core_action ), 1 );
 	}
 
 	add_action( 'wp_ajax_nopriv_generate-password', 'wp_ajax_nopriv_generate_password' );
