@@ -9,6 +9,8 @@ immutable builds on the same Sagnis version train.
 Changes intended for the next Alpha build belong here until that build is
 published. Move them into a dated build section before release.
 
+## Alpha 9 build on the 1.0.0 train (2026-12-30, build ID assigned at release time)
+
 ### Added
 
 - Added a repeatable native MySQL/MariaDB verification matrix for padded and
@@ -23,6 +25,12 @@ published. Move them into a dated build section before release.
   `true`) allowing integrations to preserve native WordPress activation-scope
   semantics for a plugin's network activation cleanup, with safe cancellation
   of pending state (#263).
+
+
+- Site-table leading-zero width is enforced as a minimum width with pre-write
+  64-character table-identifier preflight before any site or table writes, an
+  Add Site preflight warning, and a filterable Site Health identifier-headroom
+  check (5% threshold by default) (#252).
 
 ### Fixed
 
@@ -45,6 +53,16 @@ published. Move them into a dated build section before release.
   implementations now prepare and persist the padded Multisite table layout on
   `plugins_loaded` before tables are created, without altering existing
   databases (#231).
+
+- Updated the plugin and drop-in compatibility matrix from native MySQL/MariaDB,
+  PostgreSQL 16, SQLite, and live ePHPm runtime verification (#232, #234, #235,
+  #229): documents verified-compatible paths (standard W3 Total Cache DB cache,
+  SQLite Database Integration 3.2.1, ePHPm db-wordpress on ePHPm runtime, and
+  FluxDB on MySQL/MariaDB) alongside confirmed blocking limitations (All-in-One
+  WP Migration, WPvivid restore, WP SQLite DB site deletion, and PostgreSQL
+  backend fresh install) and unsupported paid/MSSQL boundaries. Width-migration
+  design plan recorded separately without changing live network layouts (#253).
+
 
 ## 1.0.0-build.20261229021425 — 2026-12-29
 
