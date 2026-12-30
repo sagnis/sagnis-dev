@@ -181,7 +181,9 @@ async function main() {
 	};
 
 	function runWp(env, wpArgs, opts = {}) {
-		const argsAll = [...wpArgs, `--path=${env.wpDir}`, `--url=${opts.url || env.mainUrl}`, '--no-color'];
+		const argsAll = [...wpArgs, `--path=${env.wpDir}`];
+		if (!opts.noUrl) argsAll.push(`--url=${opts.url || env.mainUrl}`);
+		argsAll.push('--no-color');
 		const r = spawnSync(WP_CLI_BIN, argsAll, {
 			cwd: env.wpDir,
 			encoding: 'utf8',
@@ -197,7 +199,11 @@ async function main() {
 	}
 
 	function runProbe(env, action, payload = {}, opts = {}) {
-		const r = runWp(env, ['eval-file', path.join(__dirname, 'issue268-mu-probe.php')], { ...opts, timeout: 120000 });
+		const wpOpts = { timeout: 120000 };
+		if (opts.url && !env.noUrl) wpOpts.url = opts.url;
+		else if (opts.url && env.noUrl && opts.forceUrl) wpOpts.url = opts.url;
+		else wpOpts.noUrl = env.noUrl;
+		const r = runWp(env, ['eval-file', path.join(__dirname, 'issue268-mu-probe.php')], wpOpts);
 		const line = (r.stdout + '\n' + r.stderr).split('\n').filter((l) => l.includes('M268JSON:')).pop();
 		if (!line) {
 			throw new Error(`Probe ${action} failed (exit ${r.code}): stderr=${r.stderr.slice(-500)} stdout=${r.stdout.slice(-500)}`);
@@ -371,12 +377,30 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 }, 999, 3);
 `);
 
-		const env = { key, eng, engineKey, layout, envDir, wpDir, domain: 'localhost', mainUrl: 'http://localhost', dbName };
+		const env = { key, eng, engineKey, layout, envDir, wpDir, domain: 'localhost', mainUrl: 'http://localhost', dbName, noUrl: false };
+		const probeCode = 'global $wpdb; echo get_current_blog_id() . "|" . $wpdb->prefix . "|" . ($_SERVER["HTTP_HOST"] ?? "");';
+		// Determine whether --url flag or WP-CLI constant-inferred url gives clean bootstrap.
+		let bootUrl = runWp(env, ['eval', probeCode], { noUrl: layout !== 'stock_single' });
+		let bootFlag = runWp(env, ['eval', probeCode]);
+		env.boot_diag = {
+			no_url: { code: bootUrl.code, stdout: bootUrl.stdout.slice(-200), stderr: bootUrl.stderr.slice(-400) },
+			url_flag: { code: bootFlag.code, stdout: bootFlag.stdout.slice(-200), stderr: bootFlag.stderr.slice(-400) },
+		};
+		if (!bootUrl.stdout.trim() || bootUrl.code !== 0) {
+			const dbg = spawnSync(WP_CLI_BIN, ['eval', probeCode, `--path=${env.wpDir}`, `--url=${env.mainUrl}`, '--debug'], { cwd: env.wpDir, encoding: 'utf8', env: { ...process.env, HOME: env.envDir } });
+			env.boot_diag.debug_trace = String(dbg.stderr || dbg.stdout || '').slice(-2000);
+		}
+		env.noUrl = layout !== 'stock_single';
+		const effUrl = (u) => u && u !== env.mainUrl ? u : (env.noUrl ? undefined : env.mainUrl);
+		const baseOpts = { noUrl: env.noUrl };
+		const origRunWp = runWp;
+		const runWpE = (e, a, o = {}) => runWp(e, a, o.url ? { url: o.url } : baseOpts);
+
 		const actArgs = ['plugin', 'activate', 'mu-migration'];
 		if (layout !== 'stock_single') actArgs.push('--network');
-		const act = runWp(env, actArgs);
-		const cmdCheck = runWp(env, ['help', 'mu-migration']);
-		const bootMain = runWp(env, ['eval', 'echo get_current_blog_id() . "|" . $wpdb->prefix . "|" . ($_SERVER["HTTP_HOST"] ?? "");']);
+		const act = runWpE(env, actArgs);
+		const cmdCheck = runWpE(env, ['help', 'mu-migration']);
+		const bootMain = env.noUrl ? bootUrl : runWpE(env, ['eval', probeCode]);
 		const envInfo = {
 			engine: eng.version, layout, blog_domain: 'localhost',
 			plugin_activate_exit: act.code, plugin_activate_stderr: act.stderr.slice(-400),
@@ -398,7 +422,7 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 
 		// Verify WP-CLI --url resolution for subsite 2 (harness check).
 		if (env.site2_id) {
-			const b2 = runWp(env, ['eval', 'echo get_current_blog_id() . "|" . $wpdb->prefix . "|" . ($_SERVER["HTTP_HOST"] ?? "");'], { url: env.site2Url });
+			const b2 = runWpE(env, ['eval', probeCode], { url: env.site2Url, noUrl: !env.noUrl });
 			envInfo.bootstrap_sub2 = b2.stdout.trim();
 			const b2id = parseInt(b2.stdout.trim().split('|')[0], 10);
 			if (b2.code !== 0 || b2id !== env.site2_id) {
@@ -465,7 +489,7 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 			}
 			// Prefix inference checks on main site and subsite 2 context.
 			const pMain = runProbe(env, 'get_db_prefix', {}, { url: env.mainUrl });
-			const pSub2 = env.site2_id ? runProbe(env, 'get_db_prefix', {}, { url: env.site2Url }) : null;
+			const pSub2 = env.site2_id ? runProbe(env, 'get_db_prefix_sub2', { blog_id: 2 }, {}) : null;
 			report.prefix_inference[key] = { on_main_site: pMain.prefix_check, on_subsite2_context: pSub2 ? pSub2.prefix_check : null };
 		}
 
@@ -483,7 +507,7 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 			const outFile = path.join(env.envDir, `${job.key}.${job.kind === 'tables' ? 'sql' : 'zip'}`);
 			const wpArgs = ['mu-migration', 'export', job.kind, outFile];
 			if (job.blog_id) wpArgs.push(`--blog_id=${job.blog_id}`);
-			const r = runWp(env, wpArgs, { url: job.blog_id && job.blog_id > 1 ? `http://localhost/sub2` : env.mainUrl });
+			const r = runWp(env, wpArgs, env.noUrl ? { noUrl: true } : { url: env.mainUrl });
 			const entry = { command: `wp ${wpArgs.join(' ')}`, command_exit: r.code, signal: r.signal, stdout_tail: r.stdout.slice(-1500), stderr_tail: r.stderr.slice(-2000), file_exists: fs.existsSync(outFile), file_size: fs.existsSync(outFile) ? fs.statSync(outFile).size : 0 };
 			if (fs.existsSync(outFile) && job.kind === 'tables') {
 				const sql = fs.readFileSync(outFile, 'utf8');
@@ -627,7 +651,7 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 
 				// Find the URL WP-CLI should run on (main site bootstrap is fine since command switches blogs internally; for import into existing blog use main or target).
 				const runUrl = env.mainUrl;
-				const r = runWp(env, wpArgs, { url: runUrl, timeout: 300000 });
+				const r = runWp(env, wpArgs, env.noUrl ? { noUrl: true, timeout: 300000 } : { url: runUrl, timeout: 300000 });
 				const afterPhys = physicalInventory(env);
 
 				// Determine actual created blog_id for new-site imports from wp_blogs rows.

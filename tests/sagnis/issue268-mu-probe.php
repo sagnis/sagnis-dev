@@ -138,6 +138,22 @@ try {
 			}
 		}
 		$result['sites'] = $out;
+	} elseif ( 'get_db_prefix_sub2' === $action ) {
+		$bid_ctx = (int) ( $params['blog_id'] ?? 2 );
+		if ( is_multisite() ) {
+			switch_to_blog( $bid_ctx );
+		}
+		$helper = 'TenUp\\MU_Migration\\Helpers\\get_db_prefix';
+		$vals = array();
+		if ( function_exists( $helper ) ) {
+			foreach ( array( 1, 2, 3 ) as $b ) {
+				$vals[ $b ] = array( 'mu_get_db_prefix' => $helper( $b ), 'wp_get_blog_prefix' => $wpdb->get_blog_prefix( $b ) );
+			}
+		}
+		$result['prefix_check'] = array( 'context_blog_id' => get_current_blog_id(), 'wpdb_prefix' => $wpdb->prefix, 'helper_loaded' => function_exists( $helper ), 'values' => $vals );
+		if ( is_multisite() ) {
+			restore_current_blog();
+		}
 	} elseif ( 'get_db_prefix' === $action ) {
 		$helper = 'TenUp\\MU_Migration\\Helpers\\get_db_prefix';
 		$out = array(
