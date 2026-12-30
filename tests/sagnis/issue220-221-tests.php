@@ -26,6 +26,11 @@ function esc_attr( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES
 function get_option( $key, $default = false ) { return 'WPLANG' === $key ? ( $GLOBALS['t220_221_wp_lang'] ?? $default ) : $default; }
 function is_multisite() { return false; }
 function sanitize_locale_name( $locale ) { return preg_replace( '/[^A-Za-z0-9_]/', '', (string) $locale ); }
+function update_user_meta( $user_id, $key, $value ) { $GLOBALS['t220_221_user_meta'][] = array( $user_id, $key, $value ); return true; }
+function add_query_arg( $key, $value, $url ) {
+	$sep = false === strpos( (string) $url, '?' ) ? '?' : '&';
+	return $url . $sep . rawurlencode( (string) $key ) . '=' . rawurlencode( (string) $value );
+}
 
 require ABSPATH . 'wp-includes/plugin.php';
 require ABSPATH . 'wp-includes/sagnis/installer.php';
@@ -58,9 +63,33 @@ t220_221_assert(
 
 $install_screen = file_get_contents( ABSPATH . 'wp-admin/install.php' );
 t220_221_assert(
-	str_contains( $install_screen, "update_user_meta( \$result['user_id'], 'locale', \$loaded_language )" ) &&
-	str_contains( $install_screen, "add_query_arg( 'wp_lang', \$loaded_language, \$login_url )" ),
-	'Localized installs persist the user locale and carry it to the login page.'
+	! str_contains( $install_screen, 'update_user_meta(' ) && ! str_contains( $install_screen, '$login_url =' ),
+	'Installer template stays free of retired 0009 inline locale/login markup.'
+);
+t220_221_assert(
+	20 === has_action( 'wp_install', 'sagnis_store_install_user_locale' ) &&
+	10 === has_filter( 'login_url', 'sagnis_add_install_login_lang_param' ),
+	'Locale persistence and login URL localization are registered as runtime hooks.'
+);
+
+$GLOBALS['t220_221_user_meta']  = array();
+$GLOBALS['t220_221_wp_lang']    = 'lt_LT';
+$GLOBALS['pagenow']             = 'install.php';
+sagnis_store_install_user_locale( (object) array( 'ID' => 42 ) );
+t220_221_assert(
+	array( array( 42, 'locale', 'lt_LT' ) ) === $GLOBALS['t220_221_user_meta'],
+	'wp_install locale callback persists WPLANG on the new admin user.'
+);
+sagnis_store_install_user_locale( null );
+t220_221_assert( 1 === count( $GLOBALS['t220_221_user_meta'] ), 'Locale callback ignores invalid user arguments.' );
+t220_221_assert(
+	'https://example.test/wp-login.php?wp_lang=lt_LT' === sagnis_add_install_login_lang_param( 'https://example.test/wp-login.php' ),
+	'login_url filter adds wp_lang on install.php.'
+);
+$GLOBALS['pagenow'] = 'wp-login.php';
+t220_221_assert(
+	'https://example.test/wp-login.php' === sagnis_add_install_login_lang_param( 'https://example.test/wp-login.php' ),
+	'login_url filter leaves non-installer login URLs unchanged.'
 );
 
 $GLOBALS['pagenow'] = 'wp-login.php';
