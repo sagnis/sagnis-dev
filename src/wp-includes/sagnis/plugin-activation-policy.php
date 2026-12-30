@@ -14,6 +14,82 @@ define( 'SAGNIS_PLUGIN_ACTIVATION_POLICY_LOCK', 'sagnis_plugin_activation_policy
 define( 'SAGNIS_PLUGIN_ACTIVATION_POLICY_CRON', 'sagnis_plugin_activation_policy_cleanup' );
 define( 'SAGNIS_PLUGIN_ACTIVATION_POLICY_BATCH', 50 );
 
+/**
+ * Whether Sagnis's stale single-site deactivation policy applies to a plugin.
+ *
+ * Filter: sagnis.plugin_activation.disable_single_on_network
+ * Default true: Sagnis disables stale single-site activation after network
+ * activation. Return false to preserve native WordPress activation-scope
+ * semantics for this plugin (only Sagnis's cleanup policy is affected, never
+ * WordPress's own network activation record).
+ *
+ * @param string $plugin_basename Normalized plugin basename.
+ * @param bool   $network_wide    Whether this is the network-wide policy path.
+ * @return bool
+ */
+function sagnis_plugin_activation_policy_is_enabled( $plugin_basename, $network_wide = true ) {
+	/**
+	 * Filters whether Sagnis disables stale single-site plugin activation when a
+	 * plugin is network-activated.
+	 *
+	 * Returning false preserves native WordPress scope semantics for this plugin:
+	 * no policy state is created or cleaned up, and any pending state, scheduled
+	 * event, or orphaned lock is cancelled without modifying site activation lists.
+	 * WordPress's own network activation record is never changed by this filter.
+	 *
+	 * @param bool   $disable_single_on_network Default true (Sagnis disables stale single-site activation).
+	 * @param string $plugin_basename           Normalized plugin basename (e.g. 'akismet/akismet.php').
+	 * @param bool   $network_wide              True on the network-wide policy path.
+	 */
+	return (bool) apply_filters( 'sagnis.plugin_activation.disable_single_on_network', true, $plugin_basename, $network_wide );
+}
+
+/**
+ * Cancels pending policy state for a plugin without touching site active_plugins.
+ *
+ * Removes the marker (which also stops runtime hiding), clears the scheduled
+ * cleanup event for its token, and removes a policy lock only when no pending
+ * jobs remain. Already-firing cron jobs for an old token no-op via the token guard.
+ *
+ * @param string $plugin Normalized plugin basename.
+ * @param array  $state  Optional current policy state array.
+ * @return array Updated policy state array.
+ */
+function sagnis_plugin_activation_policy_cancel( $plugin, $state = null ) {
+	static $cancelling = false;
+
+	if ( null === $state ) {
+		$state = get_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION, array() );
+		if ( ! is_array( $state ) ) {
+			$state = array();
+		}
+	}
+
+	$token = isset( $state[ $plugin ]['token'] ) && is_string( $state[ $plugin ]['token'] ) ? $state[ $plugin ]['token'] : '';
+	unset( $state[ $plugin ] );
+
+	if ( ! $cancelling ) {
+		$cancelling = true;
+		try {
+			if ( empty( $state ) ) {
+				delete_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION );
+			} else {
+				update_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION, $state );
+			}
+			if ( '' !== $token && function_exists( 'wp_clear_scheduled_hook' ) ) {
+				wp_clear_scheduled_hook( SAGNIS_PLUGIN_ACTIVATION_POLICY_CRON, array( $plugin, $token ) );
+			}
+			if ( empty( $state ) && false !== get_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_LOCK, false ) ) {
+				delete_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_LOCK );
+			}
+		} finally {
+			$cancelling = false;
+		}
+	}
+
+	return $state;
+}
+
 function sagnis_plugin_activation_policy_activated( $plugin, $network_wide ) {
 	if ( ! is_multisite() || ! $network_wide ) {
 		return;
@@ -23,6 +99,11 @@ function sagnis_plugin_activation_policy_activated( $plugin, $network_wide ) {
 	$state  = get_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION, array() );
 	if ( ! is_array( $state ) ) {
 		$state = array();
+	}
+
+	if ( ! sagnis_plugin_activation_policy_is_enabled( $plugin, true ) ) {
+		sagnis_plugin_activation_policy_cancel( $plugin, $state );
+		return;
 	}
 
 	$state[ $plugin ] = array(
@@ -54,6 +135,10 @@ function sagnis_plugin_activation_policy_filter_active_plugins( $plugins, $optio
 	}
 
 	foreach ( array_keys( $state ) as $plugin ) {
+		if ( ! sagnis_plugin_activation_policy_is_enabled( $plugin, true ) ) {
+			$state = sagnis_plugin_activation_policy_cancel( $plugin, $state );
+			continue;
+		}
 		$key = array_search( $plugin, $plugins, true );
 		if ( false !== $key ) {
 			unset( $plugins[ $key ] );
@@ -84,6 +169,11 @@ function sagnis_plugin_activation_policy_cleanup( $plugin, $token ) {
 
 	$state = get_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION, array() );
 	if ( ! is_array( $state ) || empty( $state[ $plugin ] ) || $token !== $state[ $plugin ]['token'] ) {
+		return;
+	}
+
+	if ( ! sagnis_plugin_activation_policy_is_enabled( $plugin, true ) ) {
+		sagnis_plugin_activation_policy_cancel( $plugin, $state );
 		return;
 	}
 
@@ -164,16 +254,20 @@ function sagnis_plugin_activation_policy_repair( $plugin = '' ) {
 	$state = sagnis_plugin_activation_policy_status();
 	$count = 0;
 
-	foreach ( $state as $basename => &$entry ) {
+	foreach ( $state as $basename => $entry ) {
 		if ( '' !== $plugin && $plugin !== $basename ) {
 			continue;
 		}
-		$entry['offset'] = 0;
-		$entry['status'] = 'repair-pending';
+		if ( ! sagnis_plugin_activation_policy_is_enabled( $basename, true ) ) {
+			unset( $entry );
+			$state = sagnis_plugin_activation_policy_cancel( $basename, $state );
+			continue;
+		}
+		$state[ $basename ]['offset'] = 0;
+		$state[ $basename ]['status'] = 'repair-pending';
 		sagnis_plugin_activation_policy_schedule( $basename, $entry['token'] );
 		$count++;
 	}
-	unset( $entry );
 
 	if ( $count ) {
 		update_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION, $state );

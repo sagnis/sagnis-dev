@@ -147,6 +147,9 @@ if ( ! isset( $GLOBALS['table_prefix'] ) ) {
 // Set the database table prefix and the format specifiers for database table columns.
 wp_set_wpdb_vars();
 
+// Sagnis: restore Multisite layout and constants before object-cache initialization (patches/core/0001-load-sagnis-bootstrap.patch).
+require ABSPATH . WPINC . '/sagnis/ms-layout.php';
+
 // Start the WordPress object cache, or an external object cache if the drop-in is present.
 wp_start_object_cache();
 

@@ -1,0 +1,31 @@
+--- a/includes/migrator-lite.php
++++ b/includes/migrator-lite.php
+@@ -880,8 +880,9 @@
+ // if (isset($this->new_blogid)) restore_current_blog();
+ 
+ 		// Until 1.12.25, we just used the main options table, which resulted in wrong results when importing a single site into a multisite
+-		$options_table = empty($this->new_blogid) ? 'options' : $this->new_blogid.'_options';
+-		$escaped_table_name = UpdraftPlus_Database_Utility::escape_table_name($this->base_prefix.$options_table);
++		$options_blog_id = empty($this->new_blogid) ? (int) get_current_blog_id() : (int) $this->new_blogid;
++		$options_prefix = is_multisite() ? $wpdb->get_blog_prefix($options_blog_id) : $this->base_prefix;
++		$escaped_table_name = UpdraftPlus_Database_Utility::escape_table_name($options_prefix.'options');
+ 		
+ 		$db_siteurl_thissite = $wpdb->get_row("SELECT option_value FROM ".$escaped_table_name." WHERE option_name='siteurl'")->option_value; // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.NotPrepared -- Table name is safely escaped via escape_table_name(), table name is a dynamic identifier placeholders cannot be used.
+ 		
+@@ -1049,13 +1050,13 @@
+ 					$still_needs_doing = empty($this->tables_replaced[$tablename]);
+ 
+ 					// Looking for site tables on multisite
+-					if ($examine_siteurls && $is_multisite && !empty($this->restored_blogs) && preg_match('/^(\d+)_(.*)$/', substr($tablename, strlen($import_table_prefix)), $tmatches) && is_numeric($tmatches[1]) && !empty($this->restored_blogs[$tmatches[1]]) && !empty($nblogs[$tmatches[1]]) && (preg_match('#^((https?://)([^/]+))#i', $this->home, $matches) || preg_match('#^((https?://)([^/]+))#i', $this->siteurl, $matches))) {
++					if ($examine_siteurls && $is_multisite && !empty($this->restored_blogs) && preg_match('/^(\d+)_(.*)$/', substr($tablename, strlen($import_table_prefix)), $tmatches) && is_numeric($tmatches[1]) && !empty($this->restored_blogs[(int) $tmatches[1]]) && !empty($nblogs[(int) $tmatches[1]]) && (preg_match('#^((https?://)([^/]+))#i', $this->home, $matches) || preg_match('#^((https?://)([^/]+))#i', $this->siteurl, $matches))) {
+ 						// If the database file was not created by UD, then it may be out of order. Specifically, the 'blogs' table might have come *after* the tables for the individual sites. As a result, the tables for those sites may not have been fully searched + replaced... so we need to check that.
+ 						// What are we expecting the site_url to be?
+-						$blog_id = $tmatches[1];
++						$blog_id = (int) $tmatches[1];
+ 						if (empty($multisite_processed_sites[$blog_id])) {
+ 							$multisite_processed_sites[$blog_id] = true;
+-							$escaped_table_name = UpdraftPlus_Database_Utility::escape_table_name($import_table_prefix.$blog_id.'_options');
++							$escaped_table_name = UpdraftPlus_Database_Utility::escape_table_name($wpdb->get_blog_prefix($blog_id).'options');
+ 							$site_url_current = $wpdb->get_var("SELECT option_value FROM ".$escaped_table_name." WHERE option_name='siteurl'"); // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.NotPrepared -- Table name is safely escaped via escape_table_name(), table name is a dynamic identifier placeholders cannot be used.
+ 							if (is_string($site_url_current)) {
+ 								$bpath = $this->restored_blogs[$blog_id]['path'];

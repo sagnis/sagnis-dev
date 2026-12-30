@@ -1,0 +1,205 @@
+<?php
+/**
+ * Issue #278 unit tests: editable domain/path validation and Add Site handler.
+ */
+
+define( 'ABSPATH', dirname( __DIR__, 2 ) . '/src/' );
+
+$GLOBALS['t278_duplicates']      = array(); // domain => id
+$GLOBALS['t278_wpmu_calls']      = array( 'user' => 0, 'blog' => 0 );
+$GLOBALS['t278_last_blog_args']  = null;
+$GLOBALS['t278_wp_die_messages'] = array();
+
+require ABSPATH . 'wp-includes/plugin.php';
+require ABSPATH . 'wp-includes/class-wp-error.php';
+
+function __( $text, $domain = null ) {
+	unset( $domain );
+	return $text;
+}
+function esc_html__( $text, $domain = null ) {
+	unset( $domain );
+	return $text;
+}
+function esc_html( $text ) {
+	return $text;
+}
+function is_wp_error( $thing ) {
+	return $thing instanceof WP_Error;
+}
+function trailingslashit( $s ) {
+	return rtrim( $s, '/' ) . '/';
+}
+function wp_unslash( $v ) {
+	return is_string( $v ) ? stripslashes( $v ) : $v;
+}
+function get_subdirectory_reserved_names() {
+	return array( 'page', 'comments', 'blog', 'files', 'feed', 'wp-admin', 'wp-content', 'wp-includes', 'wp-json', 'embed' );
+}
+function domain_exists( $domain, $path, $network_id = 1 ) {
+	$path = trailingslashit( $path );
+	$key  = $domain . '|' . $path;
+	return isset( $GLOBALS['t278_duplicates'][ $key ] ) ? $GLOBALS['t278_duplicates'][ $key ] : 0;
+}
+function current_user_can( $cap ) {
+	return 'create_sites' === $cap;
+}
+function wp_die( $msg = '' ) {
+	$GLOBALS['t278_wp_die_messages'][] = $msg;
+	throw new RuntimeException( 'wp_die: ' . $msg );
+}
+function get_network() {
+	return (object) array( 'domain' => 'net.example.test:8080', 'path' => '/' );
+}
+function get_current_network_id() {
+	return 1;
+}
+function sanitize_email( $e ) {
+	return trim( $e );
+}
+function is_email( $e ) {
+	return (bool) filter_var( $e, FILTER_VALIDATE_EMAIL );
+}
+function email_exists( $e ) {
+	return 'existing@example.test' === $e ? 42 : false;
+}
+function username_exists( $u ) {
+	return 'taken-user' === $u ? 99 : false;
+}
+function sanitize_user( $u, $strict = false ) {
+	$s = preg_replace( '/[^a-z0-9_\-\.@]/i', '', $u );
+	return '' === $s ? '' : $s;
+}
+function wpmu_create_user( $username, $password, $email ) {
+	++$GLOBALS['t278_wpmu_calls']['user'];
+	return 55;
+}
+function wpmu_delete_user( $id ) {
+	return true;
+}
+function wpmu_create_blog( $domain, $path, $title, $user_id, $meta = array(), $network_id = 1 ) {
+	++$GLOBALS['t278_wpmu_calls']['blog'];
+	$GLOBALS['t278_last_blog_args'] = array( $domain, $path, $title, $user_id, $network_id );
+	if ( 'fail.example.test' === $domain ) {
+		$GLOBALS['t278_duplicates'][ $domain . '|' . $path ] = 777; // partial site row left by failed installer
+		return new WP_Error( 'site_create_failed', 'Site initialization failed.' );
+	}
+	return 88;
+}
+function wpmu_delete_blog( $id, $drop = false ) {
+	$GLOBALS['t278_deleted_sites'][] = $id;
+	return true;
+}
+function wp_generate_password( $len, $special = false ) {
+	return 'GeneratedPass123';
+}
+function is_super_admin( $id = false ) {
+	return false;
+}
+function get_user_option( $opt, $user_id = 0 ) {
+	return 88;
+}
+function update_user_option( $user_id, $option, $value, $global = false ) {
+	return true;
+}
+function wpmu_new_site_admin_notification( $id, $user_id ) {}
+function wpmu_welcome_notification( $id, $user_id, $password, $title, $meta = array() ) {
+	return true;
+}
+function get_available_languages() {
+	return array();
+}
+function add_query_arg( $args, $url ) {
+	return $url . '?' . http_build_query( $args );
+}
+function wp_unslash_compat( $v ) {
+	return $v;
+}
+
+$GLOBALS['wpdb'] = new class() {
+	public function hide_errors() {}
+	public function show_errors() {}
+};
+
+require ABSPATH . 'wp-includes/sagnis/site-creation.php';
+
+$assertions = 0;
+$check      = static function ( $cond, $msg ) use ( &$assertions ) {
+	++$assertions;
+	if ( ! $cond ) {
+		fwrite( STDERR, "FAIL: {$msg}\n" );
+		exit( 1 );
+	}
+};
+
+$defs = sagnis_new_site_form_defaults();
+$check( 'net.example.test:8080' === $defs['domain'] && '/site/' === $defs['path'], 'Form defaults prefill network domain and a non-conflicting suggested path' );
+
+// Domain syntax valid cases.
+$check( 'blog.example.com' === sagnis_validate_site_domain_input( 'Blog.Example.COM' ), 'Domain lowercases and trims valid FQDN' );
+$check( '127.0.0.1:8080' === sagnis_validate_site_domain_input( '127.0.0.1:8080' ), 'IPv4 with port accepted' );
+$check( 'localhost' === sagnis_validate_site_domain_input( 'localhost' ), 'localhost accepted' );
+$check( '[::1]:9090' === sagnis_validate_site_domain_input( '[::1]:9090' ), 'Bracketed IPv6 with port accepted' );
+
+// Domain syntax invalid cases.
+$bad_domains = array(
+	'https://blog.example.com'      => 'scheme rejected',
+	'http://blog.example.com/'      => 'scheme and slash rejected',
+	'user@blog.example.com'         => 'credentials rejected',
+	'blog.example.com/path'         => 'slash in domain rejected',
+	'blog.example.com?x=1'          => 'query string rejected',
+	'blog.example.com#frag'         => 'fragment rejected',
+	'blog..example.com'             => 'empty label rejected',
+	'-blog.example.com'             => 'leading hyphen rejected',
+	'blog-.example.com'             => 'trailing hyphen label rejected',
+	'blog.example.com:0'            => 'port 0 rejected',
+	'blog.example.com:70000'        => 'port out of range rejected',
+	''                              => 'empty domain rejected',
+);
+foreach ( $bad_domains as $in => $label ) {
+	$check( is_wp_error( sagnis_validate_site_domain_input( $in ) ), "Domain {$label} ({$in})" );
+}
+
+// Path valid and canonical normalization.
+$check( '/' === sagnis_validate_site_path_input( '' ), 'Empty path normalizes to root /' );
+$check( '/site/' === sagnis_validate_site_path_input( 'site' ), 'Path site normalizes to /site/' );
+$check( '/foo/bar/' === sagnis_validate_site_path_input( '//foo//bar//' ), 'Multiple slashes collapse and trailing slash added' );
+
+// Path invalid cases.
+$bad_paths = array( 'wp-admin', '/wp-admin/', 'blog', '/feed/', 'wp-content', 'foo/../bar/', 'foo/./bar', 'foo?x=1', 'foo#bar', 'foo%2Fbar', 'foo\\bar' );
+foreach ( $bad_paths as $in ) {
+	$check( is_wp_error( sagnis_validate_site_path_input( $in ) ), "Invalid path rejected: {$in}" );
+}
+
+// Duplicate detection in full validator.
+$GLOBALS['t278_duplicates']['taken.example.com|/dup/'] = 10;
+$dup = sagnis_validate_new_site_address( 'taken.example.com', '/dup', 1 );
+$check( is_wp_error( $dup ) && 'site_address_duplicate' === $dup->get_error_code(), 'Duplicate domain/path rejected by validator' );
+
+// Handler must reject invalid values before ANY user/blog writes.
+$before_calls = $GLOBALS['t278_wpmu_calls'];
+$invalid_posts = array(
+	array( 'domain' => 'https://bad.test', 'path' => '/ok/', 'title' => 'T', 'email' => 'a@b.test' ),
+	array( 'domain' => 'good.example.test', 'path' => 'wp-admin', 'title' => 'T', 'email' => 'a@b.test' ),
+	array( 'domain' => 'taken.example.com', 'path' => '/dup/', 'title' => 'T', 'email' => 'a@b.test' ),
+	array( 'domain' => 'good.example.test', 'path' => '/ok/', 'title' => '', 'email' => 'a@b.test' ),
+	array( 'domain' => 'good.example.test', 'path' => '/ok/', 'title' => 'T', 'email' => 'not-an-email' ),
+);
+foreach ( $invalid_posts as $i => $post ) {
+	$res = sagnis_handle_network_add_site( $post, '' );
+	$check( ! empty( $res['errors'] ) && empty( $res['redirect'] ), "Invalid POST #{$i} returns field error messages" );
+}
+$check( $GLOBALS['t278_wpmu_calls'] === $before_calls, 'No user or site created for any invalid submission (zero partial state)' );
+
+// Successful custom domain + custom path creates site with exact structured values.
+$res = sagnis_handle_network_add_site( array( 'domain' => 'custom.example.test', 'path' => 'my-section/sub', 'title' => 'Custom Site', 'email' => 'owner@example.test' ), '' );
+$check( empty( $res['errors'] ) && ! empty( $res['redirect'] ), 'Valid custom domain/path succeeds and returns redirect' );
+$last = $GLOBALS['t278_last_blog_args'];
+$check( 'custom.example.test' === $last[0] && '/my-section/sub/' === $last[1], 'wpmu_create_blog receives exact entered domain and normalized slash-safe path' );
+
+// Creation failure cleans up partial site row and newly created user.
+$res_fail = sagnis_handle_network_add_site( array( 'domain' => 'fail.example.test', 'path' => '/oops/', 'title' => 'Fail Site', 'email' => 'fail@example.test' ), '' );
+$check( ! empty( $res_fail['errors'] ) && empty( $res_fail['redirect'] ), 'wpmu_create_blog failure returns form error instead of success redirect' );
+$check( in_array( 777, $GLOBALS['t278_deleted_sites'] ?? array(), true ), 'Partial site record on creation failure is cleaned up via wpmu_delete_blog' );
+
+printf( "Sagnis issue #278 editable site address tests passed (%d assertions).\n", $assertions );
