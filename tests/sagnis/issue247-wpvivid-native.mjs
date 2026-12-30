@@ -367,7 +367,7 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 		const act = activatePlugin(env, 'wpvivid-backuprestore', false);
 		const chk = spawnSync(process.env.WP_CLI_BIN || 'wp', ['eval', 'echo defined("WPVIVID_PLUGIN_DIR") ? "WPV_OK" : "WPV_MISSING";', `--path=${wpDir}`, '--no-color'], { cwd: wpDir, encoding: 'utf8', timeout: 60000, env: { ...process.env, HOME: envDir } });
 		report.environments[key] = { layout, engine: eng.version, plugin_activate: act, plugin_constant_check: (chk.stdout || '').trim(), plugin_constant_stderr: (chk.stderr || '').slice(-300) };
-		if (!act.code || !(chk.stdout || '').includes('WPV_OK')) {
+		if (act.code !== 0 || !(chk.stdout || '').includes('WPV_OK')) {
 			throw new Error(`WPvivid plugin not active/loaded on ${key}: ${JSON.stringify(report.environments[key])}`);
 		}
 		return env;
