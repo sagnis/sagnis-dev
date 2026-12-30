@@ -389,7 +389,7 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 					const bk = await probe(env, 'source_backup', { domain: env.domain });
 					report.sources[key] = bk;
 					if (!bk.backup_set || !Array.isArray(bk.db_files) || !bk.db_files.length || !bk.db_files.every((f) => f.exists && f.size > 0)) {
-						const summary = JSON.stringify({ boot_ret: bk.boot_ret, boot_error: bk.boot_error, exited_before_json: bk.exited_before_json, last_php_error: bk.last_php_error, jobstatus_final: bk.jobstatus_final, resumptions_run: bk.resumptions_run, ud_errors_count: bk.ud_errors_count, db_files: bk.db_files, log_tail: String(bk.updraft_log_tail || '').slice(-2500), dbg: String(bk.debug_log_added || '').slice(-1200) });
+						const summary = JSON.stringify({ boot_ret: bk.boot_ret, boot_error: bk.boot_error, exited_before_json: bk.exited_before_json, last_php_error: bk.last_php_error, jobstatus_final: bk.jobstatus_final, resumptions_run: bk.resumptions_run, ud_errors_count: bk.ud_errors_count, bnonce: bk.bnonce, dir_all: (bk.backup_dir_all_files || []).map((f) => f.name + ':' + f.size), db_files: bk.db_files, log_tail: String(bk.updraft_log_tail || '').slice(-2500), dbg: String(bk.debug_log_added || '').slice(-1200) });
 						throw new Error(`Source backup did not produce valid DB archive files: ${summary}`);
 					}
 					log(`Source ${key} backed up OK: ${bk.db_files.map((f) => `${f.name} (${f.size}b)`).join(', ')}`);
@@ -398,7 +398,7 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 				}
 			} catch (err) {
 				harnessErrors.push(`${key}: ${String(err && err.stack || err)}`);
-				report.sources[key] = { harness_error: String(err && err.message || err) };
+				if (!report.sources[key] || report.sources[key].harness_error) report.sources[key] = { ...(report.sources[key] || {}), harness_error: String(err && err.message || err) };
 			}
 		}
 

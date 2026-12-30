@@ -192,20 +192,39 @@ function s246_dispatch( $action, $body ) {
 		$boot_ret = null;
 		$bnonce   = '';
 		$jobstatus_final = '';
+		$resumptions_run = array();
 		$GLOBALS['s246_result'] = array( 'stage_at_exit' => 'before_boot' );
 		try {
 			if ( ! is_object( $updraftplus ) ) {
 				throw new RuntimeException( 'Global $updraftplus object not available' );
 			}
-			$boot_ret = $updraftplus->boot_backup( false, true, false, false, false );
+			// Non-boolean '1' skips UpdraftPlus's scheduled boolean schedule-combining branch.
+			$boot_ret = $updraftplus->boot_backup( false, '1', false, false, false );
 			$bnonce = (string) $updraftplus->nonce;
+			$resumptions_run[] = 0;
 			$jobstatus_final = (string) $updraftplus->jobdata_get( 'jobstatus' );
+			for ( $r = 1; $r <= 20 && '' !== $jobstatus_final && 'finished' !== $jobstatus_final; ++$r ) {
+				wp_clear_scheduled_hook( 'updraft_backup_resume' );
+				$updraftplus->backup_resume( $r, $bnonce );
+				$resumptions_run[] = $r;
+				$jobstatus_final = (string) $updraftplus->jobdata_get( 'jobstatus' );
+			}
 			wp_clear_scheduled_hook( 'updraft_backup_resume' );
 		} catch ( Throwable $e ) {
 			$boot_err = array( 'class' => get_class( $e ), 'message' => $e->getMessage(), 'file' => basename( $e->getFile() ), 'line' => $e->getLine() );
 		}
 
-		$hist_site = get_site_option( 'updraft_backup_history', array() );
+		// Read history uncached via fresh mysqli (wp_sitemeta on Multisite).
+		$hist_raw = '';
+		$m_hist = mysqli_connect( DB_HOST, DB_USER, DB_PASSWORD, DB_NAME );
+		if ( $m_hist ) {
+			$q_h = mysqli_query( $m_hist, "SELECT meta_value FROM {$wpdb->sitemeta} WHERE site_id = 1 AND meta_key = 'updraft_backup_history' ORDER BY meta_id DESC LIMIT 1" );
+			if ( $q_h && ( $row_h = mysqli_fetch_row( $q_h ) ) ) {
+				$hist_raw = (string) $row_h[0];
+			}
+			mysqli_close( $m_hist );
+		}
+		$hist_site = $hist_raw ? maybe_unserialize( $hist_raw ) : array();
 		$hist_ud   = UpdraftPlus_Options::get_updraft_option( 'updraft_backup_history', array() );
 		$hist      = is_array( $hist_site ) && ! empty( $hist_site ) ? $hist_site : ( is_array( $hist_ud ) ? $hist_ud : array() );
 		ksort( $hist );
@@ -258,6 +277,7 @@ function s246_dispatch( $action, $body ) {
 			'boot_error'      => $boot_err,
 			'bnonce'          => $bnonce,
 			'jobstatus_final' => $jobstatus_final,
+			'resumptions_run' => $resumptions_run,
 			'backup_dir_all_files' => $all_files,
 			'ud_errors_count' => is_object( $updraftplus ) && method_exists( $updraftplus, 'error_count' ) ? $updraftplus->error_count() : null,
 			'ud_global'       => is_object( $updraftplus ) ? get_class( $updraftplus ) : null,
