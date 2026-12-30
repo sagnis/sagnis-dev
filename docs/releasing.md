@@ -2,7 +2,7 @@
 
 Official Sagnis releases use `.github/workflows/release.yml` and follow the canonical rollout-branch and version-train architecture in [`versioning-and-release-strategy.md`](versioning-and-release-strategy.md) (§3.5). Signed native update security, verification, yank, rollback, and key runbooks are in [`core-updates.md`](core-updates.md). Releases are **manual-dispatch only** and are never cut by pushing a tag.
 
-> **Status:** `release.yml` releases only from `alpha`, `beta`, and `stable` for non-dry runs and enforces protected branch rules. Protected release branches and `release` environment policies are configured (#105 ruleset `30358011`). The first Alpha build `v1.0.0-build.20261223202905` (base `1.0.0`, ticket #67, gate `alpha 1.0.0 1`, originally `MVP` at release time) is already published and historical; its notes on GitHub are manual-only and never edited. The `1.0.0` version train is active: current published Alpha `v1.0.0-build.20261229021425` (Multisite foundation with Playground/SQLite activation and scoped asset URL fixes) has 4 signed assets and live signed Alpha metadata at `https://sagnis.org/updates/channels/alpha.json`. Subsequent Alpha/Beta builds on `1.0.0` use `main → alpha` (or `beta`) promotion PRs and fresh canonical `release` tickets.
+> **Status:** `release.yml` releases only from `alpha`, `beta`, and `stable` for non-dry runs and enforces protected branch rules. Protected release branches and `release` environment policies are configured (#105 ruleset `30358011`). The first Alpha build `v1.0.0-build.20261223202905` (base `1.0.0`, ticket #67, gate `alpha 1.0.0 1`, originally `MVP` at release time) is already published and historical; its notes on GitHub are manual-only and never edited. The `1.0.0` version train is active: current published Alpha `v1.0.0-build.20261230104441` (Alpha 9, with Multisite setup/prefix, object-cache, and Add Site domain/path hardening on top of the Playground/SQLite fixes) has 4 signed assets and live signed Alpha metadata at `https://sagnis.org/updates/channels/alpha.json`. Subsequent Alpha/Beta builds on `1.0.0` use `main → alpha` (or `beta`) promotion PRs and fresh canonical `release` tickets.
 
 ## 1. Core conventions
 
@@ -67,7 +67,8 @@ Official Sagnis releases use `.github/workflows/release.yml` and follow the cano
   - **#100** — completed second/signed-native Alpha build (closed by `verify`; gate milestone #5 renamed from `alpha.2` to **`alpha 1.0.0 2`**).
   - **#177** — Alpha 5 build on the `1.0.0` train (`alpha 1.0.0 5` planning gate; **closed after verification**).
   - **#256** — completed Alpha 8 build (`1.0.0-build.20261228121011`, `alpha 1.0.0 8` planning gate; closed by `verify`).
-  - **#283 / #287 / #289** — completed follow-up Alpha Multisite Playground fix builds on the `1.0.0` train (all closed by `verify`). Current published Alpha is `1.0.0-build.20261229021425` (from #289). For future builds always open a fresh `release` ticket rather than reusing a closed ticket.
+  - **#283 / #287 / #289** — completed follow-up Alpha Multisite Playground fix builds on the `1.0.0` train (all closed by `verify`).
+  - **#325** — completed Alpha 9 build (`1.0.0-build.20261230104441`, closed by `verify`). Current published Alpha is `1.0.0-build.20261230104441` (from #325). For future builds always open a fresh `release` ticket rather than reusing a closed ticket.
   - **#102** — first Beta-channel build (`beta.1` planning gate).
 - Milestone names (`alpha 1.0.0 1`, `alpha 1.0.0 2`, `alpha 1.0.0 3`, `beta.1`, or future renamed gates) are **planning labels**, not product versions. Completed gates are closed on GitHub and renamed to the `alpha 1.0.0 <N>` pattern. Because `alpha 1.0.0 <N>` titles contain spaces, always quote the `gh` `-f` argument as `-f "check_milestone=<active-gate-title>"`. `release.yml` `check_milestone` input defaults to `'none'` (never silently uses a closed/old milestone name); pass the active gate explicitly for real releases and gate dry runs.
 - Pass the ticket number explicitly as `release_issue`. `release.yml` refuses `0`, `#2`, pull requests, and issues missing the `release` label.
@@ -99,10 +100,47 @@ pre-release process node. Before **every** Alpha, Beta, or Stable release:
 
 1. Review merged changes since the previous release on that channel.
 2. Update the target channel's `Unreleased` section with user-visible changes.
-3. Move those entries into a build- or versioned section with the intended
-   release date/build identity.
+3. Move those entries out of `Unreleased` into a single new section for the
+   build being cut. Because `release.yml` assigns the UTC Build ID only when the
+   run starts, use a clear placeholder or scope heading such as
+   `## Alpha 10 build on the 1.0.0 train (build ID assigned at release time)`
+   (or `## Beta 1 ...`). Already-published sections must use the exact published
+   format `## <artifact_version> — <YYYY-MM-DD>` (for example
+   `## 1.0.0-build.20261230104441 — 2026-12-30`) so they are never treated as
+   unfinalized candidates.
 4. Include the changelog update in the release-prep PR and verify that it
    matches the release scope.
+
+**Enforced by `release.yml` (not memory):**
+
+- **Pre-release gate (`build` job `gates` step):** for `alpha`, `beta`, and
+  `stable` channels, `release.yml` runs
+  `php tools/release/finalize-changelog.php --check-prep --file=docs/changelogs/<channel>.md`.
+  Real (non-dry-run) releases **fail before building or drafting** if the
+  channel changelog is missing/empty, if `## Unreleased` still contains bullet
+  entries, or if there is no unambiguous unfinalized target section to record
+  the build (multiple non-published sections require exactly one placeholder
+  heading such as `build ID assigned at release time`). `dry_run=true` downgrades
+  these failures to warnings. The gate also warns when `docs/releases/<base>.md`
+  still contains `assigned at release time` or `later Alpha builds on this
+  train` phrasing — update that shared notes block before dispatch (or edit
+  Draft notes during the approval review) so published notes describe the right
+  current build.
+- **Post-release finalization (`changelog-sync` job):** after `verify` passes
+  public verification of a non-dry-run `alpha`/`beta`/`stable` release,
+  `changelog-sync` runs on `main` (`continue-on-error: true`, never touching the
+  release tag or published assets, never running on dry runs). It runs
+  `tools/release/finalize-changelog.php` with the exact `artifact_version` and
+  the Build ID's UTC date to rewrite the target section heading to
+  `## <artifact_version> — <YYYY-MM-DD>`, pushes branch
+  `chore/changelog-<tag>`, and opens a PR to `main` (idempotent — it skips PR
+  creation when the exact build heading already exists, so it never clobbers
+  later pending sections). **Maintainers must review and merge that auto-opened
+  changelog PR on `main` after its required checks pass.** If organization
+  settings block Actions from creating PRs, the job pushes the branch anyway
+  and writes the compare URL plus exact manual `gh pr create` command to the
+  workflow run summary and a `::warning::` annotation. `main` then carries the
+  finalized section into subsequent promotions to release branches.
 
 Do not use one channel's changelog as a substitute for another's. A promotion
 may carry the relevant user-visible change forward, but the receiving channel
@@ -165,8 +203,8 @@ Optional secret `SAGNIS_WEBSITE_ACTIONS_TOKEN` on `sagnis-dev` enables automatic
 1. Foundation tickets **#103–#105** are closed for the first Alpha (and equivalent #105 branch setup remains valid for later channels).
 2. Target gate milestone (e.g. `alpha 1.0.0 3` or `beta.1`) has **zero open issues** by counter and direct query.
 3. Source branch (`alpha`, `beta`, or `stable`) contains the release-prep commit merged via approved PR and has green `package.yml` on its tip.
-4. `version` input is the exact base `SAGNIS_VERSION` on that branch, `docs/releases/<base>.md` exists and is non-empty, and the target channel changelog has been updated.
-5. The target channel changelog was reviewed, moved out of `Unreleased`, and included in the release-prep PR:
+4. `version` input is the exact base `SAGNIS_VERSION` on that branch, `docs/releases/<base>.md` exists and is non-empty, and the target channel changelog has been updated. In `docs/releases/<base>.md`, promote the scope of the build being cut into the `Current published` block (moving the previous build to a Historical block) **before** dispatching `release.yml` — the Draft notes snapshot `docs/releases/<base>.md` verbatim and published notes are immutable.
+5. The target channel changelog was reviewed, moved out of `Unreleased` into one unfinalized build section (placeholder heading allowed; `release.yml` `gates` enforces empty `Unreleased` bullets and `--check-prep` passes locally with `php tools/release/finalize-changelog.php --check-prep --file=...`), and included in the release-prep PR:
    - Alpha → [`docs/changelogs/alpha.md`](changelogs/alpha.md)
    - Beta → [`docs/changelogs/beta.md`](changelogs/beta.md)
    - Stable → [`docs/changelogs/stable.md`](changelogs/stable.md)
@@ -174,7 +212,7 @@ Optional secret `SAGNIS_WEBSITE_ACTIONS_TOKEN` on `sagnis-dev` enables automatic
    - later signed builds of the `1.0.0` train (from the signed-updates Alpha build after #6/#96): Ed25519-signed channel pointers and build manifests, exact channel subscriptions with origin-derived default, native 1-click verified updates and DB-schema-guarded rollback, manual verified ZIP + `.zip.sha256` fallback always available, offline `verify-manifest.php`, Sagnis auto-updates opt-in OFF by default (Stable patch-only on same minor), WordPress.org core replacement/version checks/auto-updates blocked, plugin/theme updates from WordPress.org independent, zero plugins bundled, and native `sodium` recommended with bundled `sodium_compat` fallback (Playground supported);
    - first published Alpha `v1.0.0-build.20261223202905` (historical, already published — do not rewrite its published notes): manual verified channel ZIP/checksum links only; shared train notes must clearly distinguish this first manual build from later signed builds of base `1.0.0`;
    - localization: stock core language packs restored (never claimed as Sagnis innovation), `sagnis` and `sagnis-admin` domains, scoped brand tokens on `gettext` translations, normal English source fallback when a Sagnis catalog is absent (Sagnis catalogs are initially shipped for `lt_LT`, `es_ES`, and `ar`, with normal English fallback);
-    - roadmap items (#49 native multilingual content publishing and #28 upstream auto tracking) remain labeled roadmap, never claimed shipped; the Multisite foundation is shipped on fresh native and Playground/SQLite installs since Alpha 8 (current build `1.0.0-build.20261229021425` includes its Playground fixes), and initial Sagnis locale catalogs for `lt_LT`, `es_ES`, and `ar` **are** shipped since Alpha 4 (#6 signed updates **are** shipped on this train from `1.0.0-build.20261223233242` onward).
+    - roadmap items (#49 native multilingual content publishing and #28 upstream auto tracking) remain labeled roadmap, never claimed shipped; the Multisite foundation is shipped on fresh native and Playground/SQLite installs since Alpha 8 (current build `1.0.0-build.20261230104441` includes its Playground fixes and Alpha 9 hardening), and initial Sagnis locale catalogs for `lt_LT`, `es_ES`, and `ar` **are** shipped since Alpha 4 (#6 signed updates **are** shipped on this train from `1.0.0-build.20261223233242` onward).
 7. Run localization smoke on the built package: switch to a locale with an official WordPress pack and verify core UI translates while Sagnis branding and domain fallbacks behave as documented.
 8. A new canonical release ticket must be open with `release` label and `milestone: none` for each future release (`#67`, `#100`, `#177`, `#256`, and `#289` are historical closed Alpha tickets). Never pass `#2`, `#97`, a closed release ticket, or a pull request as `release_issue`.
 
@@ -239,7 +277,7 @@ Then:
 
 1. Review the Draft release on GitHub before approving: it starts with only ZIP and `.zip.sha256` (`isDraft: true`, exact full build tag for prerelease, build identity block, and checksum). You may edit Draft notes before approval; `publish` does not overwrite them. Do **not** manually upload `manifest.json` or `channel-pointer.json` to the Draft — `publish` fails closed if initial Draft assets are not exactly the two build files.
 2. In the Actions run page, click **Review deployments** and approve `release` (only reviewer `ideag`). `publish` signs both envelopes, verifies them on the 4-asset Draft before publishing, publishes, and verifies the tag commit. Do not cancel between `publish` and `verify`.
-3. `verify` checks public 4-asset downloads, pinned-key signatures, discovery, and closes only `release_issue`; `mirror-metadata` independently mirrors the signed JSON files to `update-metadata` (and never modifies official release assets).
+3. `verify` checks public 4-asset downloads, pinned-key signatures, discovery, and closes only `release_issue`; `mirror-metadata` independently mirrors the signed JSON files to `update-metadata` (and never modifies official release assets). The non-blocking `changelog-sync` job then opens a changelog PR on `main` (`chore/changelog-<tag>`) finalizing the published build heading — merge it after checks pass (or follow the manual `gh pr create` command in the run summary if Actions PR creation was blocked).
 4. Trigger/review the website update. `release.yml` `verify` job attempts automatic dispatch of website `update-release-links.yml` with `version` (base, `1.0.0`), `tag` (exact full published tag, e.g. `v1.0.0-build.<UTC>`), and `channel` (`alpha`), `mode` defaulting to `release` on the website workflow. If dispatch token is absent/fails or for manual runs, run with the **exact full tag from workflow output** (never guess the UTC digits — read from the workflow summary, GitHub Releases page, or `gh release list`):
 
    ```bash
@@ -254,7 +292,7 @@ Then:
    # Optional: add -f require_signed=true to fail unless manifest.json + channel-pointer.json are present (expected for post-#6 releases).
    ```
 
-   Review and merge the website PR. Signed assets are published verbatim to `updates/builds/<artifact_version>.json` and `updates/channels/alpha.json`, unsigned manual feed `updates/manual/alpha.json` is updated for legacy clients, and website `release.json` gets `update_mode: signed-native` when the current hero release has both signed assets (current build `1.0.0-build.20261229021425` is `signed-native`; historical first Alpha entries in manual feeds keep manual capability). Also ensure pre-signing manifest backfill (§10.1 — first Alpha `1.0.0-build.20261223202905` backfill is already complete and live) and pointer freshness (§10.2) are maintained.
+   Review and merge the website PR. Signed assets are published verbatim to `updates/builds/<artifact_version>.json` and `updates/channels/alpha.json`, unsigned manual feed `updates/manual/alpha.json` is updated for legacy clients, and website `release.json` gets `update_mode: signed-native` when the current hero release has both signed assets (current build `1.0.0-build.20261230104441` is `signed-native`; historical first Alpha entries in manual feeds keep manual capability). Also ensure pre-signing manifest backfill (§10.1 — first Alpha `1.0.0-build.20261223202905` backfill is already complete and live) and pointer freshness (§10.2) are maintained.
 
 ## 6. Website channel feeds and links
 

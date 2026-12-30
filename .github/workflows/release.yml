@@ -166,6 +166,28 @@ jobs:
             fi
           fi
 
+          if [[ "${CHANNEL}" != "main" ]]; then
+            CHANGELOG_FILE="docs/changelogs/${CHANNEL}.md"
+            if [[ ! -s "${CHANGELOG_FILE}" ]]; then
+              if [[ "${DRY_RUN}" == "true" ]]; then
+                echo "::warning::Channel changelog ${CHANGELOG_FILE} is missing or empty (non-blocking during dry_run)."
+              else
+                echo "::error::Channel changelog ${CHANGELOG_FILE} must exist and be non-empty before releasing." >&2
+                exit 1
+              fi
+            elif ! php tools/release/finalize-changelog.php --check-prep "--file=${CHANGELOG_FILE}"; then
+              if [[ "${DRY_RUN}" == "true" ]]; then
+                echo "::warning::Channel changelog ${CHANGELOG_FILE} failed pre-release checks (non-blocking during dry_run)."
+              else
+                echo "::error::Fix channel changelog ${CHANGELOG_FILE} in the release-prep PR and re-promote before releasing." >&2
+                exit 1
+              fi
+            fi
+            if grep -qE 'assigned at release time|later Alpha builds on this train' "${NOTES_FILE}" 2>/dev/null; then
+              echo "::warning::${NOTES_FILE} still contains placeholder or 'later Alpha builds' phrasing; update it before publishing or edit Draft notes during release-environment approval review (published notes are immutable)."
+            fi
+          fi
+
           if [[ "${CHECK_MILESTONE}" != "none" ]]; then
             python3 - "${GITHUB_REPOSITORY}" "${CHECK_MILESTONE}" "${DRY_RUN}" <<'PY'
           import json, subprocess, sys
@@ -886,4 +908,90 @@ jobs:
             echo '```bash'
             echo "${MANUAL_CMD}"
             echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+  changelog-sync:
+    name: Finalize channel changelog on main
+    needs: [build, verify]
+    if: ${{ success() && !inputs.dry_run && needs.build.outputs.channel != 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Finalize changelog section on sync branch
+        id: finalize
+        env:
+          CHANNEL: ${{ needs.build.outputs.channel }}
+          ARTIFACT_VERSION: ${{ needs.build.outputs.artifact_version }}
+          TAG: ${{ needs.build.outputs.tag }}
+          BUILD_ID: ${{ needs.build.outputs.build_id }}
+        run: |
+          set -euo pipefail
+          RELEASE_DATE="${BUILD_ID:0:4}-${BUILD_ID:4:2}-${BUILD_ID:6:2}"
+          CHANGELOG_FILE="docs/changelogs/${CHANNEL}.md"
+          BRANCH="chore/changelog-${TAG}"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags origin main
+          git switch -C "${BRANCH}" origin/main
+          php tools/release/finalize-changelog.php \
+            "--file=${CHANGELOG_FILE}" \
+            "--artifact-version=${ARTIFACT_VERSION}" \
+            "--date=${RELEASE_DATE}"
+          if git diff --quiet -- "${CHANGELOG_FILE}"; then
+            echo "changed=false" >> "${GITHUB_OUTPUT}"
+            echo "Channel changelog already records \`${ARTIFACT_VERSION}\`; no sync PR needed." >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+          git add "${CHANGELOG_FILE}"
+          git commit -m "chore: record ${ARTIFACT_VERSION} in ${CHANNEL} changelog"
+          git push --force-with-lease origin "${BRANCH}"
+          echo "changed=true" >> "${GITHUB_OUTPUT}"
+          echo "branch=${BRANCH}" >> "${GITHUB_OUTPUT}"
+
+      - name: Open changelog sync PR on main (or print manual fallback)
+        if: ${{ steps.finalize.outputs.changed == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.finalize.outputs.branch }}
+          TAG: ${{ needs.build.outputs.tag }}
+          ARTIFACT_VERSION: ${{ needs.build.outputs.artifact_version }}
+          CHANNEL: ${{ needs.build.outputs.channel }}
+        run: |
+          set -euo pipefail
+          PR_TITLE="chore: finalize ${CHANNEL} changelog for ${ARTIFACT_VERSION}"
+          PR_BODY="Automated post-release changelog sync opened by release.yml after ${TAG} passed public verification. Finalizes the pending section heading in docs/changelogs/${CHANNEL}.md to the exact published build heading. Merge on main after required checks pass."
+          existing="$(gh pr list --repo "${GITHUB_REPOSITORY}" --base main --head "${BRANCH}" --state open --json url --jq '.[0].url // empty')"
+          if [[ -n "${existing}" ]]; then
+            PR_URL="${existing}"
+          elif PR_URL="$(gh pr create --repo "${GITHUB_REPOSITORY}" --base main --head "${BRANCH}" --title "${PR_TITLE}" --body "${PR_BODY}" 2>"${RUNNER_TEMP}/changelog-pr-create.err")"; then
+            :
+          else
+            PR_URL="https://github.com/${GITHUB_REPOSITORY}/compare/main...${BRANCH}?expand=1"
+            echo "::warning::Automatic changelog PR creation failed; branch ${BRANCH} is pushed. Open the compare URL or run the manual gh command in the step summary."
+            {
+              echo "### Manual changelog PR needed for ${ARTIFACT_VERSION}"
+              echo "Open: ${PR_URL}"
+              echo
+              echo '```bash'
+              echo "gh pr create --repo ${GITHUB_REPOSITORY} --base main --head ${BRANCH} --title \"${PR_TITLE}\" --body \"${PR_BODY}\""
+              echo '```'
+            } >> "${GITHUB_STEP_SUMMARY}"
+            cat "${RUNNER_TEMP}/changelog-pr-create.err" >&2 || true
+            exit 0
+          fi
+          {
+            echo "### Channel changelog finalized via PR"
+            echo "- PR: ${PR_URL}"
+            echo "- Build: \`${ARTIFACT_VERSION}\` (${CHANNEL})"
+            echo "Merge the PR on main after required checks pass so the published changelog stays current."
           } >> "${GITHUB_STEP_SUMMARY}"

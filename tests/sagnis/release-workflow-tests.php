@@ -404,4 +404,85 @@ foreach ( array( '1.0.0', '7.2', '790d8baf', 'SAGNIS_BRANDING_MODE', 'shasum -a 
 	$check( false !== strpos( $notes_doc, $needle ), "release notes mention {$needle}" );
 }
 
+// Channel changelog pre-release gate and automatic post-release finalization.
+$check( isset( $jobs['changelog-sync'] ), 'changelog-sync job present in release.yml' );
+$cs_job = $jobs['changelog-sync'];
+$cs_needs = (array) ( $cs_job['needs'] ?? array() );
+$check( in_array( 'build', $cs_needs, true ) && in_array( 'verify', $cs_needs, true ), 'changelog-sync needs build and verify' );
+$cs_if = (string) ( $cs_job['if'] ?? '' );
+$check( false !== strpos( $cs_if, '!inputs.dry_run' ) && false !== strpos( $cs_if, "needs.build.outputs.channel != 'main'" ), 'changelog-sync skipped on dry_run and non-channel main releases' );
+$check( true === ( $cs_job['continue-on-error'] ?? false ), 'changelog-sync is non-blocking for already published releases' );
+$check( array( 'contents' => 'write', 'pull-requests' => 'write' ) === ( $cs_job['permissions'] ?? array() ), 'changelog-sync has only contents and pull-requests write permissions' );
+$cs_runs = implode( "\n", array_map( static fn( $s ) => (string) ( $s['run'] ?? '' ), $cs_job['steps'] ?? array() ) );
+$check( false !== strpos( $cs_runs, 'tools/release/finalize-changelog.php' ) && false !== strpos( $cs_runs, 'docs/changelogs/${CHANNEL}.md' ) && false !== strpos( $cs_runs, 'gh pr create' ) && false === strpos( $cs_runs, 'gh release' ), 'changelog-sync updates channel changelog via PR and never touches product releases' );
+$check( false !== strpos( $gate_step_run, 'finalize-changelog.php --check-prep' ) && false !== strpos( $gate_step_run, 'docs/changelogs/${CHANNEL}.md' ), 'release gates step runs pre-release channel changelog check' );
+
+$changelog_script = $root . '/tools/release/finalize-changelog.php';
+exec( escapeshellarg( PHP_BINARY ) . ' -l ' . escapeshellarg( $changelog_script ) . ' 2>&1', $cl_lint, $cl_lint_rc );
+$check( 0 === $cl_lint_rc, 'finalize-changelog.php syntax OK: ' . implode( ' ', $cl_lint ) );
+define( 'SAGNIS_CHANGELOG_LIB_ONLY', true );
+require $changelog_script;
+
+$cl_fixture = implode( "\n", array(
+	'# Alpha changelog',
+	'',
+	'Intro text.',
+	'',
+	'## Unreleased',
+	'',
+	'Changes intended for the next Alpha build belong here until that build is',
+	'published. Move them into a dated build section before release.',
+	'',
+	'## Alpha 10 build on the 1.0.0 train (2026-12-31, build ID assigned at release time)',
+	'',
+	'### Fixed',
+	'',
+	'- Fixed the next thing (#400).',
+	'',
+	'## 1.0.0-build.20261230104441 — 2026-12-30',
+	'',
+	'- Previous Alpha 9 entry (#325).',
+	'',
+) );
+sagnis_changelog_check_prep( $cl_fixture );
+$check( true, 'valid placeholder changelog passes pre-release check' );
+$cl_fin = sagnis_changelog_finalize( $cl_fixture, '1.0.0-build.20261231010101', '2026-12-31' );
+$check( true === $cl_fin['changed'] && false !== strpos( $cl_fin['markdown'], "\n## 1.0.0-build.20261231010101 — 2026-12-31\n\n### Fixed\n\n- Fixed the next thing (#400)." ), 'placeholder heading replaced with exact published build heading and body preserved' );
+$check( false !== strpos( $cl_fin['markdown'], '## 1.0.0-build.20261230104441 — 2026-12-30' ) && false !== strpos( $cl_fin['markdown'], '## Unreleased' ), 'older published sections and Unreleased node preserved' );
+$cl_fin_again = sagnis_changelog_finalize( $cl_fin['markdown'], '1.0.0-build.20261231010101', '2026-12-31' );
+$check( false === $cl_fin_again['changed'] && $cl_fin['markdown'] === $cl_fin_again['markdown'], 'changelog finalization is idempotent' );
+
+$cl_with_unreleased_bullets = str_replace( "published. Move them into a dated build section before release.\n", "published. Move them into a dated build section before release.\n\n- Forgotten unreleased bullet (#401).\n", $cl_fixture );
+try {
+	sagnis_changelog_check_prep( $cl_with_unreleased_bullets );
+	$check( false, 'pre-release check rejects non-empty Unreleased bullets' );
+} catch ( RuntimeException $e ) {
+	$check( false !== strpos( $e->getMessage(), 'Unreleased section still has bullet entries' ), 'pre-release failure explains Unreleased bullet cleanup' );
+}
+
+// Later new unreleased candidate added after an already-finalized section must never be clobbered.
+$cl_later_new_work = "# Alpha changelog\n\n## Unreleased\n\nNotes.\n\n## Alpha 11 upcoming section\n\n- Future work (#999).\n\n" . substr( $cl_fin['markdown'], strpos( $cl_fin['markdown'], '## 1.0.0-build.20261231010101' ) );
+$cl_no_clobber = sagnis_changelog_finalize( $cl_later_new_work, '1.0.0-build.20261231010101', '2026-12-31' );
+$check( false === $cl_no_clobber['changed'] && false !== strpos( $cl_no_clobber['markdown'], '## Alpha 11 upcoming section' ), 'already-published artifact never rewrites later pending sections' );
+
+try {
+	sagnis_changelog_finalize( "# Title\n\n## Alpha 10 section\n\n- A\n\n## Beta section\n\n- B\n", '1.0.0-build.20261231010101', '2026-12-31' );
+	$check( false, 'ambiguous non-placeholder candidates rejected' );
+} catch ( RuntimeException $e ) {
+	$check( false !== strpos( $e->getMessage(), 'Ambiguous unfinalized changelog sections' ), 'ambiguous candidate error lists headings' );
+}
+$cl_stable = sagnis_changelog_finalize( $cl_fixture, '1.0.0', '2026-12-31' );
+$check( false !== strpos( $cl_stable['markdown'], '## 1.0.0 — 2026-12-31' ), 'Stable plain version heading supported' );
+
+$cl_tmp_file = tempnam( sys_get_temp_dir(), 'sagnis-cl-fin-' ) . '.md';
+file_put_contents( $cl_tmp_file, $cl_fixture );
+exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $changelog_script ) . ' --check-prep --file=' . escapeshellarg( $cl_tmp_file ) . ' 2>&1', $cl_prep_out, $cl_prep_rc );
+$check( 0 === $cl_prep_rc, 'CLI --check-prep exits 0 on valid changelog' );
+exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $changelog_script ) . ' --file=' . escapeshellarg( $cl_tmp_file ) . ' --artifact-version=1.0.0-build.20261231020202 --date=2026-12-31 2>&1', $cl_cli_out, $cl_cli_rc );
+$cl_written = (string) file_get_contents( $cl_tmp_file );
+$check( 0 === $cl_cli_rc && false !== strpos( $cl_written, '## 1.0.0-build.20261231020202 — 2026-12-31' ), 'CLI finalization writes exact build heading to file' );
+unlink( $cl_tmp_file );
+
+$check( false !== strpos( $releasing_doc, 'changelog-sync' ) && false !== strpos( $releasing_doc, 'finalize-changelog.php' ), 'releasing runbook documents automated changelog finalization job and script' );
+
 echo "Rollout release workflow and packaging tests passed ({$tests_run} assertions).\n";
