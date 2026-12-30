@@ -423,6 +423,7 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 					await probe(env, 'activate');
 					const selectId = subMode === 'src_site2' ? (src.site2_id || 2) : 0;
 					const res = await probe(env, 'restore', { backup_set: src.backup_set, db_files: src.db_files, select_site_id: selectId });
+					if (res.probe_exception || (res.restore_exception && /Class "[^"]+" not found/i.test(res.restore_exception.message || ''))) throw new Error(`Harness class load failure in restore: ${JSON.stringify(res.restore_exception || res.probe_exception)}`);
 					report.destinations[key] = analyzeDestination(key, srcKey, env, res, src, subMode === 'src_site2');
 					log(`Destination ${key}: ${report.destinations[key].classification} (ret=${JSON.stringify(res.restore_ret)})`);
 				} finally {

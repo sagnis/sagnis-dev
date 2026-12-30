@@ -341,6 +341,9 @@ function s246_dispatch( $action, $body ) {
 		$ret_wp_error = null;
 		$restore_exc = null;
 		try {
+			if ( ! class_exists( 'Updraft_Restorer' ) ) {
+				updraft_try_include_file( 'restorer.php', 'include_once' );
+			}
 			$restorer = new Updraft_Restorer( null, $set, false, $restore_options );
 			$GLOBALS['updraft_restorer'] = $restorer;
 			$ret = $restorer->perform_restore( array( 'db' => 1 ), $restore_options );
