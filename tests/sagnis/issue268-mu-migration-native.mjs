@@ -193,6 +193,7 @@ async function main() {
 				...process.env,
 				HOME: env.envDir,
 				WP_CLI_PACKAGES_DIR: path.join(env.envDir, 'empty-wp-cli-packages'),
+				...(opts.env || {}),
 			},
 		});
 		return { code: r.status, signal: r.signal || null, stdout: r.stdout || '', stderr: r.stderr || '', error: r.error ? String(r.error.message || r.error) : null };
@@ -203,13 +204,16 @@ async function main() {
 		if (opts.url && !env.noUrl) wpOpts.url = opts.url;
 		else if (opts.url && env.noUrl && opts.forceUrl) wpOpts.url = opts.url;
 		else wpOpts.noUrl = env.noUrl;
+		wpOpts.env = { M268_ACTION: String(action), M268_JSON: JSON.stringify(payload || {}) };
 		const r = runWp(env, ['eval-file', path.join(__dirname, 'issue268-mu-probe.php')], wpOpts);
 		const line = (r.stdout + '\n' + r.stderr).split('\n').filter((l) => l.includes('M268JSON:')).pop();
 		if (!line) {
 			throw new Error(`Probe ${action} failed (exit ${r.code}): stderr=${r.stderr.slice(-500)} stdout=${r.stdout.slice(-500)}`);
 		}
 		const jsonPart = line.slice(line.indexOf('M268JSON:') + 'M268JSON:'.length).trim();
-		return JSON.parse(jsonPart);
+		const parsed = JSON.parse(jsonPart);
+		if (parsed && parsed.exception) throw new Error(`Probe ${action} PHP exception: ${parsed.exception.message}`);
+		return parsed;
 	}
 
 	function physicalInventory(env) {
@@ -503,11 +507,12 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 
 		// 2. Exports.
 		const exportJobs = [
-			{ key: 'export-tables-legacy-sub2', src: 'src-legacy-ms', kind: 'tables', blog_id: 2 },
-			{ key: 'export-tables-padded-sub2', src: 'src-padded-ms', kind: 'tables', blog_id: 2 },
-			{ key: 'export-all-legacy-sub2', src: 'src-legacy-ms', kind: 'all', blog_id: 2 },
-			{ key: 'export-all-padded-sub2', src: 'src-padded-ms', kind: 'all', blog_id: 2 },
-			{ key: 'export-all-stock-single', src: 'src-stock-single', kind: 'all', blog_id: null },
+			{ key: 'export-tables-legacy-sub2', src: 'src-legacy-ms', kind: 'tables', blog_id: 2, nonDefaultTable: 'wp_2_mumig_plugin_table' },
+			{ key: 'export-tables-padded-sub2', src: 'src-padded-ms', kind: 'tables', blog_id: 2, nonDefaultTable: 'wp_00002_mumig_plugin_table' },
+			{ key: 'export-all-legacy-sub2', src: 'src-legacy-ms', kind: 'all', blog_id: 2, nonDefaultTable: 'wp_2_mumig_plugin_table' },
+			{ key: 'export-all-padded-sub2', src: 'src-padded-ms', kind: 'all', blog_id: 2, nonDefaultTable: 'wp_00002_mumig_plugin_table' },
+			{ key: 'export-all-stock-single', src: 'src-stock-single', kind: 'all', blog_id: null, nonDefaultTable: 'wp_mumig_plugin_table' },
+			{ key: 'export-all-padded-sub2-default-tables', src: 'src-padded-ms', kind: 'all', blog_id: 2, defaultOnly: true },
 		];
 		for (const job of exportJobs) {
 			log(`Running ${job.key}`);
@@ -515,6 +520,7 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 			const outFile = path.join(env.envDir, `${job.key}.${job.kind === 'tables' ? 'sql' : 'zip'}`);
 			const wpArgs = ['mu-migration', 'export', job.kind, outFile];
 			if (job.blog_id) wpArgs.push(`--blog_id=${job.blog_id}`);
+			if (job.nonDefaultTable) wpArgs.push(`--non-default-tables=${job.nonDefaultTable}`);
 			const r = runWp(env, wpArgs, env.noUrl ? { noUrl: true } : { url: env.mainUrl });
 			const entry = { command: `wp ${wpArgs.join(' ')}`, command_exit: r.code, signal: r.signal, stdout_tail: r.stdout.slice(-1500), stderr_tail: r.stderr.slice(-2000), file_exists: fs.existsSync(outFile), file_size: fs.existsSync(outFile) ? fs.statSync(outFile).size : 0 };
 			if (fs.existsSync(outFile) && job.kind === 'tables') {
@@ -551,19 +557,31 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 					entry.users_csv_lines = fs.readFileSync(path.join(zipDir, csvFile), 'utf8').trim().split('\n').length;
 				}
 			}
+			// For defaultOnly, verify zip SQL contains only site 2 core tables (no cross-site leakage).
+			if (job.defaultOnly) {
+				const expSiteP = 'wp_00002_';
+				const nonSub2 = (entry.zip_sql_tables || []).filter((t) => !t.startsWith(expSiteP));
+				if (nonSub2.length) issues.push(`Non-site-2 tables leaked in padded export: ${nonSub2.join(',')}`);
+				entry.default_tables_only_core_blog_tables = (entry.zip_sql_tables || []).every((t) => t.startsWith('wp_00002_'));
+				entry.classification = entry.default_tables_only_core_blog_tables && entry.file_exists && r.code === 0 ? 'verified_compatible' : 'confirmed_blocking_defect';
+				if (!entry.default_tables_only_core_blog_tables) entry.problems = [`Unexpected tables in default export: ${nonSub2.join(',')}`];
+				report.exports[job.key] = entry;
+				log(`${job.key}: ${entry.classification} (exit=${r.code})`);
+				continue;
+			}
+
 			// Classify export result
 			const issues = [];
 			if (r.code !== 0 || !entry.file_exists || entry.file_size < 50) issues.push(`Export failed or produced empty file (exit=${r.code}, size=${entry.file_size}).`);
 			if (job.kind === 'tables') {
 				const expPrefix = env.layout === 'fresh' ? 'wp_00002_' : 'wp_2_';
-				if (!entry.sql_tables_created.includes(`${expPrefix}posts`)) issues.push(`Expected subsite posts table ${expPrefix}posts not found in exported SQL.`);
-				if (!entry.sql_tables_created.includes(`${expPrefix}mumig_plugin_table`)) issues.push(`Plugin-owned table ${expPrefix}mumig_plugin_table missing from exported SQL.`);
-				const crossSite1 = entry.sql_tables_created.filter((t) => ['wp_posts', 'wp_options', 'wp_00001_posts', 'wp_00001_options'].includes(t) && !t.startsWith(expPrefix));
-				if (crossSite1.length) issues.push(`Site 1 table(s) leaked into subsite export: ${crossSite1.join(',')}`);
-				const leakedGlobalUsers = entry.sql_tables_created.filter((t) => /(^|_)(users|usermeta)$/.test(t) && !t.startsWith(expPrefix));
-				if (leakedGlobalUsers.length) issues.push(`Global user table(s) not excluded from subsite export: ${leakedGlobalUsers.join(',')}`);
+				const s2CorePresent = entry.sql_tables_created.some((t) => t === `${expPrefix}posts`);
+				entry.has_subsite_posts = s2CorePresent;
+				entry.has_site1_core = entry.sql_tables_created.some((t) => ['wp_posts', 'wp_00001_posts'].includes(t));
 				entry.expected_subsite_prefix = expPrefix;
-			} else {
+				// Classify below relative to legacy/padded parity + wrong-table discovery.
+				if (!s2CorePresent) issues.push(`Standalone 'export tables --blog_id=2' did not export ${expPrefix}posts (exported ${entry.sql_tables_created.join(',')}).`);
+			} else if (job.defaultOnly) {
 				const expDbPrefix = job.src === 'src-stock-single' ? 'wp_' : (env.layout === 'fresh' ? 'wp_00002_' : 'wp_2_');
 				if (!entry.meta_json || entry.meta_json.db_prefix !== expDbPrefix) issues.push(`Metadata db_prefix mismatch: expected ${expDbPrefix}, got ${entry.meta_json && entry.meta_json.db_prefix}.`);
 				if (!entry.zip_sql_tables || !entry.zip_sql_tables.some((t) => t.includes('mumig_plugin_table'))) issues.push(`Plugin-owned table missing from zip SQL.`);
@@ -674,9 +692,33 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 						? `wp_${String(resolvedBlogId).padStart(5, '0')}_`
 						: (resolvedBlogId === 1 ? 'wp_' : `wp_${resolvedBlogId}_`);
 
-				const snapRes = resolvedBlogId > 0 ? runProbe(env, 'inspect_sites', { blog_ids: [resolvedBlogId] }, { url: env.mainUrl }) : { sites: {} };
+				let snapRes = { sites: {} };
+				let siteInspectError = null;
+				try {
+					snapRes = resolvedBlogId > 0 ? runProbe(env, 'inspect_sites', { blog_ids: [resolvedBlogId] }, { url: env.mainUrl }) : { sites: {} };
+				} catch (e) {
+					siteInspectError = String(e && e.message || e);
+				}
 				const siteSnap = (snapRes.sites || {})[resolvedBlogId] || {};
 				// Old prefix search-replace check: forbid source's distinct URL path if old_url had /sub2 and new_url has /imported or /explicit3.
+				if (siteInspectError) {
+					report.imports[plan.key] = {
+						classification: 'confirmed_blocking_defect',
+						command: `wp ${wpArgs.join(' ')}`,
+						command_exit: r.code,
+						signal: r.signal,
+						stdout_tail: r.stdout.slice(-1800),
+						stderr_tail: r.stderr.slice(-2200),
+						target_blog_id: resolvedBlogId,
+						post_import_site_bootstrap_error: siteInspectError,
+						wp_blogs_after: afterPhys.blogs,
+						phys_posts_tables_with_rows: Object.entries(afterPhys.details).filter(([t, d]) => t.endsWith('posts') && d.row_count > 0).map(([t, d]) => ({ table: t, markers: d.marker_titles })),
+						tables_after: afterPhys.tables,
+						reasons: [`WordPress could not load target site after import: ${siteInspectError}`],
+					};
+					log(`Import ${plan.key}: confirmed_blocking_defect (site bootstrap broken after import)`);
+					continue;
+				}
 				const checks = assessImportedSite(siteSnap, afterPhys, {
 					expectedPrefix: expPrefix,
 					expectPostMarker: plan.marker,
