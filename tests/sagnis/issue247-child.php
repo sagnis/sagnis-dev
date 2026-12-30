@@ -45,6 +45,9 @@ function s247_flush_state() {
 
 register_shutdown_function( 's247_flush_state' );
 
+if ( ! defined( 'WP_ADMIN' ) ) {
+	define( 'WP_ADMIN', true );
+}
 require rtrim( getenv( 'S247_WPDIR' ), '/' ) . '/wp-load.php';
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
 require_once ABSPATH . 'wp-admin/includes/file.php';
@@ -117,50 +120,25 @@ try {
 		} else {
 			$_POST['restore_token'] = file_exists( $token_file ) ? (string) file_get_contents( $token_file ) : '';
 			$_REQUEST['nonce'] = wp_create_nonce( 'wpvivid_ajax' );
-			$stale = 0;
-			$last_sig = '';
+			$not_success_streak = 0;
 			$last_ret = null;
-			for ( $i = 0; $i < 80; ++$i ) {
+			for ( $i = 0; $i < 300; ++$i ) {
 				$rt = get_option( 'wpvivid_restore_task', array() );
 				$st = isset( $rt['status'] ) ? $rt['status'] : '';
 				if ( $st === 'error' ) {
 					break;
 				}
-				$all_finished = true;
-				$sig_parts = array();
-				if ( ! empty( $rt['sub_tasks'] ) && is_array( $rt['sub_tasks'] ) ) {
-					foreach ( $rt['sub_tasks'] as $k => $sub ) {
-						if ( empty( $sub['finished'] ) ) {
-							$all_finished = false;
-						}
-						$fin = ! empty( $sub['finished'] ) ? '1' : '0';
-						$idx = isset( $sub['exec_sql']['index'] ) ? (string) $sub['exec_sql']['index'] : '';
-						$off = isset( $sub['replace_row'] ) ? (string) $sub['replace_row'] : '';
-						$sig_parts[] = $k . ':' . $fin . ':' . $idx;
-					}
-				}
-				if ( $all_finished ) {
+				$task_done = method_exists( $r2, 'check_task_finished' ) ? $r2->check_task_finished() : false;
+				if ( $task_done ) {
 					break;
 				}
-				$sig = implode( ',', $sig_parts );
 				$last_ret = $r2->_do_restore();
-				$sig_after_arr = array();
-				$rt2 = get_option( 'wpvivid_restore_task', array() );
-				if ( ! empty( $rt2['sub_tasks'] ) ) {
-					foreach ( $rt2['sub_tasks'] as $k => $sub ) {
-						$sig_after_arr[] = $k . ':' . ( ! empty( $sub['finished'] ) ? '1' : '0' ) . ':' . ( isset( $sub['exec_sql']['index'] ) ? (string) $sub['exec_sql']['index'] : '' );
-					}
-				}
-				$sig_after = implode( ',', $sig_after_arr );
-				// Progress check via DB task option update_time or sub_task changes: _do_restore updates option.
-				if ( $last_ret && isset( $last_ret['result'] ) && $last_ret['result'] !== 'success' ) {
-					$stale++;
-				} elseif ( $sig === $sig_after && $i > 0 ) {
-					$stale++;
+				if ( is_array( $last_ret ) && isset( $last_ret['result'] ) && $last_ret['result'] !== 'success' ) {
+					$not_success_streak++;
 				} else {
-					$stale = 0;
+					$not_success_streak = 0;
 				}
-				if ( $stale >= 5 ) {
+				if ( $not_success_streak >= 5 ) {
 					$GLOBALS['s247_state']['restore_stalled'] = array( 'iteration' => $i, 'last_ret' => $last_ret );
 					break;
 				}
@@ -168,8 +146,9 @@ try {
 			$GLOBALS['s247_state']['last_do_restore_ret'] = $last_ret;
 
 			$rt_final = get_option( 'wpvivid_restore_task', array() );
-			$all_fin = true;
-			if ( ! empty( $rt_final['sub_tasks'] ) ) {
+			$all_fin = method_exists( $r2, 'check_task_finished' ) ? (bool) $r2->check_task_finished() : false;
+			if ( ! $all_fin && ! empty( $rt_final['sub_tasks'] ) ) {
+				$all_fin = true;
 				foreach ( $rt_final['sub_tasks'] as $sub ) {
 					if ( empty( $sub['finished'] ) ) {
 						$all_fin = false;
@@ -182,15 +161,13 @@ try {
 				$_POST['restore_token'] = file_exists( $token_file ) ? (string) file_get_contents( $token_file ) : '';
 				$_REQUEST['nonce'] = wp_create_nonce( 'wpvivid_ajax' );
 				// finish_restore() echoes and may exit; run inside output buffer and rely on shutdown write.
-				ob_start();
+				$GLOBALS['s247_state']['calling_finish_restore'] = true;
 				try {
 					$r2->finish_restore();
+					$GLOBALS['s247_state']['finish_returned_normally'] = true;
 				} catch ( Throwable $fe ) {
 					$GLOBALS['s247_state']['finish_exception'] = array( 'class' => get_class( $fe ), 'message' => $fe->getMessage() );
 				}
-				$ob_html = ob_get_clean();
-				$GLOBALS['s247_state']['finish_html_tail'] = substr( (string) $ob_html, -400 );
-				$GLOBALS['s247_state']['finish_returned_normally'] = true;
 			}
 		}
 	} elseif ( 'register_backup' === $action ) {
@@ -231,7 +208,8 @@ try {
 		if ( ! class_exists( 'WPvivid_Staging_Free' ) ) {
 			require_once WPVIVID_PLUGIN_DIR . '/includes/staging/class-wpvivid-staging.php';
 		}
-		$st = new WPvivid_Staging_Free();
+		global $wpvivid_plugin;
+		$st = ( is_object( $wpvivid_plugin ) && isset( $wpvivid_plugin->staging ) && is_object( $wpvivid_plugin->staging ) ) ? $wpvivid_plugin->staging : new WPvivid_Staging_Free();
 
 		if ( empty( $payload['resume'] ) ) {
 			$create = $st->create_staging_task();
