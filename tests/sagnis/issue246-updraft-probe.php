@@ -13,6 +13,7 @@ if ( ! $token || ! hash_equals( (string) $token, (string) ( $_GET['token'] ?? ''
 	exit;
 }
 
+ob_start();
 require __DIR__ . '/wp-load.php';
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
 require_once ABSPATH . 'wp-admin/includes/file.php';
@@ -381,5 +382,8 @@ try {
 	$out = array( 'probe_exception' => $e->getMessage(), 'trace' => $e->getTraceAsString(), 'physical_after' => s246_mysqli_snapshot() );
 }
 $GLOBALS['s246_result']       = $out;
+while ( ob_get_level() > 0 ) {
+	ob_end_clean();
+}
 $GLOBALS['s246_json_emitted'] = true;
 echo json_encode( $out, JSON_UNESCAPED_SLASHES );
