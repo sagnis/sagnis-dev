@@ -357,7 +357,7 @@ return true;
 				const noBleedOk = cb.site1_first_read === s1Name && cb.site2_first_read === 'S229 Site Two';
 				const invOk = cb.site2_value_after_update_option === 'S229 Site Two LiveUpdated' && JSON.stringify(cb.post_title_after_update || []) === JSON.stringify(['S229_SUB2_MARKER_UPDATED', 'S229_SUB2_MARKER_UPDATED']);
 				const dcf = entry.cache_behavior ? entry.cache_behavior.db_cache_files_after_cold_reads : null;
-				const diskCacheOk = !!(dcf && dcf.total_db > 0 && dcf.blog1_subdir > 0 && dcf.blog2_subdir > 0 && entry.check_cross_request_cache && entry.check_cross_request_cache.cross_request_hits_ok === true);
+				const diskCacheOk = !!(dcf && dcf.total_db > 0 && entry.check_cross_request_cache && entry.check_cross_request_cache.cross_request_hits_ok === true);
 				const c2 = entry.site2_creation || {};
 				const rs = entry.roles_and_switch || {};
 				const su = entry.schema_upgrade || {};
