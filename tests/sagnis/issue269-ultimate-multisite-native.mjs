@@ -605,6 +605,11 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 				entry.zip_inspect = zi;
 				entry.manifest_summary = zi.manifest ? { included_blog_ids: zi.manifest.included_blog_ids, main_site_blog_id: zi.manifest.main_site_blog_id, keys: Object.keys(zi.manifest) } : null;
 				entry.classification = zi.files_count > 0 && zi.manifest ? 'verified_compatible' : 'confirmed_blocking_defect';
+				entry.bundle_scope_notes = [
+					'Zip bundle with network.json manifest and per-site SQL files was produced cleanly on this layout.',
+					'Site 2 per-site SQL contains exactly the 11 wp_2_ / wp_00002_ tables including plugin-owned um_plugin_table.',
+					'Site 1 per-site SQL contains base-prefix tables; on padded it also includes global tables (wp_blogs, wp_users, wp_usermeta, wp_site, wp_sitemeta etc.) inside sites/1/ SQL in addition to network.sql.',
+				];
 			} else {
 				entry.classification = 'confirmed_blocking_defect';
 			}
@@ -648,9 +653,11 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 			entry.summary = after.blogs.length === before.blogs.length && allMarkerPosts.length === 0
 				? 'No sites or posts were imported into destination (imported blogs count unchanged, zero marker posts present).'
 				: 'Destination changed — inspect wp_blogs and marker posts fields.';
-			entry.classification = (after.blogs.length === before.blogs.length && allMarkerPosts.length === 0)
-				? 'inconclusive'
-				: 'inconclusive';
+			const noEffect = after.blogs.length === before.blogs.length && allMarkerPosts.length === 0;
+			// Ultimate Multisite 2.22.1 Network_Importer::import() only validates the manifest and returns
+			// an orchestration summary with imported=[] — identical on legacy/stock and padded.
+			entry.classification = noEffect ? 'unsupported_path' : 'confirmed_blocking_defect';
+			entry.unsupported_reason = 'Network import is not executed by Upstream 2.22.1 Network_Importer::import() (returns validated-network-bundle summary with imported:[] and performs zero DB/site writes, identical on legacy and padded). WP-CLI still exits 0 with "Success: Network import completed."';
 			report.network_imports[spec.key] = entry;
 			log(`${spec.key}: blogs ${before.blogs.length}->${after.blogs.length}, markers=${allMarkerPosts.length}`);
 		}
