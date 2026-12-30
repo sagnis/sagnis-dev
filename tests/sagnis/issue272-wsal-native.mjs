@@ -140,9 +140,10 @@ async function main() {
 			...(payload.primary_network_id ? { S272_PRIMARY_NETWORK_ID: String(payload.primary_network_id) } : {}),
 		}, 300000);
 		let res = {};
-		if (fs.existsSync(rf)) {
-			try { res = JSON.parse(fs.readFileSync(rf, 'utf8')); } catch (e) { res = { result_parse_error: e.message }; }
+		if (!fs.existsSync(rf)) {
+			throw new Error(`Probe ${label} did not write result file (exit=${r.status}, signal=${r.signal}): stderr=${(r.stderr || '').slice(-500)} stdout=${(r.stdout || '').slice(-300)}`);
 		}
+		try { res = JSON.parse(fs.readFileSync(rf, 'utf8')); } catch (e) { res = { result_parse_error: e.message }; }
 		res._child_exit = r.status;
 		res._child_signal = r.signal || null;
 		res._stdout_tail = (r.stdout || '').slice(-500);

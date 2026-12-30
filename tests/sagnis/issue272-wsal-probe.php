@@ -23,7 +23,7 @@ $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 @ini_set( 'max_execution_time', '0' );
 
 $payload_path = getenv( 'S272_PAYLOAD_FILE' );
-$result_path  = getenv( 'S272_RESULT_FILE' );
+$GLOBALS['s272_result_path'] = getenv( 'S272_RESULT_FILE' );
 $payload      = json_decode( (string) @file_get_contents( $payload_path ), true );
 if ( ! is_array( $payload ) ) {
 	$payload = array();
@@ -62,7 +62,7 @@ function s272_flush_result() {
 		$out['final_blog_id'] = get_current_blog_id();
 		$out['final_ms_is_switched'] = is_multisite() && function_exists( 'ms_is_switched' ) ? ms_is_switched() : false;
 	}
-	@file_put_contents( $result_path, json_encode( $out, JSON_UNESCAPED_SLASHES ) );
+	@file_put_contents( $GLOBALS['s272_result_path'], json_encode( $out, JSON_UNESCAPED_SLASHES ) );
 }
 register_shutdown_function( 's272_flush_result' );
 
