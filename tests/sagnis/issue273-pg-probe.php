@@ -59,6 +59,7 @@ try {
 	$GLOBALS['S273_OUT']['wp_load_completed'] = false;
 }
 foreach ( array(
+	ABSPATH . 'wp-includes/class-wp-site.php',
 	ABSPATH . 'wp-includes/class-wp-site-query.php',
 	ABSPATH . 'wp-includes/ms-blogs.php',
 	ABSPATH . 'wp-admin/includes/plugin.php',
