@@ -2,7 +2,7 @@
 
 Official Sagnis releases use `.github/workflows/release.yml` and follow the canonical rollout-branch and version-train architecture in [`versioning-and-release-strategy.md`](versioning-and-release-strategy.md) (§3.5). Signed native update security, verification, yank, rollback, and key runbooks are in [`core-updates.md`](core-updates.md). Releases are **manual-dispatch only** and are never cut by pushing a tag.
 
-> **Status:** `release.yml` releases only from `alpha`, `beta`, and `stable` for non-dry runs and enforces protected branch rules. Protected release branches and `release` environment policies are configured (#105 ruleset `30358011`). The first Alpha build `v1.0.0-build.20261223202905` (base `1.0.0`, ticket #67, gate `alpha 1.0.0 1`, originally `MVP` at release time) is already published and historical; its notes on GitHub are manual-only and never edited. The `1.0.0` version train is active: current published Alpha `v1.0.0-build.20261229021425` (Multisite foundation with Playground/SQLite activation and scoped asset URL fixes) has 4 signed assets and live signed Alpha metadata at `https://sagnis.org/updates/channels/alpha.json`. Subsequent Alpha/Beta builds on `1.0.0` use `main → alpha` (or `beta`) promotion PRs and fresh canonical `release` tickets.
+> **Status:** `release.yml` releases only from `alpha`, `beta`, and `stable` for non-dry runs and enforces protected branch rules. Protected release branches and `release` environment policies are configured (#105 ruleset `30358011`). The first Alpha build `v1.0.0-build.20261223202905` (base `1.0.0`, ticket #67, gate `alpha 1.0.0 1`, originally `MVP` at release time) is already published and historical; its notes on GitHub are manual-only and never edited. The `1.0.0` version train is active: current published Alpha `v1.0.0-build.20261230104441` (Alpha 9, with Multisite setup/prefix, object-cache, and Add Site domain/path hardening on top of the Playground/SQLite fixes) has 4 signed assets and live signed Alpha metadata at `https://sagnis.org/updates/channels/alpha.json`. Subsequent Alpha/Beta builds on `1.0.0` use `main → alpha` (or `beta`) promotion PRs and fresh canonical `release` tickets.
 
 ## 1. Core conventions
 
@@ -67,7 +67,8 @@ Official Sagnis releases use `.github/workflows/release.yml` and follow the cano
   - **#100** — completed second/signed-native Alpha build (closed by `verify`; gate milestone #5 renamed from `alpha.2` to **`alpha 1.0.0 2`**).
   - **#177** — Alpha 5 build on the `1.0.0` train (`alpha 1.0.0 5` planning gate; **closed after verification**).
   - **#256** — completed Alpha 8 build (`1.0.0-build.20261228121011`, `alpha 1.0.0 8` planning gate; closed by `verify`).
-  - **#283 / #287 / #289** — completed follow-up Alpha Multisite Playground fix builds on the `1.0.0` train (all closed by `verify`). Current published Alpha is `1.0.0-build.20261229021425` (from #289). For future builds always open a fresh `release` ticket rather than reusing a closed ticket.
+  - **#283 / #287 / #289** — completed follow-up Alpha Multisite Playground fix builds on the `1.0.0` train (all closed by `verify`).
+  - **#325** — completed Alpha 9 build (`1.0.0-build.20261230104441`, closed by `verify`). Current published Alpha is `1.0.0-build.20261230104441` (from #325). For future builds always open a fresh `release` ticket rather than reusing a closed ticket.
   - **#102** — first Beta-channel build (`beta.1` planning gate).
 - Milestone names (`alpha 1.0.0 1`, `alpha 1.0.0 2`, `alpha 1.0.0 3`, `beta.1`, or future renamed gates) are **planning labels**, not product versions. Completed gates are closed on GitHub and renamed to the `alpha 1.0.0 <N>` pattern. Because `alpha 1.0.0 <N>` titles contain spaces, always quote the `gh` `-f` argument as `-f "check_milestone=<active-gate-title>"`. `release.yml` `check_milestone` input defaults to `'none'` (never silently uses a closed/old milestone name); pass the active gate explicitly for real releases and gate dry runs.
 - Pass the ticket number explicitly as `release_issue`. `release.yml` refuses `0`, `#2`, pull requests, and issues missing the `release` label.
@@ -100,7 +101,10 @@ pre-release process node. Before **every** Alpha, Beta, or Stable release:
 1. Review merged changes since the previous release on that channel.
 2. Update the target channel's `Unreleased` section with user-visible changes.
 3. Move those entries into a build- or versioned section with the intended
-   release date/build identity.
+   release date/build identity. If the Build ID is not yet known at release-prep
+   time, replace the placeholder heading with the exact published build heading
+   (`## <artifact_version> — <YYYY-MM-DD>`) in a post-release changelog sync PR on
+   `main` once `release.yml` assigns the Build ID.
 4. Include the changelog update in the release-prep PR and verify that it
    matches the release scope.
 
@@ -174,7 +178,7 @@ Optional secret `SAGNIS_WEBSITE_ACTIONS_TOKEN` on `sagnis-dev` enables automatic
    - later signed builds of the `1.0.0` train (from the signed-updates Alpha build after #6/#96): Ed25519-signed channel pointers and build manifests, exact channel subscriptions with origin-derived default, native 1-click verified updates and DB-schema-guarded rollback, manual verified ZIP + `.zip.sha256` fallback always available, offline `verify-manifest.php`, Sagnis auto-updates opt-in OFF by default (Stable patch-only on same minor), WordPress.org core replacement/version checks/auto-updates blocked, plugin/theme updates from WordPress.org independent, zero plugins bundled, and native `sodium` recommended with bundled `sodium_compat` fallback (Playground supported);
    - first published Alpha `v1.0.0-build.20261223202905` (historical, already published — do not rewrite its published notes): manual verified channel ZIP/checksum links only; shared train notes must clearly distinguish this first manual build from later signed builds of base `1.0.0`;
    - localization: stock core language packs restored (never claimed as Sagnis innovation), `sagnis` and `sagnis-admin` domains, scoped brand tokens on `gettext` translations, normal English source fallback when a Sagnis catalog is absent (Sagnis catalogs are initially shipped for `lt_LT`, `es_ES`, and `ar`, with normal English fallback);
-    - roadmap items (#49 native multilingual content publishing and #28 upstream auto tracking) remain labeled roadmap, never claimed shipped; the Multisite foundation is shipped on fresh native and Playground/SQLite installs since Alpha 8 (current build `1.0.0-build.20261229021425` includes its Playground fixes), and initial Sagnis locale catalogs for `lt_LT`, `es_ES`, and `ar` **are** shipped since Alpha 4 (#6 signed updates **are** shipped on this train from `1.0.0-build.20261223233242` onward).
+    - roadmap items (#49 native multilingual content publishing and #28 upstream auto tracking) remain labeled roadmap, never claimed shipped; the Multisite foundation is shipped on fresh native and Playground/SQLite installs since Alpha 8 (current build `1.0.0-build.20261230104441` includes its Playground fixes and Alpha 9 hardening), and initial Sagnis locale catalogs for `lt_LT`, `es_ES`, and `ar` **are** shipped since Alpha 4 (#6 signed updates **are** shipped on this train from `1.0.0-build.20261223233242` onward).
 7. Run localization smoke on the built package: switch to a locale with an official WordPress pack and verify core UI translates while Sagnis branding and domain fallbacks behave as documented.
 8. A new canonical release ticket must be open with `release` label and `milestone: none` for each future release (`#67`, `#100`, `#177`, `#256`, and `#289` are historical closed Alpha tickets). Never pass `#2`, `#97`, a closed release ticket, or a pull request as `release_issue`.
 
@@ -254,7 +258,7 @@ Then:
    # Optional: add -f require_signed=true to fail unless manifest.json + channel-pointer.json are present (expected for post-#6 releases).
    ```
 
-   Review and merge the website PR. Signed assets are published verbatim to `updates/builds/<artifact_version>.json` and `updates/channels/alpha.json`, unsigned manual feed `updates/manual/alpha.json` is updated for legacy clients, and website `release.json` gets `update_mode: signed-native` when the current hero release has both signed assets (current build `1.0.0-build.20261229021425` is `signed-native`; historical first Alpha entries in manual feeds keep manual capability). Also ensure pre-signing manifest backfill (§10.1 — first Alpha `1.0.0-build.20261223202905` backfill is already complete and live) and pointer freshness (§10.2) are maintained.
+   Review and merge the website PR. Signed assets are published verbatim to `updates/builds/<artifact_version>.json` and `updates/channels/alpha.json`, unsigned manual feed `updates/manual/alpha.json` is updated for legacy clients, and website `release.json` gets `update_mode: signed-native` when the current hero release has both signed assets (current build `1.0.0-build.20261230104441` is `signed-native`; historical first Alpha entries in manual feeds keep manual capability). Also ensure pre-signing manifest backfill (§10.1 — first Alpha `1.0.0-build.20261223202905` backfill is already complete and live) and pointer freshness (§10.2) are maintained.
 
 ## 6. Website channel feeds and links
 

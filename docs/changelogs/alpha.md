@@ -9,7 +9,7 @@ immutable builds on the same Sagnis version train.
 Changes intended for the next Alpha build belong here until that build is
 published. Move them into a dated build section before release.
 
-## Alpha 9 build on the 1.0.0 train (2026-12-30, build ID assigned at release time)
+## 1.0.0-build.20261230104441 — 2026-12-30
 
 ### Added
 
@@ -25,8 +25,6 @@ published. Move them into a dated build section before release.
   `true`) allowing integrations to preserve native WordPress activation-scope
   semantics for a plugin's network activation cleanup, with safe cancellation
   of pending state (#263).
-
-
 - Site-table leading-zero width is enforced as a minimum width with pre-write
   64-character table-identifier preflight before any site or table writes, an
   Add Site preflight warning, and a filterable Site Health identifier-headroom
@@ -53,7 +51,6 @@ published. Move them into a dated build section before release.
   implementations now prepare and persist the padded Multisite table layout on
   `plugins_loaded` before tables are created, without altering existing
   databases (#231).
-
 - Updated the plugin and drop-in compatibility matrix from native MySQL/MariaDB,
   PostgreSQL 16, SQLite, and live ePHPm runtime verification (#232, #234, #235,
   #229): documents verified-compatible paths (standard W3 Total Cache DB cache,
