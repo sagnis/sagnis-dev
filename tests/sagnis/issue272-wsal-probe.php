@@ -77,7 +77,7 @@ require_once ABSPATH . 'wp-admin/includes/user.php';
 
 add_filter( 'query', function ( $sql ) {
 	$is_unpadded = (bool) preg_match( '/(?<![a-zA-Z0-9_])wp_options(?![a-zA-Z0-9_])/', (string) $sql );
-	if ( $is_unpadded ) {
+	if ( $is_unpadded && $GLOBALS['s272_capture_sql'] ) {
 		$GLOBALS['s272_sql_unpadded_options'][] = (string) $sql;
 	}
 	if ( ! empty( $GLOBALS['s272_capture_sql'] ) && false !== stripos( (string) $sql, 'options' ) ) {
@@ -174,6 +174,13 @@ try {
 	} elseif ( 'run_migration' === $GLOBALS['S272_ACTION'] ) {
 		$from_ver = (string) ( $GLOBALS['S272_PAYLOAD']['from_version'] ?? '4.4.1' );
 		update_network_option( get_current_network_id(), 'wsal_plugin_version', $from_ver );
+		wp_cache_flush();
+		$GLOBALS['s272_out']['wsal_version_const'] = defined( 'WSAL_VERSION' ) ? WSAL_VERSION : null;
+		$GLOBALS['s272_out']['pre_mig_version_helper'] = \WSAL\Helpers\WP_Helper::get_global_option( 'wsal_plugin_version', '__missing__' );
+		$GLOBALS['s272_out']['pre_mig_netopt_version'] = get_network_option( get_current_network_id(), 'wsal_plugin_version', '__missing__' );
+		$GLOBALS['s272_out']['migration_started_flag_before'] = \WSAL\Helpers\WP_Helper::get_global_option( \WSAL\Utils\Migration::STARTED_MIGRATION_PROCESS, '__missing__' );
+		$GLOBALS['s272_out']['is_plugin_installed_helper'] = \WSAL\Helpers\WP_Helper::is_plugin_installed();
+		$GLOBALS['s272_out']['version_rows_in_sitemeta_before'] = $wpdb->get_results( "SELECT site_id, meta_key, meta_value FROM {$wpdb->sitemeta} WHERE meta_key LIKE '%plugin_version%'", ARRAY_A );
 
 		// Create legacy wsal_options table with sample rows.
 		$mode = isset( $GLOBALS['S272_PAYLOAD']['legacy_table_mode'] ) ? (string) $GLOBALS['S272_PAYLOAD']['legacy_table_mode'] : 'blog_prefix';
@@ -245,6 +252,8 @@ try {
 		$GLOBALS['s272_capture_sql'] = false;
 		$GLOBALS['s272_out']['migration_returned_normally'] = ( null === $mig_exc );
 		$GLOBALS['s272_out']['migration_exception'] = $mig_exc;
+		$GLOBALS['s272_out']['wpdb_last_error_after_migrate'] = $wpdb->last_error;
+		$GLOBALS['s272_out']['version_helper_after_migrate'] = \WSAL\Helpers\WP_Helper::get_global_option( 'wsal_plugin_version', '__missing__' );
 		$GLOBALS['s272_out']['blog_immediately_after_migrate'] = get_current_blog_id();
 		// Unwind any blog switch left open.
 		while ( is_multisite() && ms_is_switched() ) {
@@ -254,8 +263,9 @@ try {
 
 		// Gather migration outcomes.
 		$all_tables = $wpdb->get_col( 'SHOW TABLES' );
-		$wsal_opt_tables_left = array_values( array_filter( $all_tables, static function ( $t ) { return substr( $t, -12 ) === '_wsal_options' || $t === 'wp_wsal_options'; } ) );
+		$wsal_opt_tables_left = array_values( array_filter( $all_tables, static function ( $t ) { return str_ends_with( $t, 'wsal_options' ); } ) );
 		$GLOBALS['s272_out']['wsal_options_tables_left_after'] = $wsal_opt_tables_left;
+		$GLOBALS['s272_out']['wp_options_table_exists'] = in_array( 'wp_options', $all_tables, true );
 		$sitemeta_rows = $wpdb->get_results( "SELECT meta_key, meta_value FROM {$wpdb->sitemeta} WHERE meta_key LIKE '%legacy-migrated-marker%' OR meta_key LIKE '%test-network-array%'", ARRAY_A );
 		$GLOBALS['s272_out']['migrated_rows_in_sitemeta'] = $sitemeta_rows;
 		$GLOBALS['s272_out']['get_network_option_marker'] = get_network_option( get_current_network_id(), 'wsal_legacy-migrated-marker', '__missing__' );
@@ -279,8 +289,39 @@ try {
 		$notif_queries = array_values( array_filter( $GLOBALS['s272_sql_options_seen'], static function ( $q ) { return false !== stripos( $q, 'notification' ) || false !== stripos( $q, 'periodic' ); } ) );
 		$GLOBALS['s272_out']['notification_options_queries'] = array_slice( array_unique( $notif_queries ), 0, 20 );
 
+		// Direct public API check: Settings_Helper::get_notifications_setting (unconditional base_prefix options query).
+		$GLOBALS['s272_capture_sql'] = true;
+		$wpdb->last_error = '';
+		$gn_before_err = $wpdb->last_error;
+		$gn_res = \WSAL\Helpers\Settings_Helper::get_notifications_setting( 'wsal_notification-' );
+		$gn_err = $wpdb->last_error;
+		$GLOBALS['s272_capture_sql'] = false;
+		$GLOBALS['s272_out']['get_notifications_setting_api'] = array(
+			'returned_count' => is_array( $gn_res ) ? count( $gn_res ) : ( is_null( $gn_res ) ? null : 'non-array' ),
+			'is_null' => $gn_res === null,
+			'wpdb_last_error' => $gn_err,
+			'queries_during_call' => array_values( array_unique( $GLOBALS['s272_sql_options_seen'] ) ),
+		);
+		// Capture only queries that ran during get_notifications_setting by filtering notification select queries.
+		$all_gns_q = array_values( array_unique( array_filter( $GLOBALS['s272_sql_options_seen'], static function ( $q ) { return false !== stripos( $q, 'wsal_notification' ); } ) ) );
+		$GLOBALS['s272_out']['get_notifications_setting_api']['queries'] = $all_gns_q;
+
 		// Health and audit logging after migration.
 		$GLOBALS['s272_out']['health_after_migration'] = s272_check_health( 'post-mig' );
+
+		// Direct public Options_Entity transfer check when legacy table still present (or test context resolution separately).
+		$oe_expected_main = $wpdb->get_blog_prefix( 1 ) . 'wsal_options';
+		$oe_on_main_now = \WSAL\Entities\Options_Entity::get_table_name();
+		$transfer_checked = false;
+		if ( $legacy_tbl && $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $legacy_tbl ) ) ) {
+			$GLOBALS['s272_out']['options_entity_direct'] = array( 'ran' => true, 'table_name_now' => $oe_on_main_now );
+			$transfer_checked = true;
+			\WSAL\Entities\Options_Entity::transfer_options();
+			$GLOBALS['s272_out']['options_entity_direct']['after_transfer_network_option_marker'] = get_network_option( get_current_network_id(), 'wsal_legacy-migrated-marker', '__missing__' );
+			$GLOBALS['s272_out']['options_entity_direct']['after_transfer_sitemeta_rows'] = $wpdb->get_results( "SELECT meta_key, meta_value FROM {$wpdb->sitemeta} WHERE meta_key LIKE '%legacy-migrated-marker%'", ARRAY_A );
+			$GLOBALS['s272_out']['options_entity_direct']['legacy_rows_still_in_table'] = s272_table_count( $legacy_tbl );
+		}
+		$GLOBALS['s272_out']['options_entity_get_table_main_vs_expected_main_prefix'] = array( 'main_ctx_table' => $oe_on_main_now, 'main_prefix_ws_options' => $oe_expected_main );
 	} elseif ( 'non1_network_check' === $GLOBALS['S272_ACTION'] ) {
 		// Build a network with ID 5 (set PRIMARY_NETWORK_ID=5 via env before bootstrap).
 		$net_id = 5;
@@ -291,6 +332,8 @@ try {
 		$wpdb->update( $wpdb->site, array( 'domain' => 'net5.local', 'path' => '/' ), array( 'id' => $net_id ) );
 		clean_network_cache( $net_id );
 		// Create blogs on network 5; choose a main blog whose ID is not 5.
+		if ( ! defined( 'UPLOADBLOGSDIR' ) ) { define( 'UPLOADBLOGSDIR', 'wp-content/blogs.dir' ); }
+		if ( ! defined( 'BLOGUPLOADDIR' ) ) { define( 'BLOGUPLOADDIR', WP_CONTENT_DIR . '/blogs.dir/' ); }
 		$b_created = array();
 		for ( $i = 0; $i < 5; ++$i ) {
 			$bid = wpmu_create_blog( 'net5.local', '/n5-' . $i . '/', 'Net5 Blog ' . $i, 1, array(), $net_id );
