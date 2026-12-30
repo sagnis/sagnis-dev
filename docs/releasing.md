@@ -100,13 +100,47 @@ pre-release process node. Before **every** Alpha, Beta, or Stable release:
 
 1. Review merged changes since the previous release on that channel.
 2. Update the target channel's `Unreleased` section with user-visible changes.
-3. Move those entries into a build- or versioned section with the intended
-   release date/build identity. If the Build ID is not yet known at release-prep
-   time, replace the placeholder heading with the exact published build heading
-   (`## <artifact_version> — <YYYY-MM-DD>`) in a post-release changelog sync PR on
-   `main` once `release.yml` assigns the Build ID.
+3. Move those entries out of `Unreleased` into a single new section for the
+   build being cut. Because `release.yml` assigns the UTC Build ID only when the
+   run starts, use a clear placeholder or scope heading such as
+   `## Alpha 10 build on the 1.0.0 train (build ID assigned at release time)`
+   (or `## Beta 1 ...`). Already-published sections must use the exact published
+   format `## <artifact_version> — <YYYY-MM-DD>` (for example
+   `## 1.0.0-build.20261230104441 — 2026-12-30`) so they are never treated as
+   unfinalized candidates.
 4. Include the changelog update in the release-prep PR and verify that it
    matches the release scope.
+
+**Enforced by `release.yml` (not memory):**
+
+- **Pre-release gate (`build` job `gates` step):** for `alpha`, `beta`, and
+  `stable` channels, `release.yml` runs
+  `php tools/release/finalize-changelog.php --check-prep --file=docs/changelogs/<channel>.md`.
+  Real (non-dry-run) releases **fail before building or drafting** if the
+  channel changelog is missing/empty, if `## Unreleased` still contains bullet
+  entries, or if there is no unambiguous unfinalized target section to record
+  the build (multiple non-published sections require exactly one placeholder
+  heading such as `build ID assigned at release time`). `dry_run=true` downgrades
+  these failures to warnings. The gate also warns when `docs/releases/<base>.md`
+  still contains `assigned at release time` or `later Alpha builds on this
+  train` phrasing — update that shared notes block before dispatch (or edit
+  Draft notes during the approval review) so published notes describe the right
+  current build.
+- **Post-release finalization (`changelog-sync` job):** after `verify` passes
+  public verification of a non-dry-run `alpha`/`beta`/`stable` release,
+  `changelog-sync` runs on `main` (`continue-on-error: true`, never touching the
+  release tag or published assets, never running on dry runs). It runs
+  `tools/release/finalize-changelog.php` with the exact `artifact_version` and
+  the Build ID's UTC date to rewrite the target section heading to
+  `## <artifact_version> — <YYYY-MM-DD>`, pushes branch
+  `chore/changelog-<tag>`, and opens a PR to `main` (idempotent — it skips PR
+  creation when the exact build heading already exists, so it never clobbers
+  later pending sections). **Maintainers must review and merge that auto-opened
+  changelog PR on `main` after its required checks pass.** If organization
+  settings block Actions from creating PRs, the job pushes the branch anyway
+  and writes the compare URL plus exact manual `gh pr create` command to the
+  workflow run summary and a `::warning::` annotation. `main` then carries the
+  finalized section into subsequent promotions to release branches.
 
 Do not use one channel's changelog as a substitute for another's. A promotion
 may carry the relevant user-visible change forward, but the receiving channel
@@ -169,8 +203,8 @@ Optional secret `SAGNIS_WEBSITE_ACTIONS_TOKEN` on `sagnis-dev` enables automatic
 1. Foundation tickets **#103–#105** are closed for the first Alpha (and equivalent #105 branch setup remains valid for later channels).
 2. Target gate milestone (e.g. `alpha 1.0.0 3` or `beta.1`) has **zero open issues** by counter and direct query.
 3. Source branch (`alpha`, `beta`, or `stable`) contains the release-prep commit merged via approved PR and has green `package.yml` on its tip.
-4. `version` input is the exact base `SAGNIS_VERSION` on that branch, `docs/releases/<base>.md` exists and is non-empty, and the target channel changelog has been updated.
-5. The target channel changelog was reviewed, moved out of `Unreleased`, and included in the release-prep PR:
+4. `version` input is the exact base `SAGNIS_VERSION` on that branch, `docs/releases/<base>.md` exists and is non-empty, and the target channel changelog has been updated. In `docs/releases/<base>.md`, promote the scope of the build being cut into the `Current published` block (moving the previous build to a Historical block) **before** dispatching `release.yml` — the Draft notes snapshot `docs/releases/<base>.md` verbatim and published notes are immutable.
+5. The target channel changelog was reviewed, moved out of `Unreleased` into one unfinalized build section (placeholder heading allowed; `release.yml` `gates` enforces empty `Unreleased` bullets and `--check-prep` passes locally with `php tools/release/finalize-changelog.php --check-prep --file=...`), and included in the release-prep PR:
    - Alpha → [`docs/changelogs/alpha.md`](changelogs/alpha.md)
    - Beta → [`docs/changelogs/beta.md`](changelogs/beta.md)
    - Stable → [`docs/changelogs/stable.md`](changelogs/stable.md)
@@ -243,7 +277,7 @@ Then:
 
 1. Review the Draft release on GitHub before approving: it starts with only ZIP and `.zip.sha256` (`isDraft: true`, exact full build tag for prerelease, build identity block, and checksum). You may edit Draft notes before approval; `publish` does not overwrite them. Do **not** manually upload `manifest.json` or `channel-pointer.json` to the Draft — `publish` fails closed if initial Draft assets are not exactly the two build files.
 2. In the Actions run page, click **Review deployments** and approve `release` (only reviewer `ideag`). `publish` signs both envelopes, verifies them on the 4-asset Draft before publishing, publishes, and verifies the tag commit. Do not cancel between `publish` and `verify`.
-3. `verify` checks public 4-asset downloads, pinned-key signatures, discovery, and closes only `release_issue`; `mirror-metadata` independently mirrors the signed JSON files to `update-metadata` (and never modifies official release assets).
+3. `verify` checks public 4-asset downloads, pinned-key signatures, discovery, and closes only `release_issue`; `mirror-metadata` independently mirrors the signed JSON files to `update-metadata` (and never modifies official release assets). The non-blocking `changelog-sync` job then opens a changelog PR on `main` (`chore/changelog-<tag>`) finalizing the published build heading — merge it after checks pass (or follow the manual `gh pr create` command in the run summary if Actions PR creation was blocked).
 4. Trigger/review the website update. `release.yml` `verify` job attempts automatic dispatch of website `update-release-links.yml` with `version` (base, `1.0.0`), `tag` (exact full published tag, e.g. `v1.0.0-build.<UTC>`), and `channel` (`alpha`), `mode` defaulting to `release` on the website workflow. If dispatch token is absent/fails or for manual runs, run with the **exact full tag from workflow output** (never guess the UTC digits — read from the workflow summary, GitHub Releases page, or `gh release list`):
 
    ```bash
