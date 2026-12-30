@@ -240,9 +240,10 @@ function summarizeLifecycle(entry) {
 	const deltaRerunNonBlockingDrift = su.dbDelta_idempotent_rerun && !su.dbDelta_idempotent_rerun.exc && !(su.dbDelta_idempotent_rerun.ret && Object.keys(su.dbDelta_idempotent_rerun.ret).length === 0);
 	const del = entry.delete_site || {};
 	const delOk = del.completed === true && !del.delete_exception && !(del.blogs_after || []).some((b) => Number(b.blog_id) === 2) && del.site1_blogname_after != null;
-	const out = { routingOk, installOk, c2ok, rolesOk, schemaBaseOk, deltaRerunNonBlockingDrift: !!deltaRerunNonBlockingDrift, delOk, loggingQueriesCount: fi.logging ? fi.logging.queries_logged_count : null, loggingQueriesAddedBy3: fi.logging ? fi.logging.queries_added_by_3_explicit_sql_queries : null };
+	const logOk = !!(fi.logging && fi.logging.savequeries_const === true && fi.logging.queries_added_by_3_explicit_sql_queries === 3 && !fi.last_php_error);
+	const out = { routingOk, installOk, c2ok, rolesOk, schemaBaseOk, deltaRerunNonBlockingDrift: !!deltaRerunNonBlockingDrift, delOk, logOk, loggingQueriesCount: fi.logging ? fi.logging.queries_logged_count : null, loggingQueriesAddedBy3: fi.logging ? fi.logging.queries_added_by_3_explicit_sql_queries : null };
 	entry.lifecycle_flags = out;
-	if (!installOk || !routingOk || !c2ok || !rolesOk || !schemaBaseOk || !delOk) {
+	if (!installOk || !routingOk || !c2ok || !rolesOk || !schemaBaseOk || !delOk || !logOk) {
 		entry.overall_classification = 'needs_review';
 	} else {
 		entry.overall_classification = 'verified_compatible';

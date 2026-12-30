@@ -180,6 +180,11 @@ try {
 			'db_for_shared_users' => $users_dbname,
 			'table_prop_on_site1' => $s1_table_after_query,
 		);
+		$q_before = is_array( $wpdb->queries ) ? count( $wpdb->queries ) : 0;
+		$wpdb->get_var( 'SELECT 11 AS s275_probe_a' );
+		$wpdb->get_var( 'SELECT 22 AS s275_probe_b' );
+		$wpdb->get_var( 'SELECT 33 AS s275_probe_c' );
+		$q_after = is_array( $wpdb->queries ) ? count( $wpdb->queries ) : 0;
 		$out['logging'] = array(
 			'savequeries_const' => defined( 'SAVEQUERIES' ) && SAVEQUERIES,
 			'queries_logged_count' => $q_after,
