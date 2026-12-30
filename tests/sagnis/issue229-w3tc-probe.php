@@ -91,8 +91,8 @@ function s229_find_cache_processor( $wpdb ) {
 	return null;
 }
 
-function s229_cache_files_count() {
-	$dir = WP_CONTENT_DIR . '/cache';
+function s229_cache_files_count( $subdir = '' ) {
+	$dir = WP_CONTENT_DIR . '/cache/db' . ( $subdir !== '' ? '/' . trim( $subdir, '/' ) : '' );
 	if ( ! is_dir( $dir ) ) {
 		return 0;
 	}
@@ -238,6 +238,11 @@ try {
 			$after_first2 = array( 'hits' => $qp->query_hits, 'misses' => $qp->query_misses );
 			$v2b = $wpdb->get_var( $sql2 );
 			$after_second2 = array( 'hits' => $qp->query_hits, 'misses' => $qp->query_misses );
+			$out['db_cache_files_after_cold_reads'] = array(
+				'total_db' => s229_cache_files_count(),
+				'blog1_subdir' => s229_cache_files_count( '1' ),
+				'blog2_subdir' => s229_cache_files_count( '2' ),
+			);
 
 			// 3. Update invalidation on blog 2 options.
 			update_option( 'blogname', 'S229 Site Two LiveUpdated' );
@@ -285,6 +290,26 @@ try {
 			$out['cache_reject_reason_after'] = method_exists( $qp, 'get_reject_reason' ) ? $qp->get_reject_reason() : null;
 		}
 		$out['cache_files_after'] = s229_cache_files_count();
+	} elseif ( 'prime_unique_sql' === $action || 'check_cross_request_hit' === $action ) {
+		$qp = s229_find_cache_processor( $wpdb );
+		$out['cache_processor_found'] = ( null !== $qp );
+		$out['prime_sql_base'] = $wpdb->options;
+		if ( $qp ) {
+			$qp->reset_reject_state();
+			$qA = "SELECT option_value FROM {$wpdb->options} WHERE option_name = 'siteurl' AND option_id > 0 /* s229xreqA */";
+			$qB = "SELECT ID FROM {$wpdb->posts} WHERE post_type = 'post' ORDER BY ID ASC LIMIT 1 /* s229xreqB */";
+			$qp->query_hits = 0; $qp->query_misses = 0; $qp->query_total = 0;
+			$ra1 = $wpdb->get_var( $qA );
+			$rb1 = $wpdb->get_var( $qB );
+			$stats_after_2_queries = array( 'hits' => $qp->query_hits, 'misses' => $qp->query_misses );
+			$out['first_pair_values'] = array( $ra1, $rb1 );
+			$out['stats_after_2_queries'] = $stats_after_2_queries;
+			if ( 'check_cross_request_hit' === $action ) {
+				$out['cross_request_hits_ok'] = ( $stats_after_2_queries['hits'] === 2 && $stats_after_2_queries['misses'] === 0 );
+			} else {
+				$out['prime_first_query_miss_ok'] = ( $stats_after_2_queries['misses'] === 2 );
+			}
+		}
 	} elseif ( 'schema_upgrade' === $action ) {
 		$tname = $wpdb->base_prefix . 's229_delta_test';
 		$sql1 = "CREATE TABLE {$tname} (\n\tid bigint(20) unsigned NOT NULL auto_increment,\n\tlabel varchar(64) NOT NULL default '',\n\tPRIMARY KEY  (id)\n)";
