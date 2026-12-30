@@ -374,6 +374,9 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 			php_fatals: fatals.slice(0, 5),
 			updraft_log_errors: logErrors,
 			updraft_log_tail_lines: logLines.slice(-80),
+			restor_log_full: res.restor_log_full || null,
+			restor_state: res.restor_state || null,
+			skin_info: res.skin_info || null,
 		};
 	}
 

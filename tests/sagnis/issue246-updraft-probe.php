@@ -361,6 +361,14 @@ function s246_dispatch( $action, $body ) {
 			'physical_after'  => s246_mysqli_snapshot(),
 			'debug_log_added' => s246_debug_delta( $dbg_off ),
 			'updraft_log_tail' => s246_ud_log_tail(),
+			'restor_log_full' => ( isset( $updraftplus->logfile_name ) && file_exists( $updraftplus->logfile_name ) ) ? (string) file_get_contents( $updraftplus->logfile_name ) : null,
+			'restor_state'    => isset( $restorer ) && is_object( $restorer ) ? array(
+				'been_restored' => $restorer->been_restored,
+				'final_import_table_prefix' => $restorer->final_import_table_prefix,
+				'import_table_prefix' => $restorer->import_table_prefix,
+				'use_wpdb' => $restorer->use_wpdb(),
+			) : null,
+			'skin_info' => isset( $restorer ) && is_object( $restorer ) ? ( is_object( $restorer->skin ) ? get_class( $restorer->skin ) : gettype( $restorer->skin ) ) : null,
 		);
 		$GLOBALS['s246_result'] = $result;
 		return $result;
