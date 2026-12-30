@@ -237,19 +237,22 @@ async function main() {
 	async function createSiteOn(env, pathPart, domain = 'localhost') {
 		const f = path.join(env.envDir, `create-site-${pathPart.replace(/\W+/g, '_')}.php`);
 		fs.writeFileSync(f, `<?php
-$_SERVER['HTTP_HOST'] = '${domain}'; $_SERVER['SERVER_NAME'] = '${domain}'; $_SERVER['REQUEST_URI'] = '/'; $_SERVER['SERVER_PORT'] = '80'; $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
-require '${env.wpDir}/wp-load.php';
-require_once ABSPATH . 'wp-admin/includes/ms-functions.php';
-require_once ABSPATH . 'wp-includes/ms-functions.php';
-$domain = '${domain}'; $path_part = '${pathPart}';
-$site_id = wpmu_create_blog( $domain, $path_part, 'Site ' . $path_part, 1, array(), 1 );
-if ( is_wp_error( $site_id ) ) { echo 'ERR:' . $site_id->get_error_message(); exit(1); }
-switch_to_blog( (int) $site_id );
-update_option( 'blogname', 'MU ' . $path_part );
-update_option( 'home', 'http://' . $domain . rtrim($path_part, '/') );
-update_option( 'siteurl', 'http://' . $domain . rtrim($path_part, '/') );
-restore_current_blog();
-echo 'SITE_ID=' . $site_id;
+try {
+	$_SERVER['HTTP_HOST'] = '${domain}'; $_SERVER['SERVER_NAME'] = '${domain}'; $_SERVER['REQUEST_URI'] = '/'; $_SERVER['SERVER_PORT'] = '80'; $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+	require '${env.wpDir}/wp-load.php';
+	$domain = '${domain}'; $path_part = '${pathPart}';
+	$site_id = wpmu_create_blog( $domain, $path_part, 'Site ' . $path_part, 1, array(), 1 );
+	if ( is_wp_error( $site_id ) ) { echo 'SITE_ERR:' . $site_id->get_error_message(); exit(1); }
+	switch_to_blog( (int) $site_id );
+	update_option( 'blogname', 'MU ' . $path_part );
+	update_option( 'home', 'http://' . $domain . rtrim($path_part, '/') );
+	update_option( 'siteurl', 'http://' . $domain . rtrim($path_part, '/') );
+	restore_current_blog();
+	echo 'SITE_ID=' . $site_id;
+} catch ( Throwable $e ) {
+	echo 'FATAL_MSG:' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine();
+	exit(2);
+}
 `);
 		const r = runPhpFile(f, env.wpDir);
 		const m = r.stdout.match(/SITE_ID=(\d+)/);
