@@ -63,9 +63,17 @@ function ensureMuMigrationStaging() {
 	const stageRoot = fs.mkdtempSync(path.join(os.tmpdir(), 's268-mumig-src-'));
 	execFileSync('tar', ['xzf', tgz, '-C', stageRoot]);
 	const srcDir = path.join(stageRoot, `MU-Migration-${MU_COMMIT}`);
-	// Lock pins doctrine/collections v1.5.0 (php ^7.1) which composer install rejects on PHP 8.
-	// composer update keeps exact alchemy/zippy 0.4.8 pin while selecting compatible 1.x doctrine/collections.
-	const comp = spawnSync('composer', ['update', '--no-dev', '--no-interaction', '--no-progress'], { cwd: srcDir, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+	// Lock pins doctrine/collections v1.5.0 (php ^7.1) which composer install rejects on PHP 8,
+	// and newer Composer blocks advisories on locked symfony/process 3.4 / behat 2.5. In this temp
+	// staging copy only, drop dev-only behat, disable advisory blocking, keep exact zippy 0.4.8 pin,
+	// and resolve fresh dependency versions compatible with PHP 8.3.
+	const composerJsonPath = path.join(srcDir, 'composer.json');
+	const composerJson = JSON.parse(fs.readFileSync(composerJsonPath, 'utf8'));
+	delete composerJson['require-dev'];
+	composerJson.config = { ...(composerJson.config || {}), policy: { advisories: { block: false } } };
+	fs.writeFileSync(composerJsonPath, JSON.stringify(composerJson, null, 2));
+	if (fs.existsSync(path.join(srcDir, 'composer.lock'))) fs.unlinkSync(path.join(srcDir, 'composer.lock'));
+	const comp = spawnSync('composer', ['update', '--no-dev', '-W', '--no-interaction', '--no-progress'], { cwd: srcDir, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
 	if (comp.status !== 0 || !fs.existsSync(path.join(srcDir, 'vendor', 'composer', 'installed.php'))) {
 		throw new Error(`MU Migration composer update failed (status=${comp.status}): stdout=${String(comp.stdout || '').slice(-2000)} stderr=${String(comp.stderr || '').slice(-2000)}`);
 	}
@@ -110,6 +118,7 @@ function runPhpFile(file, cwd, extraEnv = {}) {
 async function main() {
 	const muStage = ensureMuMigrationStaging();
 	if (muStage.composerExit !== 0) throw new Error(`Composer install for MU Migration failed: ${muStage.composerTail}`);
+	log(`WP-CLI: ${execFileSync(WP_CLI_BIN, ['--version']).toString().trim()}`);
 	log(`MU Migration staged (commit ${MU_COMMIT.slice(0, 7)}); zippy=${muStage.versions['alchemy/zippy']} doctrine/collections=${muStage.versions['doctrine/collections']}`);
 
 	const pristineSrc = ensurePristineWpSrc();
@@ -159,7 +168,7 @@ async function main() {
 			version_constant: '0.3.2',
 			repository_archived: true,
 			repository_archived_date: '2026-03-02',
-			install_note: 'README documents `composer install`, which fails on PHP 8 because composer.lock pins doctrine/collections v1.5.0 (requires php ^7.1). Used `composer update --no-dev` keeping exact alchemy/zippy 0.4.8 pin.',
+			install_note: 'README documents `composer install`, which fails on PHP 8 because composer.lock pins doctrine/collections v1.5.0 (requires php ^7.1). Used `composer update --no-dev -W` in staging with require-dev (behat ~2.5) removed and `policy.advisories.block=false`, keeping exact alchemy/zippy 0.4.8 pin (selects doctrine/collections 1.8.0 on PHP 8).',
 			zippy_version_installed: muStage.versions['alchemy/zippy'],
 			doctrine_collections_installed: muStage.versions['doctrine/collections'],
 		},
