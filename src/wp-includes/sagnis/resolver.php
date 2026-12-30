@@ -62,6 +62,45 @@ function sagnis_resolver_mapping( $site_id ) {
 }
 
 /**
+ * Loads all Sagnis domain mappings in a single query.
+ *
+ * @return array<int, array> Map of blog_id to latest mapping array.
+ */
+function sagnis_resolver_all_mappings() {
+	global $wpdb;
+
+	if ( ! is_object( $wpdb ) || empty( $wpdb->base_prefix ) || ! method_exists( $wpdb, 'get_results' ) || ! method_exists( $wpdb, 'prepare' ) ) {
+		return array();
+	}
+	$table = $wpdb->base_prefix . 'blogmeta';
+	$rows  = $wpdb->get_results(
+		$wpdb->prepare(
+			"SELECT blog_id, meta_value FROM {$table} WHERE meta_key = %s ORDER BY blog_id ASC, meta_id DESC",
+			'sagnis_domain_mapping'
+		)
+	);
+	if ( ! is_array( $rows ) || empty( $rows ) ) {
+		return array();
+	}
+	$mappings = array();
+	foreach ( $rows as $row ) {
+		$blog_id = (int) ( $row->blog_id ?? 0 );
+		if ( $blog_id <= 0 || isset( $mappings[ $blog_id ] ) ) {
+			continue;
+		}
+		$value = $row->meta_value ?? null;
+		if ( ! is_string( $value ) || '' === $value ) {
+			continue;
+		}
+		$mapping = maybe_unserialize( $value );
+		if ( is_array( $mapping ) ) {
+			$mappings[ $blog_id ] = $mapping;
+		}
+	}
+	return $mappings;
+}
+
+/**
  * Resolves the request to a mapped site.
  *
  * @return WP_Site|false|null Site, fail-closed false, or null when no Sagnis
@@ -76,15 +115,23 @@ function sagnis_resolve_request_site() {
 		return false;
 	}
 
-	$rows      = $wpdb->get_results( "SELECT * FROM {$wpdb->blogs} ORDER BY blog_id ASC" );
+	$mappings = sagnis_resolver_all_mappings();
+	if ( empty( $mappings ) ) {
+		return null;
+	}
+
+	$ids          = array_map( 'intval', array_keys( $mappings ) );
+	$placeholders = implode( ', ', array_fill( 0, count( $ids ), '%d' ) );
+	$prepare_args = array_merge( array( "SELECT * FROM {$wpdb->blogs} WHERE blog_id IN ({$placeholders}) ORDER BY blog_id ASC" ), $ids );
+	$rows         = $wpdb->get_results( call_user_func_array( array( $wpdb, 'prepare' ), $prepare_args ) );
+
 	$candidates = array();
-	$has_maps   = false;
 	foreach ( (array) $rows as $row ) {
-		$mapping = sagnis_resolver_mapping( (int) $row->blog_id );
+		$blog_id = (int) $row->blog_id;
+		$mapping = $mappings[ $blog_id ] ?? sagnis_resolver_mapping( $blog_id );
 		if ( ! is_array( $mapping ) ) {
 			continue;
 		}
-		$has_maps = true;
 		if ( 'active' !== ( $mapping['status'] ?? '' ) || empty( $mapping['verified'] ) ) {
 			continue;
 		}
@@ -93,14 +140,15 @@ function sagnis_resolve_request_site() {
 			$claims[] = $alias . '|' . $mapping['path'];
 		}
 		foreach ( $claims as $claim ) {
-			list( $claim_host, $claim_path ) = explode( '|', $claim, 2 );
+			list( $claim_host, $raw_claim_path ) = explode( '|', $claim, 2 );
+			if ( '' === trim( (string) $claim_host ) ) {
+				continue;
+			}
+			$claim_path = trailingslashit( '/' . ltrim( (string) $raw_claim_path, '/' ) );
 			if ( $host === strtolower( $claim_host ) && str_starts_with( $path, $claim_path ) ) {
 				$candidates[] = array( 'row' => $row, 'mapping' => $mapping, 'length' => strlen( $claim_path ) );
 			}
 		}
-	}
-	if ( ! $has_maps ) {
-		return null;
 	}
 	if ( empty( $candidates ) ) {
 		return false;
