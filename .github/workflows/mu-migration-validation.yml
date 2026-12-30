@@ -1,0 +1,84 @@
+name: 10up MU Migration compatibility validation
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'tests/sagnis/issue268-*'
+      - '.github/workflows/mu-migration-validation.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  validate:
+    name: MU Migration c6ab6db export/import on native MySQL/MariaDB (#268)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@bf6b4fbd49ca58e4608c9c89fba0b8d90bd2a39f # 2.35.5
+        with:
+          php-version: '8.3'
+          extensions: mysqli, pdo_mysql, zip, zlib
+          coverage: none
+
+      - name: Set up Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Set up npm
+        uses: ./.github/actions/setup-npm
+
+      - name: Read Gutenberg lock
+        id: gutenberg
+        run: |
+          node -e "const fs = require('fs'); const config = require('./tools/gutenberg/utils').readGutenbergConfig(); if (config.isMutable) throw new Error('Sagnis packages require an immutable Gutenberg commit'); fs.appendFileSync(process.env.GITHUB_OUTPUT, 'digest=' + config.digest.replace(/^sha256:/, '') + '\n');"
+
+      - name: Cache verified Gutenberg artifact
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: gutenberg
+          key: gutenberg-${{ runner.os }}-${{ steps.gutenberg.outputs.digest }}
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build WordPress
+        run: npm run build
+
+      - name: Package test ZIP
+        run: bash tools/sagnis/package.sh test
+
+      - name: Verify WP-CLI, Composer, and sed
+        run: |
+          wp --version || true
+          composer --version
+          sed --version | head -1
+
+      - name: Run MU Migration native scenarios
+        run: node tests/sagnis/issue268-mu-migration-native.mjs --zip=dist/sagnis-test.zip --report="${{ runner.temp }}/issue268-report.json"
+
+      - name: Upload MU Migration report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: issue268-mu-migration-report-${{ github.run_id }}
+          path: ${{ runner.temp }}/issue268-report.json
+          if-no-files-found: warn
+          retention-days: 14
