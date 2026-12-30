@@ -136,6 +136,7 @@ function sagnis_prepare_layout_on_installing_bootstrap() {
 		&& function_exists( 'is_blog_installed' ) && ! is_blog_installed()
 		&& 0 === sagnis_get_site_table_width()
 	) {
+		sagnis_run_before_install_schema_once();
 		sagnis_prepare_site_table_layout();
 	}
 }
@@ -310,6 +311,68 @@ function sagnis_filter_installer_style_loader_tag( $tag, $handle ) {
 		'<link rel="stylesheet" id="sagnis-install-css" href="%s" />' . "\n",
 		esc_url( sagnis_asset_url( 'installer.css' ) )
 	);
+}
+
+/**
+ * Fires sagnis.before_install_schema at most once per request.
+ *
+ * Replaces the former direct do_action() in install.php (narrowed 0010 patch).
+ * On HTTP installs it runs during plugins_loaded before schema creation; on
+ * programmatic wp_install() calls it runs from wp_before_install_schema.
+ */
+function sagnis_run_before_install_schema_once() {
+	if ( ! empty( $GLOBALS['sagnis_before_install_schema_fired'] ) ) {
+		return;
+	}
+
+	$GLOBALS['sagnis_before_install_schema_fired'] = true;
+	do_action( 'sagnis.before_install_schema' );
+}
+
+/**
+ * Stores the selected site locale on the newly created administrator user.
+ *
+ * Runs on wp_install after Core persists WPLANG, replacing former patch 0009.
+ *
+ * @param WP_User $user The newly created site owner.
+ */
+function sagnis_store_install_user_locale( $user ) {
+	if ( ! is_object( $user ) || ! isset( $user->ID ) || ! is_numeric( $user->ID ) ) {
+		return;
+	}
+
+	$wplang = get_option( 'WPLANG' );
+	if ( ! is_string( $wplang ) || '' === $wplang ) {
+		return;
+	}
+
+	$locale = function_exists( 'sanitize_locale_name' ) ? sanitize_locale_name( $wplang ) : (string) $wplang;
+	if ( '' !== $locale ) {
+		update_user_meta( (int) $user->ID, 'locale', $locale );
+	}
+}
+
+/**
+ * Appends wp_lang to the installer login URL so login uses the site locale.
+ *
+ * Replaces the localized login link markup from former patch 0009.
+ *
+ * @param string $login_url Login URL.
+ * @param string $redirect Optional redirect path supplied to wp_login_url().
+ * @return string
+ */
+function sagnis_add_install_login_lang_param( $login_url, $redirect = '' ) {
+	$script = isset( $GLOBALS['pagenow'] ) && is_string( $GLOBALS['pagenow'] ) ? $GLOBALS['pagenow'] : '';
+	if ( 'install.php' !== $script && ( ! function_exists( 'sagnis_current_script_basename' ) || 'install.php' !== sagnis_current_script_basename() ) ) {
+		return $login_url;
+	}
+
+	$wplang = get_option( 'WPLANG' );
+	if ( ! is_string( $wplang ) || '' === $wplang ) {
+		return $login_url;
+	}
+
+	return add_query_arg( 'wp_lang', $wplang, $login_url );
 }
 
 /**
@@ -540,6 +603,18 @@ function sagnis_initialize_multisite_on_install( $user, $allow_sqlite = false ) 
 }
 
 /**
+ * Initializes the one-site network from wp_install with SQLite conversion allowed.
+ *
+ * Replaces the direct upgrade.php call from narrowed 0012 patch; install.php
+ * keeps its explicit call for database drop-ins that override wp_install().
+ *
+ * @param WP_User $user The newly created site owner.
+ */
+function sagnis_initialize_multisite_from_wp_install( $user ) {
+	sagnis_initialize_multisite_on_install( $user, true );
+}
+
+/**
  * Writes wp-config.php atomically via a same-directory temp file and rename.
  *
  * Concurrent readers never observe a truncated file, and the existing file
@@ -610,6 +685,8 @@ function sagnis_insert_multisite_config_constants( $config, $constants ) {
 add_filter( 'gettext', 'sagnis_filter_installer_gettext', 10, 2 );
 add_filter( 'style_loader_tag', 'sagnis_filter_installer_style_loader_tag', 10, 2 );
 add_filter( 'pre_determine_locale', 'sagnis_login_pre_determine_locale', 1 );
-add_action( 'wp_before_install_schema', 'sagnis_prepare_site_table_layout' );
+add_action( 'wp_before_install_schema', 'sagnis_run_before_install_schema_once', 10 );
 add_action( 'sagnis.before_install_schema', 'sagnis_prepare_site_table_layout' );
-add_action( 'wp_install', 'sagnis_initialize_multisite_on_install', 100 );
+add_action( 'wp_install', 'sagnis_store_install_user_locale', 20 );
+add_action( 'wp_install', 'sagnis_initialize_multisite_from_wp_install', 100 );
+add_filter( 'login_url', 'sagnis_add_install_login_lang_param', 10, 2 );

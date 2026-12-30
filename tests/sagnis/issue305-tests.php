@@ -117,12 +117,14 @@ exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $probe_file ) . ' 2>&
 check_case( 0 === $probe_rc, 'Hook capture subprocess exits cleanly: ' . implode( "\n", $probe_out ) );
 $probe_json = json_decode( implode( "\n", $probe_out ), true );
 check_case( is_array( $probe_json ) && 0 === $probe_json['init_total'] && 0 === $probe_json['init_closures'], 'installer.php registers NO init hooks (unauthenticated auto-conversion removed)' );
-check_case( is_array( $probe_json ) && in_array( 'sagnis_initialize_multisite_on_install', $probe_json['wp_install'], true ), 'wp_install hook still registers sagnis_initialize_multisite_on_install' );
+check_case( is_array( $probe_json ) && in_array( 'sagnis_initialize_multisite_from_wp_install', $probe_json['wp_install'], true ), 'wp_install hook registers sagnis_initialize_multisite_from_wp_install wrapper' );
+check_case( is_array( $probe_json ) && ! in_array( 'sagnis_initialize_multisite_on_install', $probe_json['wp_install'], true ), 'wp_install hook does not pass WP_User directly into $allow_sqlite parameter' );
 
 $install_php = (string) file_get_contents( ABSPATH . 'wp-admin/install.php' );
 $upgrade_php = (string) file_get_contents( ABSPATH . 'wp-admin/includes/upgrade.php' );
-check_case( (bool) preg_match( '/sagnis_initialize_multisite_on_install\(\s*[^,]+,\s*true\s*\)/', $install_php ), 'install.php explicitly calls multisite initializer with allow_sqlite=true' );
-check_case( (bool) preg_match( '/sagnis_initialize_multisite_on_install\(\s*[^,]+,\s*true\s*\)/', $upgrade_php ), 'upgrade.php wp_install() explicitly calls multisite initializer with allow_sqlite=true' );
+check_case( (bool) preg_match( '/sagnis_initialize_multisite_on_install\(\s*new WP_User\(\s*\$result\[\'user_id\'\]\s*\)\s*,\s*true\s*\)/', $install_php ), 'install.php explicitly calls multisite initializer with allow_sqlite=true' );
+check_case( false === strpos( $upgrade_php, 'sagnis_initialize_multisite_on_install' ), 'upgrade.php no longer contains inline multisite initializer (narrowed 0012)' );
+check_case( (bool) preg_match( '/function sagnis_initialize_multisite_from_wp_install\( \$user \) \{\s*sagnis_initialize_multisite_on_install\( \$user, true \);/s', $src ), 'wp_install wrapper delegates with allow_sqlite=true' );
 
 // Recursive cleanup of temporary artifacts.
 $rii = new RecursiveIteratorIterator(
