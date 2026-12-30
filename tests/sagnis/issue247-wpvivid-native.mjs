@@ -399,6 +399,22 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 			const tmp = path.join(path.dirname(backupDirAbs), `zsql-${zi++}-${crypto.randomBytes(2).toString('hex')}`);
 			fs.mkdirSync(tmp, { recursive: true });
 			try { execFileSync('unzip', ['-q', '-o', z, '-d', tmp], { stdio: ['ignore', 'pipe', 'pipe'] }); } catch {}
+			// Also unpack any nested zip archives (merged _backup_all.zip contains child zips).
+			const innerZips = [];
+			const walkInZip = (d) => {
+				for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+					const p = path.join(d, e.name);
+					if (e.isDirectory()) walkInZip(p);
+					else if (e.name.endsWith('.zip')) innerZips.push(p);
+				}
+			};
+			walkInZip(tmp);
+			let k = 0;
+			for (const iz of innerZips) {
+				const itmp = path.join(tmp, `inner-${k++}`);
+				fs.mkdirSync(itmp, { recursive: true });
+				try { execFileSync('unzip', ['-q', '-o', iz, '-d', itmp], { stdio: ['ignore', 'pipe', 'pipe'] }); } catch {}
+			}
 			const sqlFiles = [];
 			const walkSql = (d) => {
 				for (const e of fs.readdirSync(d, { withFileTypes: true })) {
@@ -496,7 +512,7 @@ echo 'DOMAIN_SET_OK';
 			entry.has_plugin_tables = allSqlTables.some((t) => t.includes('wpv_plugin_table'));
 			const okBackup = entry.completed_without_exit && entry.backup_item_present && entry.has_site1_posts && entry.has_site2_posts;
 			entry.classification = okBackup ? 'verified_compatible' : 'confirmed_blocking_defect';
-			bkps[key] = { entry, item: res.backup_item || null, dir_abs: dirAbs, rel_dir: res.task_options_backup_dir || 'wpvividbackups', env, all_sql_tables: allSqlTables };
+			bkps[key] = { entry, task_id: res.task_id || null, item: res.backup_item || null, dir_abs: dirAbs, rel_dir: res.task_options_backup_dir || 'wpvividbackups', env, all_sql_tables: allSqlTables };
 			report.backups[key] = entry;
 			log(`${key}: ${entry.classification} (task=${entry.task_id}, uniqueTables=${allSqlTables.length})`);
 		}
@@ -511,10 +527,12 @@ echo 'DOMAIN_SET_OK';
 			for (const name of fs.readdirSync(src.dir_abs)) {
 				fs.cpSync(path.join(src.dir_abs, name), path.join(destAbs, name), { recursive: true });
 			}
-			const reg = runChild(destEnv, { action: 'register_backup', backup_item: src.item, backup_rel_dir: src.rel_dir }, `${label}-reg`);
+			const reg = runChild(destEnv, { action: 'register_backup', backup_id: src.task_id, backup_item: src.item, backup_rel_dir: src.rel_dir }, `${label}-reg`);
 			reg.transfer_ok = reg.registered_lookup_ok === true;
 			return reg;
 		}
+
+		function srcBackupId(k) { return bkps[k].task_id; }
 
 		// Full network restores.
 		const fullRestores = [
@@ -529,7 +547,7 @@ echo 'DOMAIN_SET_OK';
 			const tr = transferBackupToDest(bkpKey, destEnv, key);
 			if (!tr.transfer_ok) { report.restores[key] = { classification: 'inconclusive', harness_note: 'Backup unavailable for transfer', transfer: tr }; continue; }
 			const before = mysqliSnapshot(destEnv);
-			const res = runChild(destEnv, { action: 'restore', backup_id: bkps[bkpKey].item.id, restore_options: { databases: {} }, finish: true }, key);
+			const res = runChild(destEnv, { action: 'restore', backup_id: srcBackupId(bkpKey), restore_options: { databases: {} }, finish: true }, key);
 			const after = mysqliSnapshot(destEnv);
 			const wpVer = verifyWpBehavior(destEnv, key);
 
@@ -617,7 +635,7 @@ echo 'DOMAIN_SET_OK';
 				},
 			};
 			const before = mysqliSnapshot(destEnv);
-			const res = runChild(destEnv, { action: 'restore', backup_id: bkps[bkpKey].item.id, restore_options: ro, finish: true }, key, `-${key}`);
+			const res = runChild(destEnv, { action: 'restore', backup_id: srcBackupId(bkpKey), restore_options: ro, finish: true }, key, `-${key}`);
 			const after = mysqliSnapshot(destEnv);
 			const wpVer = verifyWpBehavior(destEnv, key);
 
@@ -711,7 +729,7 @@ echo 'PUSHJSON:' . json_encode(array('push_like_methods' => $pushLike, 'has_run_
 `);
 			const pr = runPhpFile(pushProbeFile, env.wpDir);
 			const pl = (pr.stdout || '').split('\n').filter((l) => l.includes('PUSHJSON:')).pop();
-			const pushInfo = pl ? JSON.parse(pl.slice(pl.indexOf('PUSHJSON:') + 8).trim()) : {};
+			const pushInfo = pl ? JSON.parse(pl.slice(pl.indexOf('PUSHJSON:') + 'PUSHJSON:'.length).trim()) : {};
 
 			const hasStgPosts = stgPosts.some((p) => p.titles.some((t) => t.includes('WPV_')));
 			const checks = [

@@ -195,22 +195,13 @@ try {
 		}
 	} elseif ( 'register_backup' === $action ) {
 		$item = $payload['backup_item'];
-		$bid  = (string) ( $item['id'] ?? '' );
+		$bid  = (string) ( $payload['backup_id'] ?? '' );
 		$list = WPvivid_Setting::get_option( 'wpvivid_backup_list' );
 		if ( ! is_array( $list ) ) {
 			$list = array();
 		}
 		$found = false;
-		foreach ( $list as $k => $v ) {
-			if ( (string) ( $v['id'] ?? '' ) === $bid ) {
-				$list[ $k ] = $item;
-				$found = true;
-				break;
-			}
-		}
-		if ( ! $found ) {
-			$list[] = $item;
-		}
+		$list[ $bid ] = $item;
 		WPvivid_Setting::update_option( 'wpvivid_backup_list', $list );
 		$check = WPvivid_Backuplist::get_backup_by_id( $bid );
 		$GLOBALS['s247_state']['registered_backup_id'] = $bid;
