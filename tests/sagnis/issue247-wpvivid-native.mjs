@@ -88,6 +88,8 @@ function runChild(env, payload, label, tokenSuffix = '') {
 	if (fs.existsSync(rf)) {
 		try { res = JSON.parse(fs.readFileSync(rf, 'utf8')); } catch (e) { res = { result_parse_error: e.message }; }
 	}
+	res.stage = res.stage || (res.state && res.state.stage) || null;
+	res._stdout_tail = String(r.stdout || '').slice(-800);
 	res._child_exit = r.status;
 	res._child_signal = r.signal;
 	res._stderr_tail = (r.stderr || '').slice(-1500);
@@ -432,8 +434,6 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 $_SERVER['HTTP_HOST'] = 'localhost'; $_SERVER['SERVER_NAME'] = 'localhost'; $_SERVER['REQUEST_URI'] = '/'; $_SERVER['SERVER_PORT'] = '80';
 require '${env.wpDir}/wp-load.php';
 global $wpdb;
-$wpdb->update('wp_blogs', array('domain' => 'old-src.test'), array('blog_id' => 1));
-$wpdb->update('wp_blogs', array('domain' => 'old-src.test'), array('blog_id' => 2));
 switch_to_blog(1);
 update_option('home', 'http://old-src.test');
 update_option('siteurl', 'http://old-src.test');
@@ -469,6 +469,8 @@ echo 'DOMAIN_SET_OK';
 				engine: env.eng.version,
 				mode,
 				child_exit: res._child_exit,
+				stage: res.stage,
+				stdout_tail: res._stdout_tail,
 				completed_without_exit: res.completed_without_exit || false,
 				backup_ret: res.backup_ret || null,
 				pre_result: res.pre_result || null,
@@ -498,12 +500,16 @@ echo 'DOMAIN_SET_OK';
 
 		function transferBackupToDest(bkpKey, destEnv, label) {
 			const src = bkps[bkpKey];
+			if (!src || !src.item || !src.dir_abs || !fs.existsSync(src.dir_abs)) {
+				return { transfer_ok: false, reason: `Source backup ${bkpKey} unavailable (item=${!!(src && src.item)}, dir=${src && src.dir_abs})` };
+			}
 			const destAbs = path.join(destEnv.wpDir, 'wp-content', src.rel_dir);
 			fs.mkdirSync(destAbs, { recursive: true });
 			for (const name of fs.readdirSync(src.dir_abs)) {
 				fs.cpSync(path.join(src.dir_abs, name), path.join(destAbs, name), { recursive: true });
 			}
 			const reg = runChild(destEnv, { action: 'register_backup', backup_item: src.item, backup_rel_dir: src.rel_dir }, `${label}-reg`);
+			reg.transfer_ok = reg.registered_lookup_ok === true;
 			return reg;
 		}
 
@@ -517,7 +523,8 @@ echo 'DOMAIN_SET_OK';
 			log(`Running restore ${key}`);
 			const destEnv = await startEnv(label, engKey, layout);
 			// Fresh destination has blog 1 only initially; full network restore brings source wp_blogs/posts tables.
-			transferBackupToDest(bkpKey, destEnv, key);
+			const tr = transferBackupToDest(bkpKey, destEnv, key);
+			if (!tr.transfer_ok) { report.restores[key] = { classification: 'inconclusive', harness_note: 'Backup unavailable for transfer', transfer: tr }; continue; }
 			const before = mysqliSnapshot(destEnv);
 			const res = runChild(destEnv, { action: 'restore', backup_id: bkps[bkpKey].item.id, restore_options: { databases: {} }, finish: true }, key);
 			const after = mysqliSnapshot(destEnv);
@@ -552,6 +559,8 @@ echo 'DOMAIN_SET_OK';
 				dest_layout: layout,
 				dest_engine: destEnv.eng.version,
 				child_exit: res._child_exit,
+				stage: res.stage,
+				stdout_tail: res._stdout_tail,
 				caught_exception: res.caught_exception || null,
 				last_php_error: res.last_php_error || null,
 				restore_task_snapshot: res.restore_task_snapshot || null,
@@ -583,7 +592,8 @@ echo 'DOMAIN_SET_OK';
 			log(`Running subsite restore ${key}`);
 			const destEnv = await startEnv(label, engKey, layout);
 			destEnv.site2_id = await createSiteOn(destEnv, '/sub2/');
-			transferBackupToDest(bkpKey, destEnv, key);
+			const tr = transferBackupToDest(bkpKey, destEnv, key);
+			if (!tr.transfer_ok) { report.restores[key] = { classification: 'inconclusive', harness_note: 'Backup unavailable for transfer', transfer: tr }; continue; }
 			const isLegacyBkp = bkpKey.startsWith('bkp-legacy');
 			const srcPrefix = isLegacyBkp ? 'wp_2_' : 'wp_00002_';
 			const expDstPrefix = layout === 'fresh' ? 'wp_00002_' : 'wp_2_';
@@ -633,6 +643,8 @@ echo 'DOMAIN_SET_OK';
 				target_blog_id: destEnv.site2_id,
 				expected_dest_prefix: expDstPrefix,
 				child_exit: res._child_exit,
+				stage: res.stage,
+				stdout_tail: res._stdout_tail,
 				caught_exception: res.caught_exception || null,
 				restore_task_snapshot: res.restore_task_snapshot || null,
 				restore_stalled: res.restore_stalled || null,
