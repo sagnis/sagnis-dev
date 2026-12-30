@@ -66,6 +66,9 @@ function ensureMuMigrationStaging() {
 	// Lock pins doctrine/collections v1.5.0 (php ^7.1) which composer install rejects on PHP 8.
 	// composer update keeps exact alchemy/zippy 0.4.8 pin while selecting compatible 1.x doctrine/collections.
 	const comp = spawnSync('composer', ['update', '--no-dev', '--no-interaction', '--no-progress'], { cwd: srcDir, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+	if (comp.status !== 0 || !fs.existsSync(path.join(srcDir, 'vendor', 'composer', 'installed.php'))) {
+		throw new Error(`MU Migration composer update failed (status=${comp.status}): stdout=${String(comp.stdout || '').slice(-2000)} stderr=${String(comp.stderr || '').slice(-2000)}`);
+	}
 	const lockInfo = JSON.parse(fs.readFileSync(path.join(srcDir, 'vendor', 'composer', 'installed.php'), 'utf8'));
 	const versions = {};
 	for (const [k, v] of Object.entries(lockInfo.versions || {})) versions[k] = v.pretty_version || v.version;
