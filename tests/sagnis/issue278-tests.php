@@ -24,6 +24,16 @@ function esc_html__( $text, $domain = null ) {
 function esc_html( $text ) {
 	return $text;
 }
+function _e( $text, $domain = null ) {
+	unset( $domain );
+	echo $text;
+}
+function esc_attr( $text ) {
+	return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' );
+}
+function wp_required_field_indicator() {
+	return '<span class="required" aria-hidden="true">*</span>';
+}
 function is_wp_error( $thing ) {
 	return $thing instanceof WP_Error;
 }
@@ -197,9 +207,47 @@ $check( empty( $res['errors'] ) && ! empty( $res['redirect'] ), 'Valid custom do
 $last = $GLOBALS['t278_last_blog_args'];
 $check( 'custom.example.test' === $last[0] && '/my-section/sub/' === $last[1], 'wpmu_create_blog receives exact entered domain and normalized slash-safe path' );
 
-// Creation failure cleans up partial site row and newly created user.
+// Creation failure never deletes a blog found by domain (it may belong to a concurrent request); cleans up only the new user.
+$before_deleted_count = count( $GLOBALS['t278_deleted_sites'] ?? array() );
 $res_fail = sagnis_handle_network_add_site( array( 'domain' => 'fail.example.test', 'path' => '/oops/', 'title' => 'Fail Site', 'email' => 'fail@example.test' ), '' );
 $check( ! empty( $res_fail['errors'] ) && empty( $res_fail['redirect'] ), 'wpmu_create_blog failure returns form error instead of success redirect' );
-$check( in_array( 777, $GLOBALS['t278_deleted_sites'] ?? array(), true ), 'Partial site record on creation failure is cleaned up via wpmu_delete_blog' );
+$check( count( $GLOBALS['t278_deleted_sites'] ?? array() ) === $before_deleted_count, 'wpmu_delete_blog is never called on wpmu_create_blog WP_Error even when domain_exists now returns an ID' );
+
+// Reserved first path segments are rejected case-insensitively.
+$check( is_wp_error( sagnis_validate_site_path_input( '/WP-ADMIN/' ) ) && 'path_reserved' === sagnis_validate_site_path_input( '/WP-ADMIN/' )->get_error_code(), '/WP-ADMIN/ rejected as reserved path case-insensitively' );
+$check( is_wp_error( sagnis_validate_site_path_input( '/Blog/' ) ), '/Blog/ rejected as reserved path case-insensitively' );
+$check( '/Blog-Archive/' === sagnis_validate_site_path_input( '/Blog-Archive/' ), 'Non-reserved case variation path still accepted' );
+
+// Address fields renderer extracted from site-new.php into Sagnis render callback.
+ob_start();
+sagnis_render_new_site_address_fields( array( 'domain' => 'blog.example.test', 'path' => '/sub/' ) );
+$html = ob_get_clean();
+$check( false !== strpos( $html, 'name="blog[domain]"' ), 'Rendered HTML contains blog[domain] input name' );
+$check( false !== strpos( $html, 'id="site-address"' ), 'Rendered HTML contains #site-address ID' );
+$check( false !== strpos( $html, 'value="blog.example.test"' ), 'Rendered HTML prefills domain value' );
+$check( false !== strpos( $html, 'name="blog[path]"' ), 'Rendered HTML contains blog[path] input name' );
+$check( false !== strpos( $html, 'id="site-path"' ), 'Rendered HTML contains #site-path ID' );
+$check( false !== strpos( $html, 'value="/sub/"' ), 'Rendered HTML prefills path value' );
+$check( false !== strpos( $html, '<label for="site-address">' ) && false !== strpos( $html, '<label for="site-path">' ), 'Rendered HTML contains Domain and Path labels' );
+$check( false !== strpos( $html, 'Domain' ) && false !== strpos( $html, 'Path' ), 'Rendered HTML contains Domain and Path label text' );
+$check( false !== strpos( $html, 'id="site-address-desc"' ) && false !== strpos( $html, 'id="site-path-desc"' ), 'Rendered HTML contains field description IDs' );
+$check( false !== strpos( $html, 'Enter the full domain (e.g. blog.example.com or 127.0.0.1:8080) without http:// or https://. Defaults to the network domain and can be customized.' ), 'Rendered HTML contains exact domain description' );
+$check( false !== strpos( $html, 'Enter a site path such as / or /site/. Paths are normalized with leading and trailing slashes. Reserved network and admin paths cannot be used.' ), 'Rendered HTML contains exact path description' );
+$check( false !== strpos( $html, wp_required_field_indicator() ), 'Rendered HTML contains required field indicator' );
+
+ob_start();
+sagnis_render_new_site_address_fields( array() );
+$empty_html = ob_get_clean();
+$check( substr_count( $empty_html, 'value=""' ) === 2, 'Missing form value keys safely fall back to empty string' );
+
+ob_start();
+sagnis_render_new_site_address_fields( array( 'domain' => 'x" onfocus="x', 'path' => '/a"b/' ) );
+$escaped_html = ob_get_clean();
+$check( false !== strpos( $escaped_html, 'value="x&quot; onfocus=&quot;x"' ) && false === strpos( $escaped_html, 'value="x" onfocus="x"' ), 'Domain value is attribute-escaped via esc_attr' );
+$check( false !== strpos( $escaped_html, 'value="/a&quot;b/"' ) && false === strpos( $escaped_html, 'value="/a"b/"' ), 'Path value is attribute-escaped via esc_attr' );
+
+$site_new_src = file_get_contents( ABSPATH . 'wp-admin/network/site-new.php' );
+$check( false !== strpos( $site_new_src, 'sagnis_render_new_site_address_fields( $sagnis_site_form_values )' ), 'site-new.php delegates address fields to Sagnis render callback' );
+$check( false === strpos( $site_new_src, '<label for="site-path">' ) && false === strpos( $site_new_src, '<label for="site-address">' ), 'site-new.php no longer contains hardcoded Domain/Path label markup' );
 
 printf( "Sagnis issue #278 editable site address tests passed (%d assertions).\n", $assertions );

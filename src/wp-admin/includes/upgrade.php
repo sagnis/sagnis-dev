@@ -158,9 +158,6 @@ if ( ! function_exists( 'wp_install' ) ) :
 		 * @param WP_User $user The site owner.
 		 */
 		do_action( 'wp_install', $user );
-		if ( function_exists( 'sagnis_initialize_multisite_on_install' ) ) {
-			sagnis_initialize_multisite_on_install( $user, true );
-		}
 
 		return array(
 			'url'              => $guessurl,

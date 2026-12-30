@@ -71,30 +71,30 @@ if ( ! isset( $current_site ) || ! isset( $current_blog ) ) {
 	}
 	if ( ! ( $sagnis_resolved_site instanceof WP_Site ) ) {
 		$domain = strtolower( stripslashes( $_SERVER['HTTP_HOST'] ?? '' ) );
-	if ( str_ends_with( $domain, ':80' ) ) {
-		$domain               = substr( $domain, 0, -3 );
-		$_SERVER['HTTP_HOST'] = substr( $_SERVER['HTTP_HOST'], 0, -3 );
-	} elseif ( str_ends_with( $domain, ':443' ) ) {
-		$domain               = substr( $domain, 0, -4 );
-		$_SERVER['HTTP_HOST'] = substr( $_SERVER['HTTP_HOST'], 0, -4 );
-	}
+		if ( str_ends_with( $domain, ':80' ) ) {
+			$domain               = substr( $domain, 0, -3 );
+			$_SERVER['HTTP_HOST'] = substr( $_SERVER['HTTP_HOST'], 0, -3 );
+		} elseif ( str_ends_with( $domain, ':443' ) ) {
+			$domain               = substr( $domain, 0, -4 );
+			$_SERVER['HTTP_HOST'] = substr( $_SERVER['HTTP_HOST'], 0, -4 );
+		}
 
-	$path = stripslashes( $_SERVER['REQUEST_URI'] );
-	if ( is_admin() ) {
-		$path = preg_replace( '#(.*)/wp-admin/.*#', '$1/', $path );
-	}
-	list( $path ) = explode( '?', $path );
+		$path = stripslashes( $_SERVER['REQUEST_URI'] );
+		if ( is_admin() ) {
+			$path = preg_replace( '#(.*)/wp-admin/.*#', '$1/', $path );
+		}
+		list( $path ) = explode( '?', $path );
 
-	$bootstrap_result = ms_load_current_site_and_network( $domain, $path, is_subdomain_install() );
+		$bootstrap_result = ms_load_current_site_and_network( $domain, $path, is_subdomain_install() );
 
-	if ( true === $bootstrap_result ) {
-		// `$current_blog` and `$current_site` are now populated.
-	} elseif ( false === $bootstrap_result ) {
-		ms_not_installed( $domain, $path );
-	} else {
-		header( 'Location: ' . $bootstrap_result );
-		exit;
-	}
+		if ( true === $bootstrap_result ) {
+			// `$current_blog` and `$current_site` are now populated.
+		} elseif ( false === $bootstrap_result ) {
+			ms_not_installed( $domain, $path );
+		} else {
+			header( 'Location: ' . $bootstrap_result );
+			exit;
+		}
 		unset( $bootstrap_result );
 	}
 	unset( $sagnis_resolved_site );

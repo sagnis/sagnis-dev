@@ -101,7 +101,7 @@ function sagnis_validate_site_path_input( $raw ) {
 	$first_segment = explode( '/', trim( $path_norm, '/' ) )[0];
 	if ( '' !== $first_segment ) {
 		$reserved = function_exists( 'get_subdirectory_reserved_names' ) ? get_subdirectory_reserved_names() : array( 'page', 'comments', 'blog', 'files', 'feed', 'wp-admin', 'wp-content', 'wp-includes', 'wp-json', 'embed' );
-		if ( in_array( $first_segment, array_map( 'strtolower', (array) $reserved ), true ) ) {
+		if ( in_array( strtolower( $first_segment ), array_map( 'strtolower', (array) $reserved ), true ) ) {
 			return new WP_Error(
 				'path_reserved',
 				sprintf(
@@ -168,6 +168,45 @@ function sagnis_new_site_form_defaults() {
 		'domain' => $domain,
 		'path'   => $path,
 	);
+}
+
+/**
+ * Renders the Domain and Path fields on the Network Admin Add Site form.
+ *
+ * @param array $form_values Current form values ('domain' and 'path' keys).
+ */
+function sagnis_render_new_site_address_fields( $form_values ) {
+	$form_values = is_array( $form_values ) ? $form_values : array();
+	$domain      = isset( $form_values['domain'] ) ? (string) $form_values['domain'] : '';
+	$path        = isset( $form_values['path'] ) ? (string) $form_values['path'] : '';
+	?>
+		<tr class="form-field form-required">
+			<th scope="row">
+				<label for="site-address">
+					<?php _e( 'Domain' ); echo ' ' . wp_required_field_indicator(); ?>
+				</label>
+			</th>
+			<td>
+				<input name="blog[domain]" type="text" class="regular-text code" id="site-address" value="<?php echo esc_attr( $domain ); ?>" aria-describedby="site-address-desc" autocapitalize="none" autocorrect="off" required />
+				<p class="description" id="site-address-desc">
+					<?php _e( 'Enter the full domain (e.g. blog.example.com or 127.0.0.1:8080) without http:// or https://. Defaults to the network domain and can be customized.' ); ?>
+				</p>
+			</td>
+		</tr>
+		<tr class="form-field form-required">
+			<th scope="row">
+				<label for="site-path">
+					<?php _e( 'Path' ); echo ' ' . wp_required_field_indicator(); ?>
+				</label>
+			</th>
+			<td>
+				<input name="blog[path]" type="text" class="regular-text code" id="site-path" value="<?php echo esc_attr( $path ); ?>" aria-describedby="site-path-desc" autocapitalize="none" autocorrect="off" required />
+				<p class="description" id="site-path-desc">
+					<?php _e( 'Enter a site path such as / or /site/. Paths are normalized with leading and trailing slashes. Reserved network and admin paths cannot be used.' ); ?>
+				</p>
+			</td>
+		</tr>
+	<?php
 }
 
 /**
@@ -279,11 +318,9 @@ function sagnis_handle_network_add_site( $blog, $wplang_raw = null ) {
 	$wpdb->show_errors();
 
 	if ( is_wp_error( $id ) ) {
-		// Clean up partial site records/tables for this attempt and any new user we created.
-		$existing_site_id = domain_exists( $domain, $path, $network_id );
-		if ( $existing_site_id && function_exists( 'wpmu_delete_blog' ) ) {
-			wpmu_delete_blog( (int) $existing_site_id, true );
-		}
+		// Never delete a site looked up by domain after wpmu_create_blog() fails: on WP_Error
+		// no site was inserted by this call, so a site now at that address belongs to another request.
+		// Only clean up the administrator user account created by this request.
 		if ( $created_user_here && function_exists( 'wpmu_delete_user' ) ) {
 			wpmu_delete_user( $user_id );
 		}

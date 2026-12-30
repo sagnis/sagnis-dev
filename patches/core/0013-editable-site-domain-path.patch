@@ -1,5 +1,5 @@
 diff --git a/src/wp-admin/network/site-new.php b/src/wp-admin/network/site-new.php
-index 70316ab..4788cf1 100644
+index 70316ab..3d19765 100644
 --- a/src/wp-admin/network/site-new.php
 +++ b/src/wp-admin/network/site-new.php
 @@ -33,142 +33,20 @@ get_current_screen()->set_help_sidebar(
@@ -154,7 +154,7 @@ index 70316ab..4788cf1 100644
  }
  
  if ( isset( $_GET['update'] ) ) {
-@@ -209,30 +87,37 @@ if ( ! empty( $messages ) ) {
+@@ -209,33 +87,15 @@ if ( ! empty( $messages ) ) {
  }
  ?>
  <p><?php echo wp_required_field_message(); ?></p>
@@ -166,17 +166,16 @@ index 70316ab..4788cf1 100644
  <form method="post" enctype="multipart/form-data" action="<?php echo esc_url( network_admin_url( 'site-new.php?action=add-site' ) ); ?>" novalidate="novalidate">
  <?php wp_nonce_field( 'add-blog', '_wpnonce_add-blog' ); ?>
  	<table class="form-table" role="presentation">
- 		<tr class="form-field form-required">
- 			<th scope="row">
- 				<label for="site-address">
+-		<tr class="form-field form-required">
+-			<th scope="row">
+-				<label for="site-address">
 -					<?php
 -					_e( 'Site Address (URL)' );
 -					echo ' ' . wp_required_field_indicator();
 -					?>
-+					<?php _e( 'Domain' ); echo ' ' . wp_required_field_indicator(); ?>
- 				</label>
- 			</th>
- 			<td>
+-				</label>
+-			</th>
+-			<td>
 -				<span class="code">
 -					<?php if ( is_subdomain_install() ) : ?>
 -						<input name="blog[domain]" type="text" class="regular-text code" id="site-address" aria-describedby="site-address-desc" autocapitalize="none" autocorrect="off" required /><!--
@@ -186,23 +185,12 @@ index 70316ab..4788cf1 100644
 -						--><input name="blog[domain]" type="text" class="regular-text code" id="site-address" aria-describedby="site-address-desc" autocapitalize="none" autocorrect="off" required />
 -					<?php endif; ?>
 -				</span>
-+				<input name="blog[domain]" type="text" class="regular-text code" id="site-address" value="<?php echo esc_attr( $sagnis_site_form_values['domain'] ); ?>" aria-describedby="site-address-desc" autocapitalize="none" autocorrect="off" required />
- 				<p class="description" id="site-address-desc">
+-				<p class="description" id="site-address-desc">
 -					<?php _e( 'Only lowercase letters (a-z), numbers, and hyphens are allowed.' ); ?>
-+					<?php _e( 'Enter the full domain (e.g. blog.example.com or 127.0.0.1:8080) without http:// or https://. Defaults to the network domain and can be customized.' ); ?>
-+				</p>
-+			</td>
-+		</tr>
-+		<tr class="form-field form-required">
-+			<th scope="row">
-+				<label for="site-path">
-+					<?php _e( 'Path' ); echo ' ' . wp_required_field_indicator(); ?>
-+				</label>
-+			</th>
-+			<td>
-+				<input name="blog[path]" type="text" class="regular-text code" id="site-path" value="<?php echo esc_attr( $sagnis_site_form_values['path'] ); ?>" aria-describedby="site-path-desc" autocapitalize="none" autocorrect="off" required />
-+				<p class="description" id="site-path-desc">
-+					<?php _e( 'Enter a site path such as / or /site/. Paths are normalized with leading and trailing slashes. Reserved network and admin paths cannot be used.' ); ?>
- 				</p>
- 			</td>
- 		</tr>
+-				</p>
+-			</td>
+-		</tr>
++<?php sagnis_render_new_site_address_fields( $sagnis_site_form_values ); ?>
+ 		<tr class="form-field form-required">
+ 			<th scope="row">
+ 				<label for="site-title">

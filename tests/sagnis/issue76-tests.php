@@ -38,4 +38,36 @@ $rejected = sagnis_install_language_pack( $bad, 'lt_LT', $target );
 t76_assert( is_wp_error( $rejected ) && 'sagnis_invalid_language_pack' === $rejected->get_error_code(), 'Pack with an unexpected member is rejected before install.' );
 @unlink( $bad ); foreach ( glob( $target . '/*' ) ?: array() as $file ) { @unlink( $file ); } @rmdir( $target );
 
+// Rollback negative cases: failure on second domain never leaves partial install or wrong originals, and cleans temp dirs.
+$temp_dir_count = static function () { return count( glob( rtrim( sys_get_temp_dir(), '/\\' ) . '/sagnis-language-pack-*' ) ?: array() ); };
+
+// Case 1: pre-existing target 1 restored from backup when target 2 is a symlink.
+$target1 = sys_get_temp_dir() . '/sagnis-pack-rb1-' . getmypid();
+@mkdir( $target1, 0755, true );
+file_put_contents( $target1 . '/sagnis-lt_LT.mo', 'ORIGINAL-CATALOG-1' );
+$dummy_link_target = $target1 . '/dummy-target.mo';
+file_put_contents( $dummy_link_target, 'DUMMY' );
+symlink( $dummy_link_target, $target1 . '/sagnis-admin-lt_LT.mo' );
+$count_before = $temp_dir_count();
+$rb1 = sagnis_install_language_pack( $pack, 'lt_LT', $target1 );
+t76_assert( is_wp_error( $rb1 ) && 'sagnis_language_pack_install_failed' === $rb1->get_error_code(), 'Install aborts cleanly when second target is a symlink.' );
+t76_assert( file_get_contents( $target1 . '/sagnis-lt_LT.mo' ) === 'ORIGINAL-CATALOG-1', 'Rollback restores original pre-existing first catalog byte-for-byte.' );
+t76_assert( is_link( $target1 . '/sagnis-admin-lt_LT.mo' ) && file_get_contents( $target1 . '/dummy-target.mo' ) === 'DUMMY', 'Symlink target and symlink entry left intact without modification.' );
+$leftover_backups = glob( $target1 . '/*.sagnis-backup-*' ) ?: array();
+t76_assert( array() === $leftover_backups && $temp_dir_count() === $count_before, 'No backup or temp staging leftovers remain after failed rollback.' );
+@unlink( $target1 . '/sagnis-admin-lt_LT.mo' );
+foreach ( glob( $target1 . '/*' ) ?: array() as $file ) { @unlink( $file ); }
+@rmdir( $target1 );
+
+// Case 2: brand-new first file copied before second target fails is unlinked on rollback (not left half-installed).
+$target2 = sys_get_temp_dir() . '/sagnis-pack-rb2-' . getmypid();
+@mkdir( $target2, 0755, true );
+file_put_contents( $dummy2 = $target2 . '/dummy.mo', 'DUMMY2' );
+symlink( $dummy2, $target2 . '/sagnis-admin-lt_LT.mo' );
+$rb2 = sagnis_install_language_pack( $pack, 'lt_LT', $target2 );
+t76_assert( is_wp_error( $rb2 ) && ! file_exists( $target2 . '/sagnis-lt_LT.mo' ), 'Newly copied first catalog is removed on rollback so no partial install remains.' );
+@unlink( $target2 . '/sagnis-admin-lt_LT.mo' );
+foreach ( glob( $target2 . '/*' ) ?: array() as $file ) { @unlink( $file ); }
+@rmdir( $target2 );
+
 echo "issue76 passed ({$count} assertions)\n";

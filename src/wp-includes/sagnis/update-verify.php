@@ -548,13 +548,35 @@ function sagnis_update_verify_channel_pointer( $input, $now_ts = null ) {
 }
 
 /**
+ * Whether an artifact/base is matched by pointer yanked_builds entries.
+ *
+ * Exact artifact strings match single builds; a bare base X.Y.Z entry matches
+ * every build of that base version (release runbook contract).
+ *
+ * @param string $artifact_version Full artifact version (e.g. 1.0.0-build.<UTC> or Stable X.Y.Z).
+ * @param string $base_version     Base product version X.Y.Z.
+ * @param mixed  $yanked           Pointer yanked_builds array.
+ * @return bool
+ */
+function sagnis_update_is_yanked_in_list( $artifact_version, $base_version, $yanked ) {
+	if ( ! is_array( $yanked ) || empty( $yanked ) ) {
+		return false;
+	}
+	if ( is_string( $artifact_version ) && '' !== $artifact_version && in_array( $artifact_version, $yanked, true ) ) {
+		return true;
+	}
+	return is_string( $base_version ) && '' !== $base_version && in_array( $base_version, $yanked, true );
+}
+
+/**
  * Pure policy check: version allowed by pointer yanked/minimum-safe policy.
  */
-function sagnis_update_is_version_allowed_by_policy( $version, $pointer_payload ) {
+function sagnis_update_is_version_allowed_by_policy( $version, $pointer_payload, $artifact_version = '' ) {
 	if ( ! is_string( $version ) || '' === $version || ! is_array( $pointer_payload ) ) {
 		return false;
 	}
-	if ( ! empty( $pointer_payload['yanked_builds'] ) && is_array( $pointer_payload['yanked_builds'] ) && in_array( $version, $pointer_payload['yanked_builds'], true ) ) {
+	$artifact = ( is_string( $artifact_version ) && '' !== $artifact_version ) ? $artifact_version : $version;
+	if ( sagnis_update_is_yanked_in_list( $artifact, $version, $pointer_payload['yanked_builds'] ?? array() ) ) {
 		return false;
 	}
 	if ( isset( $pointer_payload['minimum_safe_version'] ) && is_string( $pointer_payload['minimum_safe_version'] ) && '' !== $pointer_payload['minimum_safe_version'] && version_compare( $version, $pointer_payload['minimum_safe_version'], '<' ) ) {
@@ -597,7 +619,7 @@ function sagnis_update_is_candidate_allowed( $manifest, $pointer, $installed_met
 	}
 	$artifact = (string) $manifest['artifact_version'];
 	$yanked = is_array( $pointer['yanked_builds'] ?? null ) ? $pointer['yanked_builds'] : array();
-	if ( in_array( $artifact, $yanked, true ) ) {
+	if ( sagnis_update_is_yanked_in_list( $artifact, (string) $manifest['version'], $yanked ) ) {
 		return false;
 	}
 	$version_policy = array( 'minimum_safe_version' => $pointer['minimum_safe_version'] ?? null, 'yanked_builds' => array() );
