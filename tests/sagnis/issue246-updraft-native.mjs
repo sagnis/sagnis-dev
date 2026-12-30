@@ -255,7 +255,7 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 		if (tables.includes('wp_blogs')) out.blogs_rows = dbAdmin({ ...baseQ, sql: 'SELECT blog_id, domain, path FROM wp_blogs ORDER BY blog_id ASC' }).rows || [];
 		for (const t of tables) {
 			if (/^wp_(\d+_)?options$/.test(t)) {
-				const rows = dbAdmin({ ...baseQ, sql: `SELECT option_name, option_value FROM \`${t}\` WHERE option_name IN ('blogname','home','siteurl','ud_test_urls','user_roles')` }).rows || [];
+				const rows = dbAdmin({ ...baseQ, sql: `SELECT option_name, option_value FROM \`${t}\` WHERE option_name IN ('blogname','home','siteurl','ud_test_urls') OR option_name LIKE '%user_roles'` }).rows || [];
 				const m = {};
 				for (const r of rows) m[r.option_name] = r.option_value;
 				out.options[t] = m;
@@ -397,8 +397,11 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 			: [];
 		if (missingCapKeys.length) reasons.push(`Expected role capability meta keys missing from wp_usermeta after restore: ${missingCapKeys.join(', ')} (present: ${capKeys.join(', ')}).`);
 		const roleLoss = missingCapKeys.length > 0;
-		const rolesPreserved = s1ResolvedOpts && typeof s1ResolvedOpts.user_roles === 'string' && s1ResolvedOpts.user_roles.includes('administrator')
-			&& s2ResolvedOpts && typeof s2ResolvedOpts.user_roles === 'string' && s2ResolvedOpts.user_roles.includes('administrator');
+		const s1RolesKey = `${dstExpectedP1}user_roles`;
+		const s2RolesKey = `${dstExpectedP2}user_roles`;
+		const rolesPreserved = !isSubsiteSelective && s1ResolvedOpts && typeof s1ResolvedOpts[s1RolesKey] === 'string' && s1ResolvedOpts[s1RolesKey].includes('administrator')
+			&& s2ResolvedOpts && typeof s2ResolvedOpts[s2RolesKey] === 'string' && s2ResolvedOpts[s2RolesKey].includes('administrator');
+		if (!isSubsiteSelective && !rolesPreserved) reasons.push(`Expected role options ${s1RolesKey} and ${s2RolesKey} with administrator definition not both present after restore.`);
 
 		if (isSubsiteSelective) {
 			// Free UpdraftPlus 1.26.17 lacks UpdraftPlus_Addons_Migrator / UpdraftPlusAddOn_MultiSite (Premium).
@@ -407,11 +410,10 @@ chdir(${JSON.stringify(wpDir)}); require ${JSON.stringify(wpDir)} . '/index.php'
 			// Verified in physical_after above: free performed a FULL DB restore.
 			classification = 'unsupported_path';
 			reasons.unshift(`Free edition gap (paid UpdraftPlus Premium Multisite selective subsite import not present): UpdraftPlus_Addons_Migrator absent in free package. Free restored the full database (restore_ret=${JSON.stringify(res.restore_ret)}) rather than only site ${res.restore_options && res.restore_options.updraft_restore_ms_whichsites}.`);
-		} else if (restoreFailed || anyDataLoss || urlMismatch || pluginLoss || roleLoss) {
+		} else if (restoreFailed || anyDataLoss || urlMismatch || pluginLoss || roleLoss || !rolesPreserved) {
 			classification = 'confirmed_blocking_defect';
 		} else if (sqlErrors.length > 0 || fatals.length > 0 || logErrors.length > 0 || !rolesPreserved) {
 			classification = 'confirmed_non_blocking_defect';
-			if (!rolesPreserved) reasons.push('user_roles option missing administrator role definition after restore.');
 		}
 
 		return {
