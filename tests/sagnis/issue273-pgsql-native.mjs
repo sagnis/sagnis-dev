@@ -219,6 +219,15 @@ foreach ( array( 'wp_before_install_schema', 'wp_install' ) as $hk ) {
 	}, 1, 0 );
 }
 `);
+		fs.writeFileSync(path.join(wpDir, 'wp-content', 'mu-plugins', 's273-die-capture.php'), `<?php
+add_filter( 'wp_die_handler', static function () {
+	return static function ( $message, $title, $args ) {
+		$cleanMsg = trim( preg_replace( '/\\s+/', ' ', preg_replace( '/<[^>]+>/', ' ', (string) $message ) ) );
+		$cleanTitle = trim( preg_replace( '/<[^>]+>/', ' ', (string) $title ) );
+		throw new RuntimeException( 'WP_DIE [' . $cleanTitle . ']: ' . $cleanMsg );
+	};
+}, 1 );
+`);
 		fs.writeFileSync(path.join(wpDir, 'wp-content', 'mu-plugins', 's273-offline.php'), `<?php
 add_filter('pre_http_request', static function ($pre, $args, $url) {
 	$host = wp_parse_url($url, PHP_URL_HOST);
@@ -421,6 +430,30 @@ chdir(${JSON.stringify(env.wpDir)}); require ${JSON.stringify(env.wpDir)} . '/in
 			}
 			report.scenarios[key] = entry;
 			log(`${key}: install completed=${installProbe.completed_normally}, tables=${physAfterFresh.tables.length}`);
+		}
+
+		// Scenario 4: runtime site lifecycle on existing partial PostgreSQL tables (data-only network rows seeded)
+		// — explicitly separated from fresh-install defect so wpdb site-prefix behavior can be measured.
+		{
+			const key = 'runtime-lifecycle-on-existing-partial-tables';
+			log(`Running ${key}`);
+			const env = await startEnv(key, {});
+			writeWpConfig(env.wpDir, { dbName: env.dbName, dbPort: pgPort, dbPass: pgPass, domain: 'localhost', legacyWidth0: false });
+			env.httpHost = 'localhost';
+			const ip = runProbe(env, { action: 'install_programmatic', define_installing: true, request_uri: '/wp-admin/install.php' }, 'initial-attempt', 'localhost');
+			const seed = runProbe(env, { action: 'seed_network_rows', domain: 'localhost' }, 'seed-network', 'localhost');
+			const beforeC2 = physicalSnapshot(env);
+			// Create wp-config MULTISITE constants for subsequent wp-load (simulating post-install multisite config presence)
+			let cfgTxt = fs.readFileSync(path.join(env.wpDir, 'wp-config.php'), 'utf8');
+			if (!cfgTxt.includes("define('MULTISITE'")) {
+				cfgTxt = cfgTxt.replace("/* That's all, stop editing! Happy publishing. */", "define('WP_ALLOW_MULTISITE', true);\ndefine('MULTISITE', true);\ndefine('SUBDOMAIN_INSTALL', false);\ndefine('DOMAIN_CURRENT_SITE', 'localhost');\ndefine('PATH_CURRENT_SITE', '/');\ndefine('SITE_ID_CURRENT_SITE', 1);\ndefine('BLOG_ID_CURRENT_SITE', 1);\n/* That's all, stop editing! Happy publishing. */");
+				fs.writeFileSync(path.join(env.wpDir, 'wp-config.php'), cfgTxt);
+			}
+			const freshInspect = runProbe(env, { action: 'inspect' }, 'inspect-seeded', 'localhost');
+			const entry = { mode: 'Runtime wpdb lifecycle on existing tables after install failure (data-only network rows seeded; no table renames)', initial_install_exception: (ip.install_exception || ip.top_exception || ip.wp_load_exception || null), seed_probe: seed, fresh_inspect_after_seed: freshInspect, physical_after_seed: beforeC2 };
+			runLifecycleSteps(env, 'localhost', entry);
+			report.scenarios[key] = entry;
+			log(`${key}: site2 created=${entry.site2_creation.create_blog_result}, roles_ok=${entry.roles_and_switch.shared_users_table}`);
 		}
 	} catch (err) {
 		report.harness_error = String(err && err.stack || err);

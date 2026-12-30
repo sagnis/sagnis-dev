@@ -51,22 +51,34 @@ function s273_flush_result() {
 }
 register_shutdown_function( 's273_flush_result' );
 
-require rtrim( getenv( 'S273_WPDIR' ), '/' ) . '/wp-load.php';
-require_once ABSPATH . 'wp-admin/includes/plugin.php';
-require_once ABSPATH . 'wp-admin/includes/user.php';
-require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-require_once ABSPATH . 'wp-admin/includes/schema.php';
-require_once ABSPATH . 'wp-includes/ms-functions.php';
-require_once ABSPATH . 'wp-includes/ms-site.php';
-require_once ABSPATH . 'wp-includes/ms-network.php';
-if ( is_multisite() || defined( 'WP_INSTALLING' ) ) {
-	require_once ABSPATH . 'wp-admin/includes/network.php';
+try {
+	require rtrim( getenv( 'S273_WPDIR' ), '/' ) . '/wp-load.php';
+	$GLOBALS['S273_OUT']['wp_load_completed'] = true;
+} catch ( Throwable $be ) {
+	$GLOBALS['S273_OUT']['wp_load_exception'] = array( 'class' => get_class( $be ), 'message' => $be->getMessage(), 'file' => basename( $be->getFile() ), 'line' => $be->getLine() );
+	$GLOBALS['S273_OUT']['wp_load_completed'] = false;
+}
+foreach ( array(
+	ABSPATH . 'wp-admin/includes/plugin.php',
+	ABSPATH . 'wp-admin/includes/user.php',
+	ABSPATH . 'wp-admin/includes/upgrade.php',
+	ABSPATH . 'wp-admin/includes/schema.php',
+	ABSPATH . 'wp-includes/ms-functions.php',
+	ABSPATH . 'wp-includes/ms-site.php',
+	ABSPATH . 'wp-includes/ms-network.php',
+	ABSPATH . 'wp-admin/includes/network.php',
+) as $inc ) {
+	if ( file_exists( $inc ) ) {
+		try { require_once $inc; } catch ( Throwable $ie ) { $GLOBALS['S273_OUT']['include_errors'][] = basename( $inc ) . ': ' . $ie->getMessage(); }
+	}
 }
 
 $action = $GLOBALS['S273_ACTION'];
 $out    = &$GLOBALS['S273_OUT'];
 
-$out['state_after_bootstrap'] = s273_state( $wpdb ?? null );
+if ( function_exists( 'get_option' ) ) {
+	$out['state_after_bootstrap'] = s273_state( isset( $wpdb ) ? $wpdb : null );
+}
 
 function s273_state( $w ) {
 	global $wpdb;
@@ -129,6 +141,7 @@ try {
 			$wpdb->set_blog_id( $old_bid );
 		}
 	} elseif ( 'install_programmatic' === $action ) {
+		if ( ! function_exists( 'wp_install' ) ) { throw new RuntimeException( 'wp_install not available' ); }
 		$out['pre_call_prefix'] = $wpdb->prefix;
 		$out['pre_call_wp_install_file'] = ( new ReflectionFunction( 'wp_install' ) )->getFileName();
 		$GLOBALS['S273_HOOKS_FIRED'] = array();
@@ -253,6 +266,17 @@ try {
 		$out['delete_exception'] = $exc;
 		$out['delete_last_error'] = $wpdb->last_error;
 		$out['blogs_rows_after'] = $wpdb->get_results( "SELECT blog_id, domain, path FROM {$wpdb->blogs} ORDER BY blog_id" );
+	} elseif ( 'seed_network_rows' === $action ) {
+		// Data-only seeding into existing empty global network tables to measure runtime site lifecycle
+		// after fresh wp_install aborted during network table creation. Does not rename or alter existing tables.
+		$domain = (string) ( $P['domain'] ?? 'localhost' );
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->blogs} WHERE blog_id = 1" ) );
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->site} WHERE id = 1" ) );
+		$wpdb->insert( $wpdb->site, array( 'id' => 1, 'domain' => $domain, 'path' => '/' ) );
+		$wpdb->insert( $wpdb->blogs, array( 'blog_id' => 1, 'site_id' => 1, 'domain' => $domain, 'path' => '/', 'public' => 1, 'registered' => current_time( 'mysql' ) ) );
+		update_site_option( 'main_site', 1 );
+		update_site_option( 'site_admins', array( 'admin' ) );
+		$out['seeded_network_rows'] = array( 'blogs_insert_error' => $wpdb->last_error, 'blog_1_id' => $wpdb->get_var( "SELECT blog_id FROM {$wpdb->blogs} WHERE blog_id = 1" ) );
 	} elseif ( 'prefix_contract' === $action ) {
 		// Direct unit verification of $wpdb->get_blog_prefix and wpdb_blog_prefix filter with this backend class.
 		$before = array( 1 => $wpdb->get_blog_prefix( 1 ), 2 => $wpdb->get_blog_prefix( 2 ) );
