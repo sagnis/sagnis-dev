@@ -26,7 +26,9 @@ $P = $GLOBALS['S229_PAYLOAD'];
 if ( ! empty( $P['define_installing'] ) && ! defined( 'WP_INSTALLING' ) ) {
 	define( 'WP_INSTALLING', true );
 }
-if ( ! defined( 'WP_ADMIN' ) ) {
+// W3TC deliberately refuses DB caching when WP_ADMIN is defined; leave it undefined for cache/inspect probes.
+$s229_admin_actions = array( 'install_programmatic', 'create_site2', 'roles_and_switch', 'schema_upgrade', 'delete_site' );
+if ( in_array( (string) ( $P['action'] ?? 'inspect' ), $s229_admin_actions, true ) && ! defined( 'WP_ADMIN' ) ) {
 	define( 'WP_ADMIN', true );
 }
 if ( ! empty( $P['define_installing'] ) ) {
@@ -212,6 +214,9 @@ try {
 	} elseif ( 'cache_behavior' === $action ) {
 		$qp = s229_find_cache_processor( $wpdb );
 		$out['cache_processor_found'] = ( null !== $qp );
+		if ( $qp && method_exists( $qp, 'reset_reject_state' ) ) {
+			$qp->reset_reject_state();
+		}
 		$out['wpdb_class'] = get_class( $wpdb );
 		$out['cache_files_before'] = s229_cache_files_count();
 		if ( $qp ) {
@@ -277,6 +282,7 @@ try {
 				'cross_context_info' => array( 'cross_before' => $cross_before, 'cross_after_blog2_option_update' => $cross_after_update_from_blog1, 'saw_stale_value' => ( $cross_after_update_from_blog1 !== 'S229 Site Two SecondUpdate' ) ),
 			);
 			$out['ms_is_switched_at_end'] = is_multisite() && ms_is_switched();
+			$out['cache_reject_reason_after'] = method_exists( $qp, 'get_reject_reason' ) ? $qp->get_reject_reason() : null;
 		}
 		$out['cache_files_after'] = s229_cache_files_count();
 	} elseif ( 'schema_upgrade' === $action ) {
