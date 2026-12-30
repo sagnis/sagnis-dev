@@ -332,12 +332,12 @@ return true;
 
 					// 2) First ID beyond limit (1000000000000000, 16 digits -> 65-char table) MUST be blocked before any writes via wpmu_create_blog AND wp_insert_site.
 					entry.beyond65_wpmu = await env.runProbe('create_blog', { path: '/overflow65/', title: 'Overflow 65' });
-					const blogsAfterWpmu = env.sqlRows('SELECT blog_id FROM wp_blogs ORDER BY blog_id').map((r) => String(r.blog_id)).join(',');
+					const blogsAfterWpmu = env.sqlRows('SELECT blog_id FROM `' + env.blogsTable + '` ORDER BY blog_id').map((r) => String(r.blog_id)).join(',');
 					const tablesAfterWpmu = env.allTables().slice().sort();
 
 					// Direct wp_insert_site() test also blocked with zero partial writes.
 					entry.beyond65_direct_wp_insert_site = await env.runProbe('direct_wp_insert_site');
-					const blogsAfterDirect = env.sqlRows('SELECT blog_id FROM wp_blogs ORDER BY blog_id').map((r) => String(r.blog_id)).join(',');
+					const blogsAfterDirect = env.sqlRows('SELECT blog_id FROM `' + env.blogsTable + '` ORDER BY blog_id').map((r) => String(r.blog_id)).join(',');
 					const tablesAfterDirect = env.allTables().slice().sort();
 
 					// 3) Third-party plugin-created table filter preflight check on a fresh small ID (move auto_increment back to 500).
