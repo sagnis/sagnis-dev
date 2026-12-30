@@ -364,7 +364,12 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 `);
 
 		const env = { key, eng, engineKey, layout, envDir, wpDir, mainUrl: 'http://localhost', dbName, noUrl: true };
-		report.environments[key] = { layout, engine: eng.version };
+		const act = activatePlugin(env, 'wpvivid-backuprestore', false);
+		const chk = spawnSync(process.env.WP_CLI_BIN || 'wp', ['eval', 'echo defined("WPVIVID_PLUGIN_DIR") ? "WPV_OK" : "WPV_MISSING";', `--path=${wpDir}`, '--url=http://localhost', '--no-color'], { cwd: wpDir, encoding: 'utf8', timeout: 60000, env: { ...process.env, HOME: envDir } });
+		report.environments[key] = { layout, engine: eng.version, plugin_activate: act, plugin_constant_check: (chk.stdout || '').trim(), plugin_constant_stderr: (chk.stderr || '').slice(-300) };
+		if (!act.code || !(chk.stdout || '').includes('WPV_OK')) {
+			throw new Error(`WPvivid plugin not active/loaded on ${key}: ${JSON.stringify(report.environments[key])}`);
+		}
 		return env;
 	}
 
@@ -416,13 +421,11 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 	try {
 		// Sources.
 		const srcLegacy = await startEnv('src-legacy', 'mysql', 'legacy');
-		await activatePlugin(srcLegacy, 'wpvivid-backuprestore', false);
 		srcLegacy.site2_id = await createSiteOn(srcLegacy, '/sub2/');
 		await seedSite(srcLegacy, 1, 'leg1');
 		await seedSite(srcLegacy, 2, 'leg2');
 
 		const srcPadded = await startEnv('src-padded', 'mysql', 'fresh');
-		await activatePlugin(srcPadded, 'wpvivid-backuprestore', false);
 		srcPadded.site2_id = await createSiteOn(srcPadded, '/sub2/');
 		await seedSite(srcPadded, 1, 'pad1');
 		await seedSite(srcPadded, 2, 'pad2');
@@ -670,7 +673,6 @@ echo 'DOMAIN_SET_OK';
 		]) {
 			log(`Running ${key}`);
 			const env = await startEnv(key, engKey, layout);
-			activatePlugin(env, 'wpvivid-backuprestore', false);
 			env.site2_id = await createSiteOn(env, '/sub2/');
 			await seedSite(env, 1, layout === 'legacy' ? 'leg1' : 'pad1');
 			await seedSite(env, 2, layout === 'legacy' ? 'leg2' : 'pad2');

@@ -65,6 +65,15 @@ jobs:
       - name: Package test ZIP
         run: bash tools/sagnis/package.sh test
 
+      - name: Install WP-CLI
+        run: |
+          mkdir -p "${{ runner.temp }}/bin"
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar -o "${{ runner.temp }}/wp-cli.phar"
+          printf '#!/usr/bin/env bash\nexec php "%s" "$@"\n' "${{ runner.temp }}/wp-cli.phar" > "${{ runner.temp }}/bin/wp"
+          chmod +x "${{ runner.temp }}/bin/wp"
+          echo "WP_CLI_BIN=${{ runner.temp }}/bin/wp" >> "$GITHUB_ENV"
+          "${{ runner.temp }}/bin/wp" --version
+
       - name: Run WPvivid native scenarios
         run: node tests/sagnis/issue247-wpvivid-native.mjs --zip=dist/sagnis-test.zip --report="${{ runner.temp }}/issue247-report.json"
 
