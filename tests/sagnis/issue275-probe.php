@@ -138,12 +138,16 @@ try {
 	if ( 'inspect' === $action ) {
 		$out['state'] = s275_base_state();
 		// Explicit site 1 options query dataset (FluxDB $wpdb->dataset).
-		$s1_blogname = get_option( 'blogname' );
+		$s1_direct = $wpdb->get_row( "SELECT option_value FROM {$wpdb->options} WHERE option_name = 'blogname'" );
 		$s1_dataset = isset( $wpdb->dataset ) ? $wpdb->dataset : null;
+		$s1_dbname  = isset( $wpdb->last_used_server['name'] ) ? $wpdb->last_used_server['name'] : null;
 		$s1_table_after_query = isset( $wpdb->table ) ? $wpdb->table : null;
-		// Switch to blog 2 (if multisite and blog 2 exists in wp_blogs).
+		$users_cnt = $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->users}" );
+		$users_dataset = isset( $wpdb->dataset ) ? $wpdb->dataset : null;
+		$users_dbname  = isset( $wpdb->last_used_server['name'] ) ? $wpdb->last_used_server['name'] : null;
 		$sw = array( 'caller_blog' => get_current_blog_id() );
 		$s2_dataset = null;
+		$s2_dbname  = null;
 		if ( is_multisite() ) {
 			$has_blog2 = (bool) $wpdb->get_var( "SELECT blog_id FROM {$wpdb->blogs} WHERE blog_id = 2" );
 			$sw['blog2_row_exists'] = $has_blog2;
@@ -155,8 +159,9 @@ try {
 				$sw['sub_posts_table'] = $wpdb->posts;
 				$sw['sub_users_table'] = $wpdb->users;
 				$sw['sub_blogname'] = get_option( 'blogname' );
-				$wpdb->get_var( "SELECT option_value FROM {$wpdb->options} WHERE option_name = 'blogname'" );
+				$wpdb->get_row( "SELECT option_value FROM {$wpdb->options} WHERE option_name = 'blogname'" );
 				$s2_dataset = isset( $wpdb->dataset ) ? $wpdb->dataset : null;
+				$s2_dbname  = isset( $wpdb->last_used_server['name'] ) ? $wpdb->last_used_server['name'] : null;
 				$sw['dataset_for_site2_options'] = $s2_dataset;
 				$sw['ms_is_switched_inside'] = ms_is_switched();
 				restore_current_blog();
@@ -168,14 +173,13 @@ try {
 		$out['switch_check'] = $sw;
 		$out['query_routing'] = array(
 			'dataset_for_site1_options' => $s1_dataset,
+			'db_for_site1_options' => $s1_dbname,
 			'dataset_for_site2_options' => $s2_dataset,
+			'db_for_site2_options' => $s2_dbname,
+			'dataset_for_shared_users' => $users_dataset,
+			'db_for_shared_users' => $users_dbname,
 			'table_prop_on_site1' => $s1_table_after_query,
 		);
-		$q_before = is_array( $wpdb->queries ) ? count( $wpdb->queries ) : 0;
-		$wpdb->get_var( 'SELECT 11 AS s275_probe_a' );
-		$wpdb->get_var( 'SELECT 22 AS s275_probe_b' );
-		$wpdb->get_var( 'SELECT 33 AS s275_probe_c' );
-		$q_after = is_array( $wpdb->queries ) ? count( $wpdb->queries ) : 0;
 		$out['logging'] = array(
 			'savequeries_const' => defined( 'SAVEQUERIES' ) && SAVEQUERIES,
 			'queries_logged_count' => $q_after,

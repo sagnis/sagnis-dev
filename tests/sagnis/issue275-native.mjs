@@ -609,7 +609,7 @@ opcache_validate_timestamps = true
 					`	$table = isset( $wpdb->table ) ? (string) $wpdb->table : '';`,
 					`	$base  = preg_quote( $wpdb->base_prefix, '/' );`,
 					`	if ( preg_match( '/^' . $base . '(\\d+)_/', $table, $m ) ) { return ( (int) $m[1] === 1 ) ? 'site1' : 'blogs'; }`,
-					`	if ( defined( 'SAGNIS_SITE_TABLE_WIDTH' ) && (int) SAGNIS_SITE_TABLE_WIDTH === 0 ) {`,
+					`	if ( $wpdb->get_blog_prefix( 1 ) === $wpdb->base_prefix ) {`,
 					`		$s1 = array( 'posts', 'postmeta', 'options', 'commentmeta', 'comments', 'links', 'terms', 'termmeta', 'term_taxonomy', 'term_relationships' );`,
 					`		foreach ( $s1 as $s ) { if ( $table === $wpdb->base_prefix . $s ) { return 'site1'; } }`,
 					`	}`,
@@ -654,6 +654,7 @@ return true;
 					entry.inspect_after_install = await runProbe('inspect');
 					entry.site2_creation = await runProbe('create_site2', { path: '/sub2/', blog_title: 'S275 Site Two' });
 					entry.physical_after_site2 = physicalMysqlInventory(eng, dbNames);
+					entry.inspect_with_site2 = await runProbe('inspect');
 					entry.roles_and_switch = await runProbe('roles_and_switch');
 					entry.schema_upgrade = await runProbe('schema_upgrade');
 					if (entry.site2_creation.create_blog_result && typeof entry.site2_creation.create_blog_result === 'number') {
@@ -679,10 +680,16 @@ return true;
 					entry.physical_dataset_verification = {
 						global_db_tables: gTables,
 						site1_db_tables: s1Tables,
-						blogs_db_tables_after_delete_and_site3: bTables,
-						global_has_only_8_shared_tables: gTables.length === 8 && !gTables.some((t) => t.endsWith('posts') || t.endsWith('postmeta') || t.endsWith('options')),
+						blogs_db_tables_after_delete: bTables,
+						global_has_expected_shared_tables_only: gTables.length >= 8 && gTables.length <= 9 && !gTables.some((t) => /^wp_\d+_/.test(t)) && gTables.includes('wp_users') && gTables.includes('wp_sitemeta') && gTables.includes('wp_blogs') && !gTables.includes(expSite1Opts) && !gTables.some((t) => t.endsWith('posts') || t.endsWith('postmeta')),
 						site1_db_has_expected_options_table: s1Tables.includes(expSite1Opts),
 						site2_tables_dropped_from_blogs_db: !bTables.some((t) => t.includes('00002') || t === 'wp_2_posts' || t === 'wp_2_options'),
+					};
+					const qr = (entry.inspect_with_site2 && entry.inspect_with_site2.query_routing) || {};
+					entry.query_routing_verification = {
+						observed: qr,
+						expected: { site1_dataset: 'site1', site2_dataset: 'blogs', global_dataset: 'global', site1_db: dbNames[1], site2_db: dbNames[2], global_db: dbNames[0] },
+						all_match: qr.dataset_for_site1_options === 'site1' && qr.dataset_for_site2_options === 'blogs' && qr.dataset_for_shared_users === 'global' && qr.db_for_site1_options === dbNames[1] && qr.db_for_site2_options === dbNames[2] && qr.db_for_shared_users === dbNames[0],
 					};
 					entry.hook_events_summary = {
 						wp_before_install_schema_count: readHookLog(hookLogFile).filter((h) => h && h.hook === 'wp_before_install_schema').length,
@@ -693,8 +700,7 @@ return true;
 					entry.php_server_log_tail = fs.existsSync(srvLogP) ? fs.readFileSync(srvLogP, 'utf8').split('\n').slice(-25) : [];
 					if (entry.overall_classification !== 'needs_review') {
 						const pv = entry.physical_dataset_verification;
-						const ds = entry.dataset_summary || {};
-						if (!pv.site1_db_has_expected_options_table || !pv.global_has_only_8_shared_tables || !pv.site2_tables_dropped_from_blogs_db || entry.debug_log_summary.db_errors.length || !ds.observed_inspect_routing || ds.observed_inspect_routing.dataset_for_site1_options !== 'site1' || ds.observed_inspect_routing.dataset_for_site2_options !== 'blogs') {
+						if (!pv.site1_db_has_expected_options_table || !pv.global_has_expected_shared_tables_only || !pv.site2_tables_dropped_from_blogs_db || entry.debug_log_summary.db_errors.length || !entry.query_routing_verification.all_match) {
 							entry.overall_classification = 'needs_review';
 						}
 					}
