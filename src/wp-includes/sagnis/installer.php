@@ -534,15 +534,54 @@ function sagnis_initialize_multisite_on_install( $user, $allow_sqlite = false ) 
 
 	// Persistence on Playground is backed by the database marker above when
 	// wp-config.php lives only in a worker's virtual filesystem.
-	file_put_contents( $config_path, $config );
+	if ( ! sagnis_write_wp_config_atomic( $config_path, $config ) ) {
+		error_log( 'Sagnis: unable to atomically persist multisite constants to wp-config.php.' );
+	}
+}
+
+/**
+ * Writes wp-config.php atomically via a same-directory temp file and rename.
+ *
+ * Concurrent readers never observe a truncated file, and the existing file
+ * is left untouched if writing or renaming fails.
+ *
+ * @param string $config_path Target wp-config.php path.
+ * @param string $contents    Full contents to write.
+ * @return bool True on success, false on failure.
+ */
+function sagnis_write_wp_config_atomic( $config_path, $contents ) {
+	if ( ! is_string( $config_path ) || '' === $config_path || ! is_string( $contents ) ) {
+		return false;
+	}
+
+	$tmp   = $config_path . '.sagnis-tmp-' . bin2hex( random_bytes( 6 ) );
+	$bytes = @file_put_contents( $tmp, $contents, LOCK_EX );
+	if ( false === $bytes || strlen( $contents ) !== $bytes ) {
+		@unlink( $tmp );
+		return false;
+	}
+
+	$mode = file_exists( $config_path ) ? ( fileperms( $config_path ) & 0777 ) : 0640;
+	if ( ! $mode ) {
+		$mode = 0640;
+	}
+	@chmod( $tmp, $mode );
+
+	if ( ! @rename( $tmp, $config_path ) ) {
+		@unlink( $tmp );
+		return false;
+	}
+
+	return true;
 }
 
 /**
  * Inserts Multisite constants into wp-config.php before wp-settings.php loads.
  *
- * Uses the stop-editing marker when present; otherwise inserts before the
- * wp-settings.php require/include line so constants are never appended after
- * WordPress has already bootstrapped (#305).
+ * Uses the first occurrence of the stop-editing marker when present; otherwise
+ * inserts before the wp-settings.php require/include line so constants are never
+ * appended after WordPress has already bootstrapped (#305). When neither exists,
+ * keeps constants inside PHP tags by placing them before a trailing `?>`.
  *
  * @param string $config    Current wp-config.php contents.
  * @param string $constants Multisite constant definitions block.
@@ -550,14 +589,22 @@ function sagnis_initialize_multisite_on_install( $user, $allow_sqlite = false ) 
  */
 function sagnis_insert_multisite_config_constants( $config, $constants ) {
 	$marker = "/* That's all, stop editing! Happy publishing. */";
-	if ( false !== strpos( $config, $marker ) ) {
-		return str_replace( $marker, $constants . "\n" . $marker, $config );
+	$pos    = strpos( $config, $marker );
+	if ( false !== $pos ) {
+		return substr_replace( $config, $constants . "\n" . $marker, $pos, strlen( $marker ) );
 	}
 	if ( preg_match( '/^[ \t]*(?:require_once|require|include_once|include)\b[^\r\n]*wp-settings\.php[^\r\n]*$/m', $config, $m, PREG_OFFSET_CAPTURE ) ) {
 		$pos = $m[0][1];
 		return substr( $config, 0, $pos ) . rtrim( $constants, "\n" ) . "\n\n" . substr( $config, $pos );
 	}
-	return $config . $constants;
+
+	$trimmed = rtrim( $config );
+	if ( '?>' === substr( $trimmed, -2 ) ) {
+		$close_pos = strrpos( $trimmed, '?>' );
+		return substr_replace( $config, "\n" . $constants . "\n", $close_pos, 0 );
+	}
+
+	return rtrim( $config, "\n" ) . "\n" . $constants;
 }
 
 add_filter( 'gettext', 'sagnis_filter_installer_gettext', 10, 2 );
@@ -566,24 +613,3 @@ add_filter( 'pre_determine_locale', 'sagnis_login_pre_determine_locale', 1 );
 add_action( 'wp_before_install_schema', 'sagnis_prepare_site_table_layout' );
 add_action( 'sagnis.before_install_schema', 'sagnis_prepare_site_table_layout' );
 add_action( 'wp_install', 'sagnis_initialize_multisite_on_install', 100 );
-add_action(
-	'init',
-	static function () {
-		if ( ! function_exists( 'is_multisite' ) || is_multisite() || ! function_exists( 'is_blog_installed' ) || ! is_blog_installed() || ! function_exists( 'get_users' ) ) {
-			return;
-		}
-
-		$users = get_users(
-			array(
-				'number'  => 1,
-				'fields'  => 'all',
-				'orderby' => 'ID',
-				'order'   => 'ASC',
-			)
-		);
-		if ( ! empty( $users[0] ) ) {
-			sagnis_initialize_multisite_on_install( $users[0], true );
-		}
-	},
-	0
-);
