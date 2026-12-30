@@ -558,6 +558,8 @@ add_filter('pre_http_request', static function ($pre, $args, $url) {
 					entry.users_csv_lines = fs.readFileSync(path.join(zipDir, csvFile), 'utf8').trim().split('\n').length;
 				}
 			}
+			const issues = [];
+			if (job.kind === 'all' && entry.file_exists) entry.zip_file_path = outFile;
 			if (job.kind === 'tables') {
 				const expPrefix = job.explicitTables ? 'wp_00002_' : (env.layout === 'fresh' ? 'wp_00002_' : 'wp_2_');
 				entry.expected_subsite_prefix = expPrefix;
