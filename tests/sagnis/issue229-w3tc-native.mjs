@@ -217,7 +217,7 @@ async function main() {
 				const txt = await r.text();
 				const idx = txt.indexOf('===S229JSON===');
 				if (idx !== -1) {
-					try { const p = JSON.parse(txt.slice(idx + 11).trim()); p._http_status = r.status; return p; } catch (e) { return { parse_error: e.message, tail: txt.slice(-500) }; }
+					try { const p = JSON.parse(txt.slice(idx + '===S229JSON==='.length).trim()); p._http_status = r.status; return p; } catch (e) { return { parse_error: e.message, tail: txt.slice(-500) }; }
 				}
 				return { result_missing: true, http_status: r.status, pre: txt.replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(-700) };
 			} catch (e) { return { fetch_error: String(e && e.message || e) }; }
@@ -300,6 +300,7 @@ return true;
 				await stopServer();
 
 				// Phase 2: enable dbcache via W3TC Config API and install wp-content/db.php drop-in.
+				dedupeWidthConst(wpDir);
 				const enablerResFile = path.join(envDir, 'enable-cache-result.json');
 				const enablerRun = spawnSync('php', [path.join(__dirname, 'issue229-enable-cache.php'), wpDir, hostWithPort, enablerResFile], {
 					cwd: wpDir, encoding: 'utf8', timeout: 120000,
@@ -312,7 +313,6 @@ return true;
 					result: fs.existsSync(enablerResFile) ? JSON.parse(fs.readFileSync(enablerResFile, 'utf8')) : null,
 				};
 				fs.copyFileSync(path.join(wpDir, 'wp-content', 'plugins', 'w3-total-cache', 'wp-content', 'db.php'), path.join(wpDir, 'wp-content', 'db.php'));
-				dedupeWidthConst(wpDir);
 
 				// Phase 3: full lifecycle over HTTP with W3TC drop-in + live DB cache active.
 				startServer();
