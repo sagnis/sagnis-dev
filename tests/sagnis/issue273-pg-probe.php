@@ -59,6 +59,8 @@ try {
 	$GLOBALS['S273_OUT']['wp_load_completed'] = false;
 }
 foreach ( array(
+	ABSPATH . 'wp-includes/class-wp-site-query.php',
+	ABSPATH . 'wp-includes/ms-blogs.php',
 	ABSPATH . 'wp-admin/includes/plugin.php',
 	ABSPATH . 'wp-admin/includes/user.php',
 	ABSPATH . 'wp-admin/includes/upgrade.php',
@@ -252,6 +254,19 @@ try {
 		$out['make_db_current_silent_exception'] = $up_exc;
 		$out['make_db_current_silent_last_error'] = $wpdb->last_error;
 		$out['make_db_current_silent_html_tail'] = substr( (string) $make_html, -400 );
+		// Idempotency of replacement installer schema helper on an existing table (wrapped wp_die handler).
+		if ( function_exists( 'postgresql_make_db_current_silent' ) ) {
+			$pg_silent_exc = null;
+			try {
+				postgresql_make_db_current_silent( 'blog' );
+				$out['pg_silent_rerun_succeeded_on_existing_schema'] = true;
+			} catch ( Throwable $pe ) {
+				$pg_silent_exc = substr( $pe->getMessage(), 0, 500 );
+			}
+			$out['pg_silent_rerun_succeeded_on_existing_schema'] = isset( $out['pg_silent_rerun_succeeded_on_existing_schema'] ) ? $out['pg_silent_rerun_succeeded_on_existing_schema'] : false;
+			$out['pg_silent_rerun_exception'] = $pg_silent_exc;
+		}
+		$out['show_tables_like_site'] = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->site ) ) );
 	} elseif ( 'delete_site' === $action ) {
 		require_once ABSPATH . 'wp-admin/includes/ms.php';
 		$bid = (int) ( $P['blog_id'] ?? 2 );
@@ -270,6 +285,7 @@ try {
 		// Data-only seeding into existing empty global network tables to measure runtime site lifecycle
 		// after fresh wp_install aborted during network table creation. Does not rename or alter existing tables.
 		$domain = (string) ( $P['domain'] ?? 'localhost' );
+		if ( function_exists( 'sagnis_bind_network_tables' ) ) { sagnis_bind_network_tables(); }
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->blogs} WHERE blog_id = 1" ) );
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->site} WHERE id = 1" ) );
 		$wpdb->insert( $wpdb->site, array( 'id' => 1, 'domain' => $domain, 'path' => '/' ) );

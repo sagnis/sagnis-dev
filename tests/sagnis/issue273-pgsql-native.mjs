@@ -338,6 +338,9 @@ chdir(${JSON.stringify(env.wpDir)}); require ${JSON.stringify(env.wpDir)} . '/in
 			make_db_current_silent_html_tail: su.make_db_current_silent_html_tail || null,
 			top_exception: su.top_exception || null,
 			test_table_present_after: physAfterSchema.tables.includes(`${env.opts.predefinedMultisite || env.opts.legacyWidth0 ? 'wp_' : 'wp_'}s273_delta_test`) || physAfterSchema.tables.some((t) => t.endsWith('s273_delta_test')),
+			pg_silent_rerun_succeeded_on_existing_schema: su.pg_silent_rerun_succeeded_on_existing_schema !== undefined ? su.pg_silent_rerun_succeeded_on_existing_schema : null,
+			pg_silent_rerun_exception: su.pg_silent_rerun_exception || null,
+			show_tables_like_site: su.show_tables_like_site || null,
 		};
 
 		// Site deletion.
@@ -446,14 +449,58 @@ chdir(${JSON.stringify(env.wpDir)}); require ${JSON.stringify(env.wpDir)} . '/in
 			// Create wp-config MULTISITE constants for subsequent wp-load (simulating post-install multisite config presence)
 			let cfgTxt = fs.readFileSync(path.join(env.wpDir, 'wp-config.php'), 'utf8');
 			if (!cfgTxt.includes("define('MULTISITE'")) {
-				cfgTxt = cfgTxt.replace("/* That's all, stop editing! Happy publishing. */", "define('WP_ALLOW_MULTISITE', true);\ndefine('MULTISITE', true);\ndefine('SUBDOMAIN_INSTALL', false);\ndefine('DOMAIN_CURRENT_SITE', 'localhost');\ndefine('PATH_CURRENT_SITE', '/');\ndefine('SITE_ID_CURRENT_SITE', 1);\ndefine('BLOG_ID_CURRENT_SITE', 1);\n/* That's all, stop editing! Happy publishing. */");
+				const extraW = env.opts.legacyWidth0 ? '' : "define('SAGNIS_SITE_TABLE_WIDTH', 5);\n";
+				cfgTxt = cfgTxt.replace("/* That's all, stop editing! Happy publishing. */", "define('WP_ALLOW_MULTISITE', true);\ndefine('MULTISITE', true);\ndefine('SUBDOMAIN_INSTALL', false);\ndefine('DOMAIN_CURRENT_SITE', 'localhost');\ndefine('PATH_CURRENT_SITE', '/');\ndefine('SITE_ID_CURRENT_SITE', 1);\ndefine('BLOG_ID_CURRENT_SITE', 1);\n" + extraW + "/* That's all, stop editing! Happy publishing. */");
 				fs.writeFileSync(path.join(env.wpDir, 'wp-config.php'), cfgTxt);
 			}
 			const freshInspect = runProbe(env, { action: 'inspect' }, 'inspect-seeded', 'localhost');
 			const entry = { mode: 'Runtime wpdb lifecycle on existing tables after install failure (data-only network rows seeded; no table renames)', initial_install_exception: (ip.install_exception || ip.top_exception || ip.wp_load_exception || null), seed_probe: seed, fresh_inspect_after_seed: freshInspect, physical_after_seed: beforeC2 };
 			runLifecycleSteps(env, 'localhost', entry);
 			report.scenarios[key] = entry;
-			log(`${key}: site2 created=${entry.site2_creation.create_blog_result}, roles_ok=${entry.roles_and_switch.shared_users_table}`);
+			log(`${key}: site2 created=${entry.site2_creation && entry.site2_creation.create_blog_result}, roles_ok=${entry.roles_and_switch && entry.roles_and_switch.shared_users_table}`);
+		}
+
+		// Scenario 5: Runtime site lifecycle on synthetic legacy-layout (width 0) network tables created with core dbDelta.
+		{
+			const key = 'runtime-lifecycle-legacy-width0';
+			log(`Running ${key}`);
+			const env = await startEnv(key, { legacyWidth0: true });
+			writeWpConfig(env.wpDir, { dbName: env.dbName, dbPort: pgPort, dbPass: pgPass, domain: 'localhost', legacyWidth0: true });
+			env.httpHost = 'localhost';
+			// Seed fresh legacy schema via core dbDelta (all scope) + network rows into brand-new disposable DB (no rename/migration).
+			// Use PHP CLI with PDO to create schema via WordPress dbDelta through a standalone WP child that has no tables yet.
+			const seedDbPhp = path.join(env.envDir, 'seed-legacy-ddl.php');
+			fs.writeFileSync(seedDbPhp, `<?php
+define('WP_INSTALLING', true);
+$_SERVER['HTTP_HOST']='localhost'; $_SERVER['REQUEST_URI']='/'; $_SERVER['PHP_SELF']='/index.php'; $_SERVER['SCRIPT_NAME']='/index.php';
+require ${JSON.stringify(env.wpDir + '/wp-load.php')};
+require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+require_once ABSPATH . 'wp-admin/includes/schema.php';
+global $wpdb;
+$wpdb->set_prefix('wp_');
+sagnis_bind_network_tables();
+dbDelta( wp_get_db_schema( 'global' ) );
+dbDelta( wp_get_db_schema( 'ms_global' ) );
+dbDelta( wp_get_db_schema( 'blog', 1 ) );
+$dbName = ${JSON.stringify(env.dbName)};
+file_put_contents(${JSON.stringify(path.join(env.envDir, 'seed-ddl.json'))}, json_encode(array('last_error'=>$wpdb->last_error, 'tables'=>$wpdb->get_col("SELECT tablename FROM pg_tables WHERE schemaname='public'"))));
+`);
+			const ddlRun = runPhpFile(seedDbPhp, env.wpDir, { S273_HOOK_LOG: path.join(env.envDir, 'seed-hooks.log') });
+			const seedRows = runProbe(env, { action: 'seed_network_rows', domain: 'localhost' }, 'seed-rows', 'localhost');
+			let cfgTxt = fs.readFileSync(path.join(env.wpDir, 'wp-config.php'), 'utf8');
+			cfgTxt = cfgTxt.replace("/* That's all, stop editing! Happy publishing. */", "define('WP_ALLOW_MULTISITE', true);\ndefine('MULTISITE', true);\ndefine('SUBDOMAIN_INSTALL', false);\ndefine('DOMAIN_CURRENT_SITE', 'localhost');\ndefine('PATH_CURRENT_SITE', '/');\ndefine('SITE_ID_CURRENT_SITE', 1);\ndefine('BLOG_ID_CURRENT_SITE', 1);\n/* That's all, stop editing! Happy publishing. */");
+			fs.writeFileSync(path.join(env.wpDir, 'wp-config.php'), cfgTxt);
+			const freshInspect = runProbe(env, { action: 'inspect' }, 'inspect-legacy-synth', 'localhost');
+			const entry = {
+				mode: 'Runtime lifecycle on legacy unpadded layout (width 0) with synthetic fresh tables via core dbDelta (install defect recorded separately)',
+				ddl_seed_exit: ddlRun.status, ddl_seed_stderr: (ddlRun.stderr || '').slice(-400),
+				ddl_seed_json: fs.existsSync(path.join(env.envDir, 'seed-ddl.json')) ? JSON.parse(fs.readFileSync(path.join(env.envDir, 'seed-ddl.json'), 'utf8')) : null,
+				seed_rows_completed: seedRows.completed_normally,
+				fresh_inspect: freshInspect,
+			};
+			runLifecycleSteps(env, 'localhost', entry);
+			report.scenarios[key] = entry;
+			log(`${key}: fresh completed=${freshInspect.completed_normally} ms=${freshInspect.state_after_bootstrap && freshInspect.state_after_bootstrap.is_multisite} site2=${entry.site2_creation && entry.site2_creation.create_blog_result}`);
 		}
 	} catch (err) {
 		report.harness_error = String(err && err.stack || err);
