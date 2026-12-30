@@ -28,10 +28,12 @@ $payload      = json_decode( (string) @file_get_contents( $payload_path ), true 
 if ( ! is_array( $payload ) ) {
 	$payload = array();
 }
-$action = isset( $payload['action'] ) ? (string) $payload['action'] : 'audit_and_state';
+$GLOBALS['S272_PAYLOAD'] = $payload;
+$GLOBALS['S272_ACTION'] = isset( $payload['action'] ) ? (string) $payload['action'] : 'audit_and_state';
+unset( $payload );
 
 $GLOBALS['s272_out'] = array(
-	'action'         => $action,
+	'action'         => $GLOBALS['S272_ACTION'],
 	'completed_normally' => false,
 );
 $GLOBALS['s272_sql_unpadded_options'] = array();
@@ -155,26 +157,26 @@ function s272_check_health( $tag_label ) {
 	);
 }
 
-$caller_start = get_current_blog_id();
-$GLOBALS['s272_out']['caller_blog_at_start'] = $caller_start;
+$GLOBALS['S272_CALLER_START'] = get_current_blog_id();
+$GLOBALS['s272_out']['caller_blog_at_start'] = $GLOBALS['S272_CALLER_START'];
 
 try {
 	global $wpdb;
 
-	if ( 'audit_and_state' === $action ) {
+	if ( 'audit_and_state' === $GLOBALS['S272_ACTION'] ) {
 		$opt_main = \WSAL\Entities\Options_Entity::get_table_name();
 		switch_to_blog( 2 );
 		$opt_sub = \WSAL\Entities\Options_Entity::get_table_name();
 		restore_current_blog();
 		$GLOBALS['s272_out']['legacy_options_table_on_main'] = $opt_main;
 		$GLOBALS['s272_out']['legacy_options_table_on_subsite2'] = $opt_sub;
-		$GLOBALS['s272_out']['health_before'] = s272_check_health( ! empty( $payload['skip_trigger'] ) ? '' : 'before' );
-	} elseif ( 'run_migration' === $action ) {
-		$from_ver = (string) ( $payload['from_version'] ?? '4.4.1' );
+		$GLOBALS['s272_out']['health_before'] = s272_check_health( ! empty( $GLOBALS['S272_PAYLOAD']['skip_trigger'] ) ? '' : 'before' );
+	} elseif ( 'run_migration' === $GLOBALS['S272_ACTION'] ) {
+		$from_ver = (string) ( $GLOBALS['S272_PAYLOAD']['from_version'] ?? '4.4.1' );
 		update_network_option( get_current_network_id(), 'wsal_plugin_version', $from_ver );
 
 		// Create legacy wsal_options table with sample rows.
-		$mode = isset( $payload['legacy_table_mode'] ) ? (string) $payload['legacy_table_mode'] : 'blog_prefix';
+		$mode = isset( $GLOBALS['S272_PAYLOAD']['legacy_table_mode'] ) ? (string) $GLOBALS['S272_PAYLOAD']['legacy_table_mode'] : 'blog_prefix';
 		$legacy_tbl = '';
 		if ( 'blog_prefix' === $mode ) {
 			$legacy_tbl = $wpdb->get_blog_prefix( 1 ) . 'wsal_options';
@@ -191,7 +193,7 @@ try {
 		$GLOBALS['s272_out']['legacy_table_existed_before'] = $legacy_tbl ? s272_table_count( $legacy_tbl ) : 0;
 
 		// Seed legacy notification option in main site's options table.
-		if ( ! empty( $payload['seed_notification'] ) ) {
+		if ( ! empty( $GLOBALS['S272_PAYLOAD']['seed_notification'] ) ) {
 			$s1 = new ReflectionMethod( 'WSAL\\Utils\\Migrate_53', 'get_select_1_data' );
 			$s1->setAccessible( true );
 			$fm = new ReflectionMethod( 'WSAL\\Utils\\Migrate_53', 'notification_filter_mapper' );
@@ -228,7 +230,7 @@ try {
 		$GLOBALS['s272_out']['cn_count_before'] = s272_table_count( $cn_table );
 		$GLOBALS['s272_out']['health_before_migration'] = s272_check_health( 'pre-mig' );
 
-		if ( ! empty( $payload['subsite_context'] ) ) {
+		if ( ! empty( $GLOBALS['S272_PAYLOAD']['subsite_context'] ) ) {
 			switch_to_blog( 2 );
 		}
 		$GLOBALS['s272_out']['blog_during_migration_start'] = get_current_blog_id();
@@ -279,7 +281,7 @@ try {
 
 		// Health and audit logging after migration.
 		$GLOBALS['s272_out']['health_after_migration'] = s272_check_health( 'post-mig' );
-	} elseif ( 'non1_network_check' === $action ) {
+	} elseif ( 'non1_network_check' === $GLOBALS['S272_ACTION'] ) {
 		// Build a network with ID 5 (set PRIMARY_NETWORK_ID=5 via env before bootstrap).
 		$net_id = 5;
 		$existing = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$wpdb->site} WHERE id = %d", $net_id ) );
