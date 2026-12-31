@@ -300,7 +300,7 @@ function get_dropins() {
 }
 
 // Load calls-home.php so require_once and combined site_status_tests filters are verified.
-require ABSPATH . 'wp-admin/sagnis/calls-home.php';
+require ABSPATH . 'wp-admin/sagnis/admin-calls-home.php';
 
 // --- Environment setup and helpers ------------------------------------------
 

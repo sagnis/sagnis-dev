@@ -123,9 +123,11 @@ function __( $text, $domain = 'default' ) {
 
 require ABSPATH . 'wp-includes/sagnis/brand.php';
 sagnis_i18n_register_hooks();
-foreach ( array( 'errors.php', 'sample-data.php', 'updates-ui.php', 'dashboard.php', 'installer.php', 'identity.php' ) as $f ) {
+foreach ( array( 'errors.php', 'sample-data.php', 'installer.php', 'identity.php' ) as $f ) {
 	require_once ABSPATH . 'wp-includes/sagnis/' . $f;
 }
+require_once ABSPATH . 'wp-admin/sagnis/updates-ui.php';
+require_once ABSPATH . 'wp-admin/sagnis/dashboard.php';
 require_once ABSPATH . 'wp-admin/sagnis/about.php';
 
 add_filter( 'sagnis.i18n_lang_dir', static function ( $dir ) {

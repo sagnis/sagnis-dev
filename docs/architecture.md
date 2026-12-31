@@ -12,10 +12,10 @@ This document is the canonical developer reference for Sagnis-owned module layou
 
 - **`src/wp-includes/sagnis/`** holds cross-context modules: code that runs on front-end, login, uninstalled installer, early bootstrap, HTTP filters, cron, or CLI, and pure shared services (including mixed shared-service modules required by non-admin code like `core-upgrader.php`, such as `release-check.php`).
 - **`src/wp-admin/sagnis/`** holds pure admin UI modules: admin screen `gettext` callbacks, dashboard/help/privacy/about rendering, Add Site form handler/validators/renderer.
-- **Admin module loading (target Wave 3 Option B approved by maintainer):**
+- **Admin module loading (Option B, applied in #333 Wave 3):**
   - `src/wp-includes/sagnis/bootstrap.php` loads core cross-context modules at its fixed position and loads the admin module bundle once at the bottom via `if ( is_admin() ) { require_once ABSPATH . 'wp-admin/sagnis/admin-bootstrap.php'; }` (keeps `release-check.php` admin gate with `core-upgrader.php` cross-context load working).
   - `src/wp-admin/sagnis/admin-bootstrap.php` loads pure admin modules via `__DIR__` `require_once` (including moved admin modules `site-creation.php`, `settings.php`, `updates-ui.php`, `dashboard.php`, `admin-help.php`, `editor.php`) and the admin screens/partials (`about.php`, `privacy.php`, `info-pages.php`, `admin-calls-home.php`, `news.php`, plus `security-visibility.php` via `admin-calls-home.php`).
-  - Until Wave 3 lands, current paths are in the **Module (current path)** column below; the table's current paths always match the actual tracked files (enforced by `tests/sagnis/issue333-structure-tests.php`).
+  - All 6 pure admin modules are loaded from `admin-bootstrap.php` (Option B); the current paths in the table below always match the actual tracked files (enforced by `tests/sagnis/issue333-structure-tests.php`).
 - **Context gates (#351):** pure admin modules must never load on front-end requests; cross-context policy filters in `core-updates.php`, `plugin-activation-policy.php`, `site-table-limits.php`, and HTTP `calls-home.php` stay eager on front-end/cron. `site-health.php` must load on non-admin Site Health REST (`is_admin()` is `false` there).
 - **Module `require` rules inside modules:** modules in `src/wp-includes/sagnis/` requiring sibling files use `__DIR__ . '/<file>.php'`. Modules in `src/wp-admin/sagnis/` requiring shared runtime modules in `wp-includes/sagnis/` use `ABSPATH . 'wp-includes/sagnis/<file>.php'` (not `__DIR__` for cross-directory targets).
 
@@ -64,49 +64,49 @@ All runtime named functions start with `sagnis_` (0 exceptions; 402 functions au
 
 ## 6. Module map
 
-Column 1 is always the exact current tracked path (parity-tested in `test:sagnis`). Column 2 records the approved Wave 3 target path for #333 (or `unchanged`).
+Column 1 is the exact current tracked path (parity-tested in `test:sagnis`). Column 2 records Wave 3 status (all 8 approved moves/renames applied in #333 Wave 3).
 
 | Module (current path) | Wave 3 target path |
 | --- | --- |
-| `src/wp-admin/sagnis/about.php` | unchanged (current path) |
-| `src/wp-admin/sagnis/bootstrap.php` | `src/wp-admin/sagnis/admin-bootstrap.php` |
-| `src/wp-admin/sagnis/calls-home.php` | `src/wp-admin/sagnis/admin-calls-home.php` |
-| `src/wp-admin/sagnis/info-pages.php` | unchanged (current path) |
-| `src/wp-admin/sagnis/news.php` | unchanged (current path) |
-| `src/wp-admin/sagnis/privacy.php` | unchanged (current path) |
-| `src/wp-admin/sagnis/security-visibility.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/admin-help.php` | `src/wp-admin/sagnis/admin-help.php` |
-| `src/wp-includes/sagnis/avatar.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/bootstrap.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/brand-tokens.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/brand.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/branding-themes.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/calls-home.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/color-scheme.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/core-updates.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/core-upgrader.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/dashboard.php` | `src/wp-admin/sagnis/dashboard.php` |
-| `src/wp-includes/sagnis/defaults.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/editor.php` | `src/wp-admin/sagnis/editor.php` |
-| `src/wp-includes/sagnis/errors.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/i18n.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/identity.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/installer.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/language-packs.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/legacy-ajax.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/ms-layout.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/multisite-membership.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/plugin-activation-policy.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/release-check.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/resolver.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/sample-data.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/settings.php` | `src/wp-admin/sagnis/settings.php` |
-| `src/wp-includes/sagnis/site-creation.php` | `src/wp-admin/sagnis/site-creation.php` |
-| `src/wp-includes/sagnis/site-health.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/site-icon.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/site-table-limits.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/update-manifest-client.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/update-verify.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/updates-ui.php` | `src/wp-admin/sagnis/updates-ui.php` |
-| `src/wp-includes/sagnis/urls.php` | unchanged (current path) |
-| `src/wp-includes/sagnis/versioning.php` | unchanged (current path) |
+| `src/wp-admin/sagnis/about.php` | unchanged |
+| `src/wp-admin/sagnis/admin-bootstrap.php` | unchanged |
+| `src/wp-admin/sagnis/admin-calls-home.php` | unchanged |
+| `src/wp-admin/sagnis/info-pages.php` | unchanged |
+| `src/wp-admin/sagnis/news.php` | unchanged |
+| `src/wp-admin/sagnis/privacy.php` | unchanged |
+| `src/wp-admin/sagnis/security-visibility.php` | unchanged |
+| `src/wp-admin/sagnis/admin-help.php` | unchanged |
+| `src/wp-includes/sagnis/avatar.php` | unchanged |
+| `src/wp-includes/sagnis/bootstrap.php` | unchanged |
+| `src/wp-includes/sagnis/brand-tokens.php` | unchanged |
+| `src/wp-includes/sagnis/brand.php` | unchanged |
+| `src/wp-includes/sagnis/branding-themes.php` | unchanged |
+| `src/wp-includes/sagnis/calls-home.php` | unchanged |
+| `src/wp-includes/sagnis/color-scheme.php` | unchanged |
+| `src/wp-includes/sagnis/core-updates.php` | unchanged |
+| `src/wp-includes/sagnis/core-upgrader.php` | unchanged |
+| `src/wp-admin/sagnis/dashboard.php` | unchanged |
+| `src/wp-includes/sagnis/defaults.php` | unchanged |
+| `src/wp-admin/sagnis/editor.php` | unchanged |
+| `src/wp-includes/sagnis/errors.php` | unchanged |
+| `src/wp-includes/sagnis/i18n.php` | unchanged |
+| `src/wp-includes/sagnis/identity.php` | unchanged |
+| `src/wp-includes/sagnis/installer.php` | unchanged |
+| `src/wp-includes/sagnis/language-packs.php` | unchanged |
+| `src/wp-includes/sagnis/legacy-ajax.php` | unchanged |
+| `src/wp-includes/sagnis/ms-layout.php` | unchanged |
+| `src/wp-includes/sagnis/multisite-membership.php` | unchanged |
+| `src/wp-includes/sagnis/plugin-activation-policy.php` | unchanged |
+| `src/wp-includes/sagnis/release-check.php` | unchanged |
+| `src/wp-includes/sagnis/resolver.php` | unchanged |
+| `src/wp-includes/sagnis/sample-data.php` | unchanged |
+| `src/wp-admin/sagnis/settings.php` | unchanged |
+| `src/wp-admin/sagnis/site-creation.php` | unchanged |
+| `src/wp-includes/sagnis/site-health.php` | unchanged |
+| `src/wp-includes/sagnis/site-icon.php` | unchanged |
+| `src/wp-includes/sagnis/site-table-limits.php` | unchanged |
+| `src/wp-includes/sagnis/update-manifest-client.php` | unchanged |
+| `src/wp-includes/sagnis/update-verify.php` | unchanged |
+| `src/wp-admin/sagnis/updates-ui.php` | unchanged |
+| `src/wp-includes/sagnis/urls.php` | unchanged |
+| `src/wp-includes/sagnis/versioning.php` | unchanged |

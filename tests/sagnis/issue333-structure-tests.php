@@ -39,6 +39,10 @@ sort( $actual_rel );
 $check( $listed_paths === $actual_rel, 'docs/architecture.md current-path module map matches all Sagnis module PHP files (' . count( $actual_rel ) . ')' );
 $check( count( $m[1] ) === count( $listed_paths ), 'docs/architecture.md module map has no duplicate module rows' );
 
+// 1b. Zero duplicate basenames across Sagnis module directories (Wave 3 invariant).
+$basenames = array_map( 'basename', $actual_files );
+$check( count( $basenames ) === count( array_unique( $basenames ) ), 'Zero duplicate Sagnis module basenames across wp-includes and wp-admin directories' );
+
 // 2. Per-module mechanical invariants (ABSPATH guard, sagnis.* hooks, no closures on hooks).
 foreach ( $actual_files as $file ) {
 	$code  = (string) file_get_contents( $file );

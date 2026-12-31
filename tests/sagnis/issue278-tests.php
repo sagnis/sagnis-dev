@@ -131,7 +131,7 @@ $GLOBALS['wpdb'] = new class() {
 	public function show_errors() {}
 };
 
-require ABSPATH . 'wp-includes/sagnis/site-creation.php';
+require ABSPATH . 'wp-admin/sagnis/site-creation.php';
 
 $assertions = 0;
 $check      = static function ( $cond, $msg ) use ( &$assertions ) {
