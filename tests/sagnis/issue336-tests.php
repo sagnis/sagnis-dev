@@ -2084,7 +2084,7 @@ $pkg_raw = (string) file_get_contents( $root . '/package.json' );
 $pkg     = json_decode( $pkg_raw, true );
 p336_check( is_array( $pkg ) && isset( $pkg['scripts']['test:sagnis'] ), 'package.json valid JSON with test:sagnis script' );
 $ts = (string) $pkg['scripts']['test:sagnis'];
-p336_check( str_ends_with( $ts, ' && php tests/sagnis/issue336-tests.php' ) && 1 === substr_count( $ts, 'issue336-tests.php' ), 'package.json test:sagnis appends issue336-tests.php at end exactly once (endswith: ' . substr( $ts, -40 ) . ')' );
+p336_check( 1 === substr_count( $ts, 'php tests/sagnis/issue336-tests.php' ) && 1 === substr_count( $ts, 'php tests/sagnis/issue337-tests.php' ), 'package.json test:sagnis includes issue336-tests.php once and keeps issue337-tests.php' );
 foreach ( array( 'issue335-tests.php', 'issue333-structure-tests.php', 'issue331-perf-tests.php', 'issue75-tests.php', 'issue13-tests.php' ) as $kept ) {
 	p336_check( false !== strpos( $ts, $kept ), 'Existing suite preserved in test:sagnis: ' . $kept );
 }

@@ -230,6 +230,10 @@ msgstr ""
 msgid "Consistent"
 msgstr ""
 
+#: src/wp-admin/sagnis/multilingual-admin.php:765 src/wp-admin/sagnis/multilingual-admin.php:875
+msgid "Content languages"
+msgstr ""
+
 #: src/wp-admin/sagnis/multilingual-admin.php:1133
 msgid "Contributor"
 msgstr ""
@@ -621,10 +625,6 @@ msgstr ""
 
 #: src/wp-admin/sagnis/multilingual-admin.php:908
 msgid "Language position"
-msgstr ""
-
-#: src/wp-admin/sagnis/multilingual-admin.php:765 src/wp-admin/sagnis/multilingual-admin.php:875
-msgid "Languages"
 msgstr ""
 
 #. translators: 1: UTC timestamp, 2: result code.

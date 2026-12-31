@@ -762,7 +762,7 @@ function sagnis_multilingual_admin_render_groups_card() {
 				<th scope="col"><?php esc_html_e( 'Label', 'sagnis-admin' ); ?></th>
 				<th scope="col"><?php esc_html_e( 'Slug', 'sagnis-admin' ); ?></th>
 				<th scope="col"><?php esc_html_e( 'Default language', 'sagnis-admin' ); ?></th>
-				<th scope="col"><?php esc_html_e( 'Languages', 'sagnis-admin' ); ?></th>
+				<th scope="col"><?php esc_html_e( 'Content languages', 'sagnis-admin' ); ?></th>
 				<th scope="col"><?php esc_html_e( 'Position', 'sagnis-admin' ); ?></th>
 				<th scope="col"><?php esc_html_e( 'Actions', 'sagnis-admin' ); ?></th>
 			</tr>
@@ -872,7 +872,7 @@ function sagnis_multilingual_admin_render_languages_card() {
 	$post_action_url  = admin_url( 'admin-post.php' );
 	$available_packs  = function_exists( 'get_available_languages' ) ? (array) get_available_languages() : array();
 	?>
-	<h2><?php esc_html_e( 'Languages', 'sagnis-admin' ); ?></h2>
+	<h2><?php esc_html_e( 'Content languages', 'sagnis-admin' ); ?></h2>
 	<?php foreach ( $groups as $g ) :
 		$slug  = (string) $g['slug'];
 		$langs = sagnis_multilingual_get_languages( array( 'site_group' => $slug, 'active_only' => false ) );
