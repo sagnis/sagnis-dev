@@ -348,12 +348,13 @@ $line_installed = array_merge( $base_installed, array( 'update_channel' => 'stab
 t6a_assert( ! sagnis_update_is_candidate_allowed( $line_target, $line_ptr, $line_installed ), 'stable maintenance line mismatch blocked' );
 t6a_assert( sagnis_update_is_candidate_allowed( $line_target, $line_ptr, $line_installed, array( 'line' => '1.1' ) ), 'stable maintenance line explicit match allowed' );
 
-t6a_assert( sagnis_update_is_version_offered( $target_manifest, '0.9.0', 'alpha' ), 'version-only offer helper newer true' );
-t6a_assert( ! sagnis_update_is_version_offered( $target_manifest, '2.0.0', 'alpha' ), 'version-only offer helper older false' );
-t6a_assert( ! sagnis_update_is_version_offered( $target_manifest, '1.0.0', 'evil' ), 'version-only offer helper invalid channel false' );
-t6a_assert( sagnis_update_manifest_sequence_is_fresh( 11, 10 ), 'sequence freshness higher accepted' );
-t6a_assert( ! sagnis_update_manifest_sequence_is_fresh( 10, 10 ) && ! sagnis_update_manifest_sequence_is_fresh( 5, 10 ), 'sequence freshness equal/lower rejected' );
-t6a_assert( ! sagnis_update_manifest_sequence_is_fresh( '11', 10 ) && ! sagnis_update_manifest_sequence_is_fresh( 0, -1 ), 'sequence freshness types and positive bound' );
+t6a_assert( sagnis_update_is_base_version( '1.2.3' ) && ! sagnis_update_is_base_version( '01.2.3' ) && sagnis_update_is_artifact_string( '1.0.0-build.20261231235959' ) && ! sagnis_update_is_artifact_string( '' ), 'base and artifact string validators' );
+t6a_assert( sagnis_update_is_build_id( '20261231235959' ) && ! sagnis_update_is_build_id( '2026123123595' ) && ! sagnis_update_is_build_id( 20261231235959 ), '14-digit build_id string predicate' );
+t6a_assert( sagnis_update_artifact_matches_build( '1.0.0', '1.0.0', '20261231235959' ) && sagnis_update_artifact_matches_build( '1.0.0-build.20261231235959', '1.0.0', '20261231235959' ) && ! sagnis_update_artifact_matches_build( '1.0.0-build.20261231235958', '1.0.0', '20261231235959' ), 'artifact-to-build consistency predicate' );
+t6a_assert( -1 === sagnis_update_compare_versions( '1.0.0', '1.0.1' ) && 0 === sagnis_update_compare_versions( '1.0.0', '1.0.0' ) && 1 === sagnis_update_compare_versions( '1.2.0', '1.0.9' ), 'compare_versions returns integer -1/0/1' );
+t6a_assert( sagnis_update_is_newer_build_id( '20261231235959', '20261231235958' ) && ! sagnis_update_is_newer_build_id( '20261231235959', '20261231235959' ) && ! sagnis_update_is_newer_build_id( '', '5' ) && ! sagnis_update_is_newer_build_id( 'abc', '5' ) && sagnis_update_is_newer_build_id( '5', 'abc' ), 'build-newer predicate truth table' );
+t6a_assert( sagnis_update_is_newer_build_id( '100000000000000000000', '99999999999999999999' ) && ! sagnis_update_is_newer_build_id( '99999999999999999999', '100000000000000000000' ), 'build-newer decimal comparison avoids integer overflow' );
+t6a_assert( sagnis_update_payload_ids_match( array( 'version' => '1.0.0', 'build_id' => '1', 'artifact_version' => '1.0.0-build.1' ), array( 'version' => '1.0.0', 'build_id' => '1', 'artifact_version' => '1.0.0-build.1' ) ) && ! sagnis_update_payload_ids_match( array( 'version' => '1.0.0', 'build_id' => 1, 'artifact_version' => '1.0.0-build.1' ), array( 'version' => '1.0.0', 'build_id' => '1', 'artifact_version' => '1.0.0-build.1' ) ) && ! sagnis_update_payload_ids_match( array( 'version' => '1.0.0' ), array( 'version' => '1.0.0' ) ), 'strict payload IDs match predicate' );
 t6a_assert( 'major' === sagnis_update_effective_bump( array( 'sagnis' => 'patch', 'wordpress' => 'minor', 'gutenberg' => 'major' ) ), 'effective bump max is major' );
 t6a_assert( 'none' === sagnis_update_effective_bump( array( 'sagnis' => 'none' ) ), 'effective bump none fallback' );
 
