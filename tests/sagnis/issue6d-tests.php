@@ -1161,36 +1161,36 @@ update_option( 'db_version', 64486, false );
 $inst_stable = array( 'version' => '1.0.0', 'build_id' => '20261223090000', 'artifact_version' => '1.0.0-build.20261223090000', 'db_version' => 64486, 'php_version' => PHP_VERSION );
 $m_sp = t6d_manifest( '1.0.1', '20261224090000', array( 'change' => array( 'sagnis' => 'patch', 'wordpress' => 'patch', 'gutenberg' => 'none' ) ) );
 $p_sp = t6d_pointer( $m_sp, 'stable', t6d_next_seq() );
-t6d_assert( true === sagnis_core_update_is_auto_update_target_eligible( $m_sp, $p_sp, 'stable', $inst_stable ), 'stable patch bump on same major.minor auto-update allowed when opted in' );
+t6d_assert( ! empty( sagnis_evaluate_auto_update_policy( $m_sp, $p_sp, 'stable', $inst_stable )['eligible'] ), 'stable patch bump on same major.minor auto-update allowed when opted in' );
 
 $m_s_minor_numeric_patch = t6d_manifest( '1.0.1', '20261224090100', array( 'change' => array( 'sagnis' => 'patch', 'wordpress' => 'minor', 'gutenberg' => 'none' ) ) );
-t6d_assert( false === sagnis_core_update_is_auto_update_target_eligible( $m_s_minor_numeric_patch, t6d_pointer( $m_s_minor_numeric_patch, 'stable', t6d_next_seq() ), 'stable', $inst_stable ), 'stable patch version containing upstream minor change metadata refused' );
+t6d_assert( empty( sagnis_evaluate_auto_update_policy( $m_s_minor_numeric_patch, t6d_pointer( $m_s_minor_numeric_patch, 'stable', t6d_next_seq() ), 'stable', $inst_stable )['eligible'] ), 'stable patch version containing upstream minor change metadata refused' );
 
 $m_s_gut_major = t6d_manifest( '1.0.2', '20261224090200', array( 'change' => array( 'sagnis' => 'patch', 'wordpress' => 'none', 'gutenberg' => 'major' ) ) );
-t6d_assert( false === sagnis_core_update_is_auto_update_target_eligible( $m_s_gut_major, t6d_pointer( $m_s_gut_major, 'stable', t6d_next_seq() ), 'stable', $inst_stable ), 'stable patch version containing Gutenberg major bump refused' );
+t6d_assert( empty( sagnis_evaluate_auto_update_policy( $m_s_gut_major, t6d_pointer( $m_s_gut_major, 'stable', t6d_next_seq() ), 'stable', $inst_stable )['eligible'] ), 'stable patch version containing Gutenberg major bump refused' );
 
 $m_s_new_minor = t6d_manifest( '1.1.0', '20261224090300', array( 'change' => array( 'sagnis' => 'minor', 'wordpress' => 'none', 'gutenberg' => 'none' ) ) );
-t6d_assert( false === sagnis_core_update_is_auto_update_target_eligible( $m_s_new_minor, t6d_pointer( $m_s_new_minor, 'stable', t6d_next_seq() ), 'stable', $inst_stable ), 'stable minor bump refused' );
+t6d_assert( empty( sagnis_evaluate_auto_update_policy( $m_s_new_minor, t6d_pointer( $m_s_new_minor, 'stable', t6d_next_seq() ), 'stable', $inst_stable )['eligible'] ), 'stable minor bump refused' );
 $m_s_major = t6d_manifest( '2.0.0', '20261224090400', array( 'change' => array( 'sagnis' => 'major', 'wordpress' => 'none', 'gutenberg' => 'none' ) ) );
-t6d_assert( false === sagnis_core_update_is_auto_update_target_eligible( $m_s_major, t6d_pointer( $m_s_major, 'stable', t6d_next_seq() ), 'stable', $inst_stable ), 'stable major bump refused' );
+t6d_assert( empty( sagnis_evaluate_auto_update_policy( $m_s_major, t6d_pointer( $m_s_major, 'stable', t6d_next_seq() ), 'stable', $inst_stable )['eligible'] ), 'stable major bump refused' );
 
 $inst_alpha = array( 'version' => '1.0.0', 'build_id' => '20261223090000', 'artifact_version' => '1.0.0-build.20261223090000', 'db_version' => 64486, 'php_version' => PHP_VERSION );
-t6d_assert( true === sagnis_core_update_is_auto_update_target_eligible( $m_s_new_minor, t6d_pointer( $m_s_new_minor, 'alpha', t6d_next_seq() ), 'alpha', $inst_alpha ), 'alpha same-channel minor bump allowed when opted in' );
-t6d_assert( false === sagnis_core_update_is_auto_update_target_eligible( $m_s_new_minor, t6d_pointer( $m_s_new_minor, 'beta', t6d_next_seq() ), 'alpha', $inst_alpha ), 'auto-update never crosses alpha to beta pointer' );
+t6d_assert( ! empty( sagnis_evaluate_auto_update_policy( $m_s_new_minor, t6d_pointer( $m_s_new_minor, 'alpha', t6d_next_seq() ), 'alpha', $inst_alpha )['eligible'] ), 'alpha same-channel minor bump allowed when opted in' );
+t6d_assert( empty( sagnis_evaluate_auto_update_policy( $m_s_new_minor, t6d_pointer( $m_s_new_minor, 'beta', t6d_next_seq() ), 'alpha', $inst_alpha )['eligible'] ), 'auto-update never crosses alpha to beta pointer' );
 
 // Alpha build promoted to beta manifest has no channel field (channel-independent), pointer channel controls:
 $m_cross_b = t6d_manifest( '1.0.2', '20261224090500', array( 'channel' => 'beta' ) );
-t6d_assert( false === sagnis_core_update_is_auto_update_target_eligible( $m_cross_b, t6d_pointer( $m_cross_b, 'beta', t6d_next_seq() ), 'alpha', $inst_alpha ), 'manifest/pointer channel mismatch rejected by auto policy' );
+t6d_assert( empty( sagnis_evaluate_auto_update_policy( $m_cross_b, t6d_pointer( $m_cross_b, 'beta', t6d_next_seq() ), 'alpha', $inst_alpha )['eligible'] ), 'manifest/pointer channel mismatch rejected by auto policy' );
 
 // Same build or older not auto-installed.
 $m_sp_old = t6d_manifest( '1.0.0', '20261223090000' );
-t6d_assert( false === sagnis_core_update_is_auto_update_target_eligible( $m_sp_old, t6d_pointer( $m_sp_old, 'stable', t6d_next_seq() ), 'stable', $inst_stable ), 'auto-update never installs same version and Build ID' );
+t6d_assert( empty( sagnis_evaluate_auto_update_policy( $m_sp_old, t6d_pointer( $m_sp_old, 'stable', t6d_next_seq() ), 'stable', $inst_stable )['eligible'] ), 'auto-update never installs same version and Build ID' );
 
 // Auto policy PHP and DB guards.
 $m_auto_php = t6d_manifest( '1.0.2', '20261224091000', array( 'requires_php' => '99.0' ) );
-t6d_assert( false === sagnis_core_update_is_auto_update_target_eligible( $m_auto_php, t6d_pointer( $m_auto_php, 'alpha', t6d_next_seq() ), 'alpha', $inst_alpha ), 'auto policy enforces PHP requirement' );
+t6d_assert( empty( sagnis_evaluate_auto_update_policy( $m_auto_php, t6d_pointer( $m_auto_php, 'alpha', t6d_next_seq() ), 'alpha', $inst_alpha )['eligible'] ), 'auto policy enforces PHP requirement' );
 $m_auto_db = t6d_manifest( '1.0.2', '20261224091100', array( 'wp_db_version' => 60000 ) );
-t6d_assert( false === sagnis_core_update_is_auto_update_target_eligible( $m_auto_db, t6d_pointer( $m_auto_db, 'alpha', t6d_next_seq() ), 'alpha', $inst_alpha ), 'auto policy refuses DB-older incompatible target' );
+t6d_assert( empty( sagnis_evaluate_auto_update_policy( $m_auto_db, t6d_pointer( $m_auto_db, 'alpha', t6d_next_seq() ), 'alpha', $inst_alpha )['eligible'] ), 'auto policy refuses DB-older incompatible target' );
 
 // Cron live: alpha opt-in installs newer verified build.
 $cron_zip = t6d_build_zip( '1.0.8', '20261224200000', 64486 );

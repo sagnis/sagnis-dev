@@ -166,7 +166,7 @@ function sagnis_evaluate_auto_update_policy( $manifest, $pointer, $channel, $ins
 	$deny = static function ( $reason, $bump = 'none' ) {
 		return array( 'eligible' => false, 'reason' => $reason, 'bump' => $bump );
 	};
-	if ( ! is_array( $manifest ) || ! is_array( $pointer ) || ! in_array( $channel, array( 'alpha', 'beta', 'stable' ), true ) ) {
+	if ( ! is_array( $manifest ) || ! is_array( $pointer ) || ! sagnis_channel_is_valid( $channel ) ) {
 		return $deny( 'invalid_input' );
 	}
 	if ( ( $pointer['channel'] ?? '' ) !== $channel || ( $pointer['stage'] ?? '' ) !== $channel ) {
@@ -219,17 +219,6 @@ function sagnis_evaluate_auto_update_policy( $manifest, $pointer, $channel, $ins
 }
 
 /**
- * Boolean convenience wrapper for Sagnis auto-update policy.
- */
-function sagnis_core_update_is_auto_update_target_eligible( $manifest, $pointer, $channel = '', $installed_meta = null ) {
-	if ( '' === $channel ) {
-		$channel = function_exists( 'sagnis_get_update_channel' ) ? (string) sagnis_get_update_channel() : '';
-	}
-	$res = sagnis_evaluate_auto_update_policy( $manifest, $pointer, $channel, $installed_meta );
-	return ! empty( $res['eligible'] );
-}
-
-/**
  * Records a bounded, non-sensitive result summary of the last Sagnis auto-update run.
  *
  * @param array $result Runner or status result summary.
@@ -264,7 +253,7 @@ function sagnis_core_upgrade_handle_signed_update_cron() {
 		return $fail;
 	}
 	$channel = function_exists( 'sagnis_get_update_channel' ) ? (string) sagnis_get_update_channel() : '';
-	if ( ! in_array( $channel, array( 'alpha', 'beta', 'stable' ), true ) || ! function_exists( 'sagnis_get_release_status' ) ) {
+	if ( ! sagnis_channel_is_valid( $channel ) || ! function_exists( 'sagnis_get_release_status' ) ) {
 		$fail = array( 'success' => false, 'code' => 'sagnis_update_channel_unset' );
 		sagnis_core_update_record_auto_update_result( $fail );
 		return $fail;
@@ -393,6 +382,20 @@ function sagnis_core_upgrade_finish_admin_request( $result, $perform_redirect, $
 }
 
 /**
+ * Builds a normalized access-denial result array from a WP_Error.
+ *
+ * @param WP_Error $error Access error.
+ * @return array{success:bool,code:string,message:string}
+ */
+function sagnis_core_upgrade_access_error_result( $error ) {
+	return array(
+		'success' => false,
+		'code'    => $error->get_error_code(),
+		'message' => $error->get_error_message(),
+	);
+}
+
+/**
  * Handles `update-core.php?action=do-sagnis-core-upgrade` before any admin output.
  *
  * @param bool $perform_redirect Whether to store notice, redirect, and exit on handled requests.
@@ -405,12 +408,7 @@ function sagnis_core_upgrade_maybe_handle_request( $perform_redirect = true ) {
 	$nonce = isset( $_GET['_wpnonce'] ) ? ( function_exists( 'wp_unslash' ) ? wp_unslash( $_GET['_wpnonce'] ) : (string) $_GET['_wpnonce'] ) : '';
 	$access = sagnis_verify_core_upgrade_access( $_SERVER['REQUEST_METHOD'] ?? 'GET', $nonce, 'sagnis-core-upgrade', false );
 	if ( is_wp_error( $access ) ) {
-		$result = array(
-			'success' => false,
-			'code'    => $access->get_error_code(),
-			'message' => $access->get_error_message(),
-		);
-		return sagnis_core_upgrade_finish_admin_request( $result, $perform_redirect );
+		return sagnis_core_upgrade_finish_admin_request( sagnis_core_upgrade_access_error_result( $access ), $perform_redirect );
 	}
 
 	// Only strict version and build_id are read. package/package_url/url/sha256/manifest_url are ignored.
@@ -442,12 +440,7 @@ function sagnis_core_upgrade_handle_rollback_post( $perform_redirect = true ) {
 	}
 	$access = sagnis_verify_core_upgrade_access( $method, $nonce, 'sagnis-core-rollback', true );
 	if ( is_wp_error( $access ) ) {
-		$result = array(
-			'success' => false,
-			'code'    => $access->get_error_code(),
-			'message' => $access->get_error_message(),
-		);
-		return sagnis_core_upgrade_finish_admin_request( $result, $perform_redirect, sagnis_core_upgrade_safe_return_url() );
+		return sagnis_core_upgrade_finish_admin_request( sagnis_core_upgrade_access_error_result( $access ), $perform_redirect, sagnis_core_upgrade_safe_return_url() );
 	}
 
 	$artifact = isset( $_POST['artifact_version'] ) && is_string( $_POST['artifact_version'] ) ? ( function_exists( 'wp_unslash' ) ? wp_unslash( $_POST['artifact_version'] ) : $_POST['artifact_version'] ) : '';
@@ -475,12 +468,7 @@ function sagnis_core_update_handle_auto_updates_post( $perform_redirect = true )
 	}
 	$access = sagnis_verify_core_upgrade_access( $method, $nonce, 'sagnis-auto-core-updates', true );
 	if ( is_wp_error( $access ) ) {
-		$result = array(
-			'success' => false,
-			'code'    => $access->get_error_code(),
-			'message' => $access->get_error_message(),
-		);
-		return sagnis_core_upgrade_finish_admin_request( $result, $perform_redirect, sagnis_core_upgrade_safe_return_url() );
+		return sagnis_core_upgrade_finish_admin_request( sagnis_core_upgrade_access_error_result( $access ), $perform_redirect, sagnis_core_upgrade_safe_return_url() );
 	}
 
 	$enabled = ! empty( $_POST['enabled'] );
@@ -504,7 +492,7 @@ function sagnis_core_update_handle_auto_updates_post( $perform_redirect = true )
  */
 function sagnis_get_rollback_candidate_artifacts() {
 	$candidates = array();
-	$repo       = function_exists( 'sagnis_release_update_repo' ) ? sagnis_release_update_repo() : 'sagnis/sagnis-dev';
+	$repo       = sagnis_release_update_repo();
 	$api_url    = 'https://api.github.com/repos/' . $repo . '/releases?per_page=20';
 	if ( function_exists( 'wp_remote_get' ) && function_exists( 'wp_http_validate_url' ) && wp_http_validate_url( $api_url ) ) {
 		$base_version = function_exists( 'sagnis_version' ) ? sagnis_version() : '1.0.0';
@@ -528,7 +516,7 @@ function sagnis_get_rollback_candidate_artifacts() {
 					if ( ! is_array( $entry ) || ! empty( $entry['draft'] ) || ! isset( $entry['tag_name'] ) || ! is_string( $entry['tag_name'] ) ) {
 						continue;
 					}
-					$artifact = function_exists( 'sagnis_release_normalize_version' ) ? sagnis_release_normalize_version( $entry['tag_name'] ) : preg_replace( '/^v/i', '', $entry['tag_name'] );
+					$artifact = sagnis_release_normalize_version( $entry['tag_name'] );
 					if ( in_array( $artifact, array( 'update-metadata', 'ci-artifacts' ), true ) || ! sagnis_update_is_artifact_string( $artifact ) ) {
 						continue;
 					}
@@ -650,9 +638,7 @@ function sagnis_rollback_manifest_urls( $artifact_version ) {
 		return array();
 	}
 	$primary = 'https://sagnis.org/updates/builds/' . $artifact_version . '.json';
-	$mirror  = function_exists( 'sagnis_update_client_manifest_mirror_url' )
-		? sagnis_update_client_manifest_mirror_url( $artifact_version )
-		: 'https://github.com/sagnis/sagnis-dev/releases/download/update-metadata/' . $artifact_version . '.json';
+	$mirror  = sagnis_update_client_manifest_mirror_url( $artifact_version );
 	$urls = array( $primary );
 	if ( is_string( $mirror ) && '' !== $mirror && $mirror !== $primary && sagnis_update_client_is_fetchable_url( $mirror ) ) {
 		$urls[] = $mirror;
@@ -676,7 +662,7 @@ function sagnis_resolve_signed_upgrade_target( $target_spec, $context = array() 
 	if ( 'forward' === $mode ) {
 		$version  = isset( $target_spec['version'] ) && is_string( $target_spec['version'] ) ? $target_spec['version'] : '';
 		$build_id = isset( $target_spec['build_id'] ) && is_string( $target_spec['build_id'] ) ? $target_spec['build_id'] : '';
-		if ( ! sagnis_update_is_base_version( $version ) || 1 !== preg_match( '/^\d{14}$/D', $build_id ) ) {
+		if ( ! sagnis_update_is_base_version( $version ) || ! sagnis_update_is_build_id( $build_id ) ) {
 			return sagnis_update_error( 'sagnis_invalid_target_version', __( 'Requested version or Build ID is invalid.', 'sagnis-admin' ) );
 		}
 		$channel = isset( $context['channel'] ) && sagnis_channel_is_valid( $context['channel'] ) ? $context['channel'] : ( function_exists( 'sagnis_get_update_channel' ) ? sagnis_get_update_channel() : '' );
@@ -709,7 +695,7 @@ function sagnis_resolve_signed_upgrade_target( $target_spec, $context = array() 
 			return sagnis_update_error( 'sagnis_upgrade_pointer_mismatch', __( 'Verified manifest and channel pointer target identifiers do not match.', 'sagnis-admin' ) );
 		}
 
-		$selection     = function_exists( 'sagnis_update_client_pointer_selection' ) ? sagnis_update_client_pointer_selection( $channel ) : null;
+		$selection     = sagnis_update_client_pointer_selection( $channel );
 		$line          = is_array( $selection ) ? ( $selection['line'] ?? null ) : null;
 		$installed_meta = isset( $context['installed_meta'] ) && is_array( $context['installed_meta'] ) ? $context['installed_meta'] : sagnis_core_upgrade_installed_meta();
 		$eval          = sagnis_update_client_evaluate_candidate( $manifest, $pointer, $channel, $installed_meta, $line );
@@ -784,7 +770,7 @@ function sagnis_resolve_signed_upgrade_target( $target_spec, $context = array() 
 	}
 
 	// Explicit rollback must not be able to smuggle a different version/build_id pairing.
-	if ( $manifest['artifact_version'] !== $manifest['version'] && $manifest['artifact_version'] !== $manifest['version'] . '-build.' . $manifest['build_id'] ) {
+	if ( ! sagnis_update_artifact_matches_build( $manifest['artifact_version'], $manifest['version'], $manifest['build_id'] ) ) {
 		return sagnis_update_error( 'sagnis_rollback_artifact_mismatch', __( 'Manifest version and build metadata are inconsistent.', 'sagnis-admin' ) );
 	}
 	if ( version_compare( PHP_VERSION, (string) $manifest['requires_php'], '<' ) ) {
