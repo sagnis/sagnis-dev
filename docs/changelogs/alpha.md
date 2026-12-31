@@ -9,6 +9,49 @@ immutable builds on the same Sagnis version train.
 Changes intended for the next Alpha build belong here until that build is
 published. Move them into a dated build section before release.
 
+## Alpha 10 build on the 1.0.0 train (build ID assigned at release time)
+
+### Security
+
+- Applied Alpha 10 security-review hardening across legacy AJAX request routing
+  and admin constant scoping, Multisite initialization, atomic `wp-config.php`
+  persistence, and update HTTP fetch limits, rollback policy parity, and install
+  preflight validation (#330). Higher-severity findings are disclosed via GitHub
+  Security Advisories after the fixed Alpha build is published and verified;
+  deprecation notices for legacy AJAX endpoints now use core `_deprecated_file()`.
+
+### Changed
+
+- Reduced front-end update-path overhead by loading admin-only modules lazily or
+  by context while keeping Early Bootstrap v1 load points, 30-minute positive /
+  20-minute negative update cache TTLs, and Ed25519 signature/channel policy
+  unchanged; removed duplicate front-end SQL queries (#331).
+- Reviewed core patches down to 13 surviving patches: retired `0009` without
+  renumbering surviving patch numbers, narrowed installer and Add Site patches,
+  extracted Add Site address fields markup from `0013` into a Sagnis render
+  callback, fixed resolver N+1 mapping queries and path segment boundaries, and
+  synced `patches/README.md` with parity testing (#332).
+- Normalized internal code structure and naming on top of the #333 layout:
+  documented conventions and module map in `docs/architecture.md`, shared
+  `gettext` helper tails, 49 internal-only function prefix renames, and 8 file
+  moves/renames placing pure admin modules in `wp-admin/sagnis/` with zero
+  duplicate basenames and consolidated `admin-bootstrap.php` loading (#333).
+- Simplified and deduplicated update predicates, single-URL HTTP JSON decoding,
+  Site Health result construction, and About navigation rendering, and removed
+  dead internal wrappers, test-only helpers, and three uncalled legacy unsigned-feed
+  helpers with their unused filter tags (`sagnis.update_feed_url`,
+  `sagnis.update_feed_hosts`, `sagnis.update_include_prereleases`) (#334).
+
+### Added
+
+- Added the Sagnis Verified Compatibility report template and deterministic
+  version-scoped SVG badge generator (#343).
+
+### Fixed
+
+- Corrected resolver mapping lookup batching and subdirectory path-segment
+  boundary matching under mixed-address routing (#332).
+
 ## 1.0.0-build.20261230104441 — 2026-12-30
 
 ### Added
