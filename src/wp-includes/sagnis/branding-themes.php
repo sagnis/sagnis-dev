@@ -406,7 +406,7 @@ function sagnis_branding_filter_user_color( $result ) {
 /**
  * Enqueues a custom branding theme's local stylesheet.css inside its folder on admin screens.
  */
-function sagnis_enqueue_branding_theme_stylesheet() {
+function sagnis_branding_enqueue_theme_stylesheet() {
 	$theme = sagnis_branding_theme();
 	$url   = isset( $theme['stylesheet_url'] ) && is_string( $theme['stylesheet_url'] ) ? $theme['stylesheet_url'] : '';
 	if ( '' !== $url && function_exists( 'wp_enqueue_style' ) ) {
@@ -416,4 +416,4 @@ function sagnis_enqueue_branding_theme_stylesheet() {
 
 add_filter( 'sagnis.default_admin_color_scheme', 'sagnis_branding_filter_default_scheme', 5, 1 );
 add_filter( 'get_user_option_admin_color', 'sagnis_branding_filter_user_color', 5, 1 );
-add_action( 'admin_enqueue_scripts', 'sagnis_enqueue_branding_theme_stylesheet', 30, 0 );
+add_action( 'admin_enqueue_scripts', 'sagnis_branding_enqueue_theme_stylesheet', 30, 0 );

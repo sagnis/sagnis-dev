@@ -33,7 +33,7 @@ function sagnis_language_pack_error( $code, $message ) {
  * @param string $temp_dir Extraction directory.
  * @return array|WP_Error
  */
-function sagnis_verify_language_pack( $zip_file, $locale, $temp_dir ) {
+function sagnis_language_pack_verify( $zip_file, $locale, $temp_dir ) {
 	$locale = sagnis_language_pack_locale( $locale );
 	if ( ! in_array( $locale, sagnis_language_pack_allowed_locales(), true ) || ! is_file( $zip_file ) ) {
 		return sagnis_language_pack_error( 'sagnis_invalid_language_pack', 'Invalid Sagnis language pack or locale.' );
@@ -84,7 +84,7 @@ function sagnis_install_language_pack( $zip_file, $locale, $lang_dir = null ) {
 	$lang_dir = is_string( $lang_dir ) && '' !== $lang_dir ? $lang_dir : ( defined( 'WP_LANG_DIR' ) ? WP_LANG_DIR : '' );
 	if ( '' === $lang_dir || ( is_dir( $lang_dir ) && is_link( $lang_dir ) ) ) { return sagnis_language_pack_error( 'sagnis_language_pack_target_failed', 'The language-pack destination is unavailable.' ); }
 	$temp = rtrim( sys_get_temp_dir(), '/\\' ) . '/sagnis-language-pack-' . bin2hex( function_exists( 'random_bytes' ) ? random_bytes( 8 ) : uniqid( '', true ) );
-	$verified = sagnis_verify_language_pack( $zip_file, $locale, $temp );
+	$verified = sagnis_language_pack_verify( $zip_file, $locale, $temp );
 	if ( ! is_array( $verified ) ) {
 		foreach ( glob( $temp . '/*' ) ?: array() as $file ) { @unlink( $file ); }
 		@rmdir( $temp );
