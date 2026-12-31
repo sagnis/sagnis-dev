@@ -7,14 +7,12 @@ on:
       - alpha
       - beta
       - stable
-      - feature/native-multilingual
   push:
     branches:
       - main
       - alpha
       - beta
       - stable
-      - feature/native-multilingual
   workflow_dispatch:
 
 concurrency:
