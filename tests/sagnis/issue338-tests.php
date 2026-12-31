@@ -1686,11 +1686,15 @@ $check(
 
 // Verify bootstrap.php require wiring position and WXR export core filter contract.
 $boot = (string) file_get_contents( $root . '/src/wp-includes/sagnis/bootstrap.php' );
-$boot_order_ok = preg_match(
-	"/require_once __DIR__ \. '\/multilingual\.php';\s*\nrequire_once __DIR__ \. '\/multilingual-integrations\.php';/",
-	$boot
-) === 1;
-$check( $boot_order_ok, 'bootstrap.php requires multilingual-integrations.php immediately after multilingual.php' );
+$m_req   = "require_once __DIR__ . '/multilingual.php';";
+$mi_req  = "require_once __DIR__ . '/multilingual-integrations.php';";
+$mr_req  = "require_once __DIR__ . '/multilingual-routing.php';";
+$boot_order_ok = 1 === substr_count( $boot, $mi_req )
+	&& 1 === substr_count( $boot, $mr_req )
+	&& false !== strpos( $boot, $m_req )
+	&& strpos( $boot, $mi_req ) > strpos( $boot, $m_req )
+	&& strpos( $boot, $mr_req ) > strpos( $boot, $m_req );
+$check( $boot_order_ok, 'bootstrap.php requires multilingual-integrations.php once after multilingual.php alongside multilingual-routing.php' );
 $check( substr_count( $boot, "multilingual-integrations.php" ) === 1, 'bootstrap.php includes multilingual-integrations.php exactly once' );
 
 $export_src = (string) file_get_contents( $root . '/src/wp-admin/includes/export.php' );
