@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * @param int $width Minimum width of a site ID in a table prefix.
  */
-function sagnis_register_site_table_prefix( $width ) {
+function sagnis_site_table_register_prefix( $width ) {
 	add_filter(
 		'wpdb_blog_prefix',
 		static function ( $prefix, $site_id, $base_prefix ) use ( $width ) {
@@ -74,7 +74,7 @@ function sagnis_get_site_table_width() {
 /**
  * Rebinds site 1 before Core writes or reads its site-scoped tables.
  */
-function sagnis_bind_primary_site_tables() {
+function sagnis_site_table_bind_primary_tables() {
 	global $wpdb, $blog_id;
 
 	$blog_id = 1;
@@ -84,7 +84,7 @@ function sagnis_bind_primary_site_tables() {
 /**
  * Assigns network table names when Core started the request in single-site mode.
  */
-function sagnis_bind_network_tables() {
+function sagnis_site_table_bind_network_tables() {
 	global $wpdb;
 
 	foreach ( $wpdb->tables( 'ms_global' ) as $table => $prefixed_table ) {
@@ -100,7 +100,7 @@ function sagnis_bind_network_tables() {
  * database marker lets the early Sagnis bootstrap restore the same constants
  * before wp-settings.php enters its multisite initialization branch.
  */
-function sagnis_bootstrap_multisite_constants() {
+function sagnis_multisite_bootstrap_constants() {
 	global $wpdb;
 
 	if (
@@ -135,7 +135,7 @@ function sagnis_bootstrap_multisite_constants() {
 		return;
 	}
 
-	sagnis_bind_network_tables();
+	sagnis_site_table_bind_network_tables();
 	define( 'WP_ALLOW_MULTISITE', true );
 	define( 'MULTISITE', true );
 	define( 'SUBDOMAIN_INSTALL', false );
@@ -152,14 +152,14 @@ if ( ( $sagnis_site_table_width = sagnis_get_site_table_width() ) > 0 ) {
 	if ( ! defined( 'SAGNIS_SITE_TABLE_WIDTH' ) ) {
 		define( 'SAGNIS_SITE_TABLE_WIDTH', $sagnis_site_table_width );
 	}
-	sagnis_register_site_table_prefix( $sagnis_site_table_width );
+	sagnis_site_table_register_prefix( $sagnis_site_table_width );
 	if ( ! is_multisite() ) {
-		sagnis_bind_primary_site_tables();
+		sagnis_site_table_bind_primary_tables();
 	}
-	sagnis_bootstrap_multisite_constants();
+	sagnis_multisite_bootstrap_constants();
 }
 if ( function_exists( 'is_multisite' ) && ! is_multisite() ) {
-	sagnis_bootstrap_multisite_constants();
+	sagnis_multisite_bootstrap_constants();
 }
 unset( $sagnis_site_table_width );
 

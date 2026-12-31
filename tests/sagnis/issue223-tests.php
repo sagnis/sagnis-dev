@@ -32,7 +32,7 @@ $equals( 'test_', $wpdb->get_blog_prefix( 0 ) );
 $equals( 'test_', $wpdb->get_blog_prefix( 1 ) );
 $equals( 'test_2_', $wpdb->get_blog_prefix( 2 ) );
 
-sagnis_register_site_table_prefix( 5 );
+sagnis_site_table_register_prefix( 5 );
 $equals( 'test_', $wpdb->get_blog_prefix( 0 ) );
 $equals( 'test_00001_', $wpdb->get_blog_prefix( 1 ) );
 $equals( 'test_00002_', $wpdb->get_blog_prefix( 2 ) );
@@ -47,7 +47,7 @@ $equals( 'shared_accounts', $wpdb->users );
 $equals( 'shared_account_meta', $wpdb->usermeta );
 
 remove_all_filters( 'wpdb_blog_prefix' );
-sagnis_register_site_table_prefix( 7 );
+sagnis_site_table_register_prefix( 7 );
 $equals( 'test_0000002_', $wpdb->get_blog_prefix( 2 ) );
 
 // Installer/network activation contracts that regressions previously broke silently.
@@ -66,7 +66,7 @@ $ok( substr_count( $installer_src, 'wp_roles()->for_site( 1 );' ) >= 2, 'roles o
 $ok( false !== strpos( $installer_src, '( defined( \'SHORTINIT\' ) && SHORTINIT )' ), 'early bootstrap constants skip SHORTINIT probes' );
 $ok( false !== strpos( $installer_src, '( defined( \'WP_INSTALLING\' ) && WP_INSTALLING )' ), 'early bootstrap constants skip WP_INSTALLING probes' );
 
-preg_match( '/function sagnis_bootstrap_multisite_constants\(\).*?\n\}/s', $installer_src, $bootstrap_match );
+preg_match( '/function sagnis_multisite_bootstrap_constants\(\).*?\n\}/s', $installer_src, $bootstrap_match );
 $bootstrap_fn = isset( $bootstrap_match[0] ) ? (string) $bootstrap_match[0] : '';
 $ok( false === strpos( $bootstrap_fn, 'sagnis_initialize_multisite_on_install' ), 'early bootstrap constants never populate a network mid-wp-settings' );
 $ok( false !== strpos( $bootstrap_fn, '$wpdb->suppress_errors( true )' ), 'early bootstrap reads the marker with SQL errors suppressed' );
