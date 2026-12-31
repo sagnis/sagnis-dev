@@ -11,7 +11,7 @@
  * - Core `allowed_redirect_hosts` integration for active language domains.
  *
  * Link table/CRUD (#335-B) lives in sibling `multilingual-links.php` (required below).
- * Site provisioning/group CRUD (#335-C) is intentionally not in this module.
+ * Provisioning, active lifecycle, group CRUD and WPLANG/reachability (#335-C) are appended below.
  * Including this file performs hook registration only — zero SQL or option queries at load time.
  *
  * @package Sagnis
@@ -1337,6 +1337,1409 @@ if ( function_exists( 'add_action' ) ) {
 	add_action( 'clean_post_cache', 'sagnis_multilingual_on_clean_post_cache_forget_url', 20, 2 );
 }
 
+// ---------------------------------------------------------------------------
+// Site provisioning, lifecycle, group CRUD, WPLANG sync and reachability (#335-C).
+// Cross-context and side-effect-free at load time; every write below is explicitly
+// actor-capability-gated (`manage_network`) and never runs on a front-end GET read.
+// ---------------------------------------------------------------------------
+
+/**
+ * Verifies that an actor has `manage_network` and resolves default current user ID.
+ *
+ * @param int $actor_user_id Actor user ID (0 falls back to current user ID).
+ * @return int|WP_Error Positive actor user ID or WP_Error `sagnis_multilingual_forbidden`.
+ */
+function sagnis_multilingual_resolve_network_actor( $actor_user_id ) {
+	$actor = (int) $actor_user_id;
+	if ( $actor < 1 && function_exists( 'get_current_user_id' ) ) {
+		$actor = (int) get_current_user_id();
+	}
+	// Core `user_can()` converts unknown IDs into WP_User(0), and `is_super_admin(0)` checks the
+	// *current* super-admin on Multisite — so always require a real existing user first.
+	$user_exists = true;
+	if ( function_exists( 'get_userdata' ) ) {
+		$u = get_userdata( $actor );
+		$user_exists = is_object( $u ) && ( ! method_exists( $u, 'exists' ) || (bool) $u->exists() );
+	}
+	if ( $actor < 1 || ! $user_exists || ! function_exists( 'user_can' ) || ! user_can( $actor, 'manage_network' ) ) {
+		return new WP_Error( 'sagnis_multilingual_forbidden', 'Network administrator permission (manage_network) is required to manage multilingual languages and site groups.' );
+	}
+	return $actor;
+}
+
+/**
+ * Returns a reference to the scoped WPLANG locale stack for core option sanitization.
+ *
+ * Core `sanitize_option('WPLANG', ...)` (formatting.php) silently reverts non-empty locales
+ * missing from `get_available_languages()` back to the previous `WPLANG` option. Pushing a
+ * target locale here only while creating the site / updating its `WPLANG` option lets core
+ * persist the exact intended locale even before its pack download finishes.
+ *
+ * @return string[] Stack of temporary WPLANG locales.
+ */
+function &sagnis_multilingual_wplang_locale_storage() {
+	static $locales = array();
+	return $locales;
+}
+
+/**
+ * Core `get_available_languages` filter callback active only inside WPLANG write scopes.
+ *
+ * @param string[] $languages Installed language codes.
+ * @return string[] Installed codes plus temporary target WPLANG locales when scoped.
+ */
+function sagnis_multilingual_filter_wplang_available_languages( $languages ) {
+	$extra = sagnis_multilingual_wplang_locale_storage();
+	if ( empty( $extra ) ) {
+		return $languages;
+	}
+	$base = is_array( $languages ) ? $languages : array();
+	return array_values( array_unique( array_merge( $base, $extra ) ) );
+}
+
+/**
+ * Pushes a locale onto the WPLANG sanitization scope stack.
+ *
+ * @param string $locale Canonical locale code (`en_US` also safe; `''` not needed).
+ * @return int Count pushed (always 1 on non-empty push).
+ */
+function sagnis_multilingual_push_wplang_locale( $locale ) {
+	if ( ! is_string( $locale ) || '' === $locale ) {
+		return 0;
+	}
+	$store   = &sagnis_multilingual_wplang_locale_storage();
+	$store[] = $locale;
+	return 1;
+}
+
+/**
+ * Pops N locales from the WPLANG sanitization scope stack.
+ *
+ * @param int $count Count to pop.
+ * @return void
+ */
+function sagnis_multilingual_pop_wplang_locale( $count ) {
+	$store = &sagnis_multilingual_wplang_locale_storage();
+	$keep  = max( 0, count( $store ) - (int) $count );
+	$store = array_slice( $store, 0, $keep );
+}
+
+/**
+ * Returns the strict allowlist of auto-assignable default member roles.
+ *
+ * @return string[] Allowed role slugs.
+ */
+function sagnis_multilingual_default_member_role_allowlist() {
+	return array( 'editor', 'author', 'contributor' );
+}
+
+/**
+ * Returns the validated default member role for auto-provisioned memberships (#336).
+ *
+ * Defaults to `'editor'` and hard-falls back to `'editor'` if stored or filtered value
+ * is outside `editor|author|contributor` (never `administrator` or `super-admin`).
+ *
+ * @return string One of `editor`, `author`, `contributor`.
+ */
+function sagnis_multilingual_get_default_member_role() {
+	$stored = function_exists( 'get_site_option' ) ? get_site_option( 'sagnis_multilingual_default_member_role', 'editor' ) : 'editor';
+	if ( ! is_string( $stored ) || '' === $stored ) {
+		$stored = 'editor';
+	}
+	/**
+	 * Filters the default member role granted to new users on language blogs.
+	 *
+	 * Only `editor`, `author` and `contributor` are accepted; any other value is
+	 * coerced back to `editor` so auto-granted membership can never grant admin.
+	 *
+	 * @param string $role Stored default member role (default `'editor'`).
+	 */
+	$role = apply_filters( 'sagnis.multilingual_default_member_role', $stored );
+	if ( ! is_string( $role ) || ! in_array( $role, sagnis_multilingual_default_member_role_allowlist(), true ) ) {
+		return 'editor';
+	}
+	return $role;
+}
+
+/**
+ * Saves the default member role sitemeta after strict allowlist validation.
+ *
+ * @param mixed $role Candidate role slug.
+ * @return true|WP_Error True on success, WP_Error on invalid/disallowed role.
+ */
+function sagnis_multilingual_save_default_member_role( $role ) {
+	if ( ! is_string( $role ) || ! in_array( $role, sagnis_multilingual_default_member_role_allowlist(), true ) ) {
+		return new WP_Error( 'sagnis_multilingual_invalid_default_member_role', 'Default member role must be one of editor, author or contributor.' );
+	}
+	if ( ! function_exists( 'update_site_option' ) ) {
+		return new WP_Error( 'sagnis_multilingual_option_unavailable', 'Network option storage is unavailable.' );
+	}
+	update_site_option( 'sagnis_multilingual_default_member_role', $role );
+	return true;
+}
+
+/**
+ * Generates a UUID v4 string for the provisioning lock token.
+ *
+ * @return string UUID string.
+ */
+function sagnis_multilingual_generate_lock_uuid() {
+	if ( function_exists( 'wp_generate_uuid4' ) ) {
+		return (string) wp_generate_uuid4();
+	}
+	$bytes    = random_bytes( 16 );
+	$bytes[6] = chr( ( ord( $bytes[6] ) & 0x0f ) | 0x40 );
+	$bytes[8] = chr( ( ord( $bytes[8] ) & 0x3f ) | 0x80 );
+	$hex      = bin2hex( $bytes );
+	return substr( $hex, 0, 8 ) . '-' . substr( $hex, 8, 4 ) . '-' . substr( $hex, 12, 4 ) . '-' . substr( $hex, 16, 4 ) . '-' . substr( $hex, 20, 12 );
+}
+
+/**
+ * Acquires the atomic network provisioning lock (stale takeover after >120 seconds).
+ *
+ * @return string|WP_Error Lock token string on success, WP_Error `sagnis_multilingual_provisioning_locked` when locked.
+ */
+function sagnis_multilingual_acquire_provisioning_lock() {
+	$network_id = function_exists( 'get_current_network_id' ) ? (int) get_current_network_id() : 1;
+	$key        = 'sagnis_multilingual_provisioning_lock';
+	$token      = sagnis_multilingual_generate_lock_uuid();
+
+	if ( add_network_option( $network_id, $key, array( 'token' => $token, 'time' => time() ) ) ) {
+		return $token;
+	}
+
+	$existing = get_network_option( $network_id, $key, null );
+	if ( is_array( $existing ) && isset( $existing['time'] ) && is_int( $existing['time'] ) && ( time() - $existing['time'] ) > 120 ) {
+		delete_network_option( $network_id, $key );
+		if ( add_network_option( $network_id, $key, array( 'token' => $token, 'time' => time() ) ) ) {
+			return $token;
+		}
+	}
+
+	return new WP_Error( 'sagnis_multilingual_provisioning_locked', 'Another language provisioning operation is currently running. Please retry shortly.' );
+}
+
+/**
+ * Releases the provisioning lock only when the stored token matches `$token`.
+ *
+ * @param mixed $token Lock token returned by `sagnis_multilingual_acquire_provisioning_lock`.
+ * @return bool True when this lock was deleted, false when missing or token mismatch.
+ */
+function sagnis_multilingual_release_provisioning_lock( $token ) {
+	if ( ! is_string( $token ) || '' === $token ) {
+		return false;
+	}
+	$network_id = function_exists( 'get_current_network_id' ) ? (int) get_current_network_id() : 1;
+	$key        = 'sagnis_multilingual_provisioning_lock';
+	$existing   = get_network_option( $network_id, $key, null );
+	if ( is_array( $existing ) && isset( $existing['token'] ) && is_string( $existing['token'] ) && hash_equals( $existing['token'], $token ) ) {
+		delete_network_option( $network_id, $key );
+		return true;
+	}
+	return false;
+}
+
+/**
+ * Returns curated common WordPress locale codes allowed pre-pack-download in provisioning.
+ *
+ * These are standard WordPress core translation codes, so an admin can provision them
+ * before the language pack is downloaded (or when pack download fails offline). Any
+ * other locale remains gated by `sagnis.multilingual_allowed_locales` / installed packs.
+ *
+ * @return string[] Curated canonical locale codes.
+ */
+function sagnis_multilingual_get_curated_locales() {
+	return array(
+		'ar', 'bg_BG', 'bn_BD', 'ca_ES', 'cs_CZ', 'cy', 'da_DK', 'de_DE', 'el_GR', 'en_GB',
+		'es_ES', 'es_MX', 'et_EE', 'eu', 'fa_IR', 'fi_FI', 'fr_FR', 'ga_IE', 'gl_ES', 'he_IL',
+		'hi_IN', 'hr_HR', 'hu_HU', 'id_ID', 'is_IS', 'it_IT', 'ja', 'ko_KR', 'lt_LT', 'lv_LV',
+		'mk_MK', 'ms_MY', 'nb_NO', 'nl_NL', 'pl_PL', 'pt_BR', 'pt_PT', 'ro_RO', 'ru_RU', 'sk_SK',
+		'sl_SI', 'sq', 'sr_RS', 'sv_SE', 'th', 'tr_TR', 'uk_UA', 'ur', 'vi', 'zh_CN', 'zh_TW',
+	);
+}
+
+/**
+ * Normalizes a locale for provisioning: first `normalize_locale`, then curated pre-pack allowlist.
+ *
+ * @param mixed $locale Raw locale string.
+ * @return string|WP_Error Canonical locale code or WP_Error.
+ */
+function sagnis_multilingual_normalize_provisioning_locale( $locale ) {
+	$normalized = sagnis_multilingual_normalize_locale( $locale );
+	if ( ! is_wp_error( $normalized ) ) {
+		return $normalized;
+	}
+	if ( ! is_string( $locale ) ) {
+		return $normalized;
+	}
+	$trimmed = trim( $locale );
+	if ( '' === $trimmed || 'en_US' === $trimmed ) {
+		return 'en_US';
+	}
+	if ( ! preg_match( '/^[a-z]{2,3}(?:_[A-Z]{2})?$/D', $trimmed ) || ! in_array( $trimmed, sagnis_multilingual_get_curated_locales(), true ) ) {
+		return $normalized;
+	}
+	/**
+	 * Filters the locales allowed in the multilingual language registry.
+	 *
+	 * Provisioning checks that an explicit allowlist filter does not veto a curated locale.
+	 *
+	 * @param string[] $locales Default allowed locale codes (includes curated provisioning codes).
+	 */
+	$allowed = apply_filters( 'sagnis.multilingual_allowed_locales', array_values( array_unique( array_merge( array( 'en_US' ), function_exists( 'get_available_languages' ) ? (array) get_available_languages() : array(), sagnis_multilingual_get_curated_locales() ) ) ) );
+	if ( is_array( $allowed ) && ! in_array( $trimmed, $allowed, true ) ) {
+		return new WP_Error( 'sagnis_multilingual_invalid_locale', sprintf( 'Locale %s is not in the allowed locale list.', $trimmed ) );
+	}
+	return $trimmed;
+}
+
+/**
+ * Returns a reference to the temporary extra allowed locales stack.
+ *
+ * @return string[] Flat list of temporarily allowed locale codes.
+ */
+function &sagnis_multilingual_extra_locales_storage() {
+	static $locales = array();
+	return $locales;
+}
+
+/**
+ * Named filter callback extending `sagnis.multilingual_allowed_locales` during registry operations.
+ *
+ * @param array $locales Allowed locales passed by `normalize_locale`.
+ * @return array Extended allowed locales.
+ */
+function sagnis_multilingual_filter_management_allowed_locales( $locales ) {
+	$extra = sagnis_multilingual_extra_locales_storage();
+	if ( empty( $extra ) ) {
+		return $locales;
+	}
+	$base = is_array( $locales ) ? $locales : array();
+	return array_values( array_unique( array_merge( $base, $extra ) ) );
+}
+
+/**
+ * Pushes temporary extra locales onto the stack and returns pushed count for `finally` pop.
+ *
+ * @param string[] $locales Locale codes to push.
+ * @return int Number of locales pushed.
+ */
+function sagnis_multilingual_push_extra_locales( array $locales ) {
+	$clean = array();
+	foreach ( $locales as $locale ) {
+		if ( is_string( $locale ) && '' !== $locale ) {
+			$clean[] = $locale;
+		}
+	}
+	$store = &sagnis_multilingual_extra_locales_storage();
+	foreach ( $clean as $locale ) {
+		$store[] = $locale;
+	}
+	return count( $clean );
+}
+
+/**
+ * Pops a number of temporary extra locales previously pushed in an operation.
+ *
+ * @param int $count Number of entries to remove from stack tail.
+ * @return void
+ */
+function sagnis_multilingual_pop_extra_locales( $count ) {
+	$count = (int) $count;
+	if ( $count < 1 ) {
+		return;
+	}
+	$store = &sagnis_multilingual_extra_locales_storage();
+	$keep  = max( 0, count( $store ) - $count );
+	$store = array_slice( $store, 0, $keep );
+}
+
+/**
+ * Persists a registry from management/provisioning while allowing curated locales present in it.
+ *
+ * Uses `$check_wp_blogs = false` by default: callers pass topology-built or freshly written
+ * `wp_blogs` domain/path values and preserve #335-A structural/group/locale invariants.
+ *
+ * @param array $registry        Candidate registry array.
+ * @param bool  $check_wp_blogs  Whether to pass `$check_wp_blogs` through to `save_registry`.
+ * @return true|WP_Error Result of `sagnis_multilingual_save_registry`.
+ */
+function sagnis_multilingual_save_managed_registry( array $registry, $check_wp_blogs = false ) {
+	$curated = sagnis_multilingual_get_curated_locales();
+	$needed  = array();
+	if ( isset( $registry['languages'] ) && is_array( $registry['languages'] ) ) {
+		foreach ( $registry['languages'] as $lang ) {
+			if ( is_array( $lang ) && isset( $lang['locale'] ) && is_string( $lang['locale'] ) && in_array( $lang['locale'], $curated, true ) ) {
+				$needed[] = $lang['locale'];
+			}
+		}
+	}
+	$count = sagnis_multilingual_push_extra_locales( $needed );
+	try {
+		$saved = sagnis_multilingual_save_registry( $registry, (bool) $check_wp_blogs );
+	} finally {
+		sagnis_multilingual_pop_extra_locales( $count );
+	}
+	sagnis_multilingual_reset_registry_cache();
+	return $saved;
+}
+
+/**
+ * Computes the scheme (`http` or `https`) for language site home/siteurl URLs from main/network.
+ *
+ * @return string `'http'` or `'https'`.
+ */
+function sagnis_multilingual_get_network_home_scheme() {
+	$https = function_exists( 'is_ssl' ) && is_ssl();
+	if ( function_exists( 'get_blog_option' ) ) {
+		$home = get_blog_option( 1, 'home', '' );
+		if ( is_string( $home ) && 0 === stripos( $home, 'https://' ) ) {
+			$https = true;
+		}
+	}
+	if ( ! $https && function_exists( 'get_network_option' ) ) {
+		$network_id     = function_exists( 'get_current_network_id' ) ? (int) get_current_network_id() : 1;
+		$network_url    = get_network_option( $network_id, 'siteurl', '' );
+		if ( is_string( $network_url ) && 0 === stripos( $network_url, 'https://' ) ) {
+			$https = true;
+		}
+	}
+	return $https ? 'https' : 'http';
+}
+
+/**
+ * Builds canonical blog home URL without double slashes (`/` path -> bare origin).
+ *
+ * @param string $scheme Scheme (`http` or `https`).
+ * @param string $domain Domain (possibly with `:port`).
+ * @param string $path   Blog path starting and ending with `/`.
+ * @return string Canonical home/siteurl base URL without trailing slash.
+ */
+function sagnis_multilingual_build_home_url( $scheme, $domain, $path ) {
+	$suffix = ( '/' === $path || '' === $path ) ? '' : untrailingslashit( $path );
+	return untrailingslashit( (string) $scheme . '://' . (string) $domain . $suffix );
+}
+
+/**
+ * Cleans up network blog caches for a blog ID safely.
+ *
+ * @param int $blog_id Blog ID.
+ * @return void
+ */
+function sagnis_multilingual_clean_blog_cache_safe( $blog_id ) {
+	if ( ! function_exists( 'clean_blog_cache' ) ) {
+		return;
+	}
+	$site = function_exists( 'get_site' ) ? get_site( (int) $blog_id ) : null;
+	clean_blog_cache( $site ? $site : (int) $blog_id );
+}
+
+/**
+ * Provisions a new language site via `wpmu_create_blog` and adds it to the registry.
+ *
+ * Permission-gated by `manage_network` before any writes or lock. Idempotent for an
+ * already-active `(site_group, locale)` pair (returns existing entry with zero writes);
+ * refuses duplicate inactive pairs so admin reactivates instead. Pack download failure
+ * is non-fatal: `WPLANG` stays the target locale and a warning string is returned.
+ *
+ * @param array $spec        `site_group`, `locale`, optional `topology` (`path`), `custom_value`, `title`, `domain`.
+ * @param int   $actor_user_id Actor user ID (0 = current user). Must have `manage_network`.
+ * @return array|WP_Error `array( 'language', 'blog_id', 'pack_downloaded', 'warning', 'already_existed' )` or WP_Error.
+ */
+function sagnis_multilingual_provision_language( array $spec, $actor_user_id = 0 ) {
+	$actor = sagnis_multilingual_resolve_network_actor( $actor_user_id );
+	if ( is_wp_error( $actor ) ) {
+		return $actor;
+	}
+
+	$site_group = isset( $spec['site_group'] ) && is_string( $spec['site_group'] ) ? $spec['site_group'] : '';
+	$registry   = sagnis_multilingual_get_registry();
+	if ( '' === $site_group || ! isset( $registry['groups'][ $site_group ] ) ) {
+		return new WP_Error( 'sagnis_multilingual_unknown_group', 'The specified site group does not exist.' );
+	}
+
+	$raw_locale = isset( $spec['locale'] ) ? $spec['locale'] : '';
+	$locale     = sagnis_multilingual_normalize_provisioning_locale( $raw_locale );
+	if ( is_wp_error( $locale ) ) {
+		return $locale;
+	}
+
+	// Idempotency / inactive-exists checks BEFORE topology collision and before lock/writes.
+	foreach ( $registry['languages'] as $existing ) {
+		if ( isset( $existing['site_group'], $existing['locale'] ) && $existing['site_group'] === $site_group && $existing['locale'] === $locale ) {
+			if ( ! empty( $existing['active'] ) ) {
+				return array(
+					'language'         => $existing,
+					'blog_id'          => (int) $existing['blog_id'],
+					'pack_downloaded'  => true,
+					'already_existed'  => true,
+					'warning'          => '',
+				);
+			}
+			return new WP_Error( 'sagnis_multilingual_language_inactive_exists', 'An inactive language with this locale already exists in this site group. Reactivate the existing language instead of creating a duplicate.' );
+		}
+	}
+
+	$topology     = isset( $spec['topology'] ) && is_string( $spec['topology'] ) && '' !== $spec['topology'] ? $spec['topology'] : 'path';
+	$custom_value = isset( $spec['custom_value'] ) && is_string( $spec['custom_value'] ) ? trim( $spec['custom_value'] ) : '';
+	if ( '' === $custom_value && 'domain' === $topology && isset( $spec['domain'] ) && is_string( $spec['domain'] ) ) {
+		$custom_value = trim( $spec['domain'] );
+	}
+
+	$pushed_locales    = sagnis_multilingual_push_extra_locales( array( $locale ) );
+	$lock_token        = null;
+	$previous_user_id  = function_exists( 'get_current_user_id' ) ? (int) get_current_user_id() : 0;
+	$user_switched     = false;
+
+	try {
+		$topo = sagnis_multilingual_build_topology( $locale, $topology, $custom_value );
+		if ( is_wp_error( $topo ) ) {
+			return $topo;
+		}
+
+		$lock_token = sagnis_multilingual_acquire_provisioning_lock();
+		if ( is_wp_error( $lock_token ) ) {
+			$lock_error = $lock_token;
+			$lock_token = null;
+			return $lock_error;
+		}
+
+		$ensure_links = sagnis_multilingual_ensure_links_table();
+		if ( is_wp_error( $ensure_links ) ) {
+			return $ensure_links;
+		}
+
+		$wplang           = ( 'en_US' === $locale ) ? '' : $locale;
+		$pack_downloaded  = true;
+		$warning          = '';
+		$available_langs  = function_exists( 'get_available_languages' ) ? (array) get_available_languages() : array();
+
+		if ( 'en_US' !== $locale && ! in_array( $locale, $available_langs, true ) ) {
+			if ( ! function_exists( 'wp_download_language_pack' ) ) {
+				$translation_file = ABSPATH . 'wp-admin/includes/translation-install.php';
+				if ( is_file( $translation_file ) ) {
+					require_once $translation_file;
+				}
+			}
+			$can_cap = ( function_exists( 'user_can' ) && user_can( $actor, 'install_languages' ) )
+				|| ( function_exists( 'is_super_admin' ) && is_super_admin( $actor ) );
+			$can_fs  = ! function_exists( 'wp_can_install_language_pack' ) || (bool) wp_can_install_language_pack();
+
+			if ( function_exists( 'wp_download_language_pack' ) && $can_fs && $can_cap ) {
+				$pack_result = wp_download_language_pack( $locale );
+				$pack_ok     = ( true === $pack_result || ( is_string( $pack_result ) && '' !== $pack_result ) ) && ! is_wp_error( $pack_result );
+				if ( $pack_ok ) {
+					$pack_downloaded = true;
+				} else {
+					$pack_downloaded = false;
+					$warning         = 'Core language pack for ' . $locale . ' could not be downloaded; locale set and strings will fall back to English until the pack is installed.';
+				}
+			} else {
+				$pack_downloaded = false;
+				$warning         = 'Core language pack for ' . $locale . ' could not be downloaded automatically (language installation unavailable or not permitted); locale set and strings will fall back to English until the pack is installed.';
+			}
+		}
+
+		$title = isset( $spec['title'] ) && is_string( $spec['title'] ) ? trim( $spec['title'] ) : '';
+		if ( '' === $title ) {
+			$blogname = function_exists( 'get_blog_option' ) ? (string) get_blog_option( 1, 'blogname', '' ) : '';
+			$title    = trim( ( '' !== $blogname ? $blogname . ' — ' : '' ) . sagnis_multilingual_get_locale_label( $locale ) );
+		}
+
+		$scheme          = sagnis_multilingual_get_network_home_scheme();
+		$main_template   = function_exists( 'get_blog_option' ) ? (string) get_blog_option( 1, 'template', '' ) : '';
+		$main_stylesheet = function_exists( 'get_blog_option' ) ? (string) get_blog_option( 1, 'stylesheet', '' ) : '';
+		$domain          = $topo['domain'];
+		$path            = $topo['path'];
+		$url             = sagnis_multilingual_build_home_url( $scheme, $domain, $path );
+		$network_id      = function_exists( 'get_current_network_id' ) ? (int) get_current_network_id() : 1;
+
+		/**
+		 * Filters the options array passed as the 5th argument to `wpmu_create_blog`.
+		 *
+		 * `public` is forced back to `1` after filtering so language sites are never noindexed.
+		 *
+		 * @param array $wpmu_options Initial site options including `public` and `WPLANG`.
+		 * @param array $spec         Provisioning specification passed by the caller.
+		 */
+		$wpmu_options = apply_filters( 'sagnis.multilingual_create_blog_options', array( 'public' => 1, 'WPLANG' => $wplang ), $spec );
+		if ( ! is_array( $wpmu_options ) ) {
+			$wpmu_options = array( 'WPLANG' => $wplang );
+		}
+		$wpmu_options['public'] = 1;
+
+		if ( $actor !== $previous_user_id && function_exists( 'wp_set_current_user' ) ) {
+			wp_set_current_user( $actor );
+			$user_switched = true;
+		}
+
+		$wp_locale_scope = sagnis_multilingual_push_wplang_locale( $locale );
+		try {
+			$blog_id = wpmu_create_blog( $domain, $path, $title, (int) $actor, $wpmu_options, $network_id );
+		} finally {
+			sagnis_multilingual_pop_wplang_locale( $wp_locale_scope );
+		}
+		if ( is_wp_error( $blog_id ) ) {
+			return $blog_id;
+		}
+		if ( ( ! is_int( $blog_id ) && ! is_numeric( $blog_id ) ) || (int) $blog_id < 1 ) {
+			return new WP_Error( 'sagnis_multilingual_site_create_failed', 'WordPress did not return a valid site ID for the new language site.' );
+		}
+		$blog_id = (int) $blog_id;
+
+		if ( function_exists( 'switch_to_blog' ) && function_exists( 'restore_current_blog' ) ) {
+			$wp_locale_scope = sagnis_multilingual_push_wplang_locale( $locale );
+			try {
+				switch_to_blog( $blog_id );
+				update_option( 'home', $url );
+				update_option( 'siteurl', $url );
+				update_option( 'blog_public', 1 );
+				update_option( 'WPLANG', $wplang );
+				update_option( 'permalink_structure', '/%year%/%monthnum%/%day%/%postname%/' );
+				if ( '' !== $main_template ) {
+					update_option( 'template', $main_template );
+				}
+				if ( '' !== $main_stylesheet ) {
+					update_option( 'stylesheet', $main_stylesheet );
+				}
+
+				/**
+				 * Filters extra options applied to a newly provisioned language blog.
+				 *
+				 * Protected keys (`home`, `siteurl`, `WPLANG`, `blog_public`) are stripped from
+				 * filter output and re-asserted from the computed spec values afterwards.
+				 *
+				 * @param array $options Extra site options (`blogname` defaults to the language site title).
+				 * @param array $spec    Provisioning specification passed by the caller.
+				 */
+				$extra_options = apply_filters( 'sagnis.multilingual_site_options', array( 'blogname' => $title ), $spec );
+				$protected     = array( 'home', 'siteurl', 'WPLANG', 'blog_public' );
+				$blogname_out  = $title;
+				if ( is_array( $extra_options ) ) {
+					foreach ( $extra_options as $opt_key => $opt_value ) {
+						if ( ! is_string( $opt_key ) || ! preg_match( '/^[a-zA-Z0-9_-]+$/D', $opt_key ) || in_array( $opt_key, $protected, true ) ) {
+							continue;
+						}
+						if ( 'blogname' === $opt_key ) {
+							if ( is_string( $opt_value ) && '' !== trim( $opt_value ) ) {
+								$blogname_out = trim( $opt_value );
+							}
+							continue;
+						}
+						update_option( $opt_key, $opt_value );
+					}
+				}
+
+				// Re-assert protected and canonical options from computed values.
+				update_option( 'blogname', $blogname_out );
+				update_option( 'home', $url );
+				update_option( 'siteurl', $url );
+				update_option( 'WPLANG', $wplang );
+				update_option( 'blog_public', 1 );
+
+				// Delete only exact core starter sample post ID 1 and Sample Page ID 2.
+				global $wpdb;
+				if ( is_object( $wpdb ) ) {
+					$posts_table = method_exists( $wpdb, 'get_blog_prefix' ) ? $wpdb->get_blog_prefix( $blog_id ) . 'posts' : $wpdb->posts;
+					$prev_sup    = method_exists( $wpdb, 'suppress_errors' ) ? $wpdb->suppress_errors( true ) : false;
+					$starter     = array();
+					try {
+						$starter = $wpdb->get_results( "SELECT ID, post_type, post_title FROM {$posts_table} WHERE ID IN (1, 2)" );
+					} finally {
+						if ( method_exists( $wpdb, 'suppress_errors' ) ) {
+							$wpdb->suppress_errors( $prev_sup );
+						}
+					}
+					if ( is_array( $starter ) && function_exists( 'wp_delete_post' ) ) {
+						foreach ( $starter as $row ) {
+							if ( ! is_object( $row ) || ! isset( $row->ID, $row->post_type, $row->post_title ) ) {
+								continue;
+							}
+							$is_hello = ( 1 === (int) $row->ID && 'post' === $row->post_type && 'Hello world!' === $row->post_title );
+							$is_page  = ( 2 === (int) $row->ID && 'page' === $row->post_type && 'Sample Page' === $row->post_title );
+							if ( $is_hello || $is_page ) {
+								wp_delete_post( (int) $row->ID, true );
+							}
+						}
+					}
+				}
+			} finally {
+				restore_current_blog();
+				sagnis_multilingual_pop_wplang_locale( $wp_locale_scope );
+			}
+		}
+
+		// Network-enable inherited stylesheet in core `allowedthemes` format (`stylesheet => true`).
+		if ( '' !== $main_stylesheet && function_exists( 'get_site_option' ) && function_exists( 'update_site_option' ) ) {
+			$allowed = get_site_option( 'allowedthemes', array() );
+			if ( ! is_array( $allowed ) ) {
+				$allowed = array();
+			}
+			$allowed[ $main_stylesheet ] = true;
+			update_site_option( 'allowedthemes', $allowed );
+		}
+
+		sagnis_multilingual_reset_registry_cache();
+		$fresh_registry = sagnis_multilingual_get_registry();
+		$max_order      = -1;
+		foreach ( $fresh_registry['languages'] as $lang ) {
+			if ( isset( $lang['site_group'] ) && $lang['site_group'] === $site_group ) {
+				$max_order = max( $max_order, (int) $lang['order'] );
+			}
+		}
+		$entry = array(
+			'blog_id'    => $blog_id,
+			'site_group' => $site_group,
+			'locale'     => $locale,
+			'topology'   => $topo['topology'],
+			'domain'     => $domain,
+			'path'       => $path,
+			'active'     => true,
+			'order'      => $max_order + 1,
+		);
+		$fresh_registry['languages'][ $blog_id ] = $entry;
+		if ( isset( $fresh_registry['groups'][ $site_group ] ) && '' === (string) $fresh_registry['groups'][ $site_group ]['default_locale'] ) {
+			$fresh_registry['groups'][ $site_group ]['default_locale'] = $locale;
+		}
+		$saved = sagnis_multilingual_save_managed_registry( $fresh_registry, false );
+		if ( is_wp_error( $saved ) ) {
+			return $saved;
+		}
+
+		sagnis_multilingual_clean_blog_cache_safe( $blog_id );
+		$url_cache = &sagnis_multilingual_url_cache_storage();
+		unset( $url_cache[ $blog_id ] );
+
+		return array(
+			'language'        => $entry,
+			'blog_id'         => $blog_id,
+			'pack_downloaded' => $pack_downloaded,
+			'warning'         => $warning,
+			'already_existed' => false,
+		);
+	} finally {
+		if ( is_string( $lock_token ) && '' !== $lock_token ) {
+			sagnis_multilingual_release_provisioning_lock( $lock_token );
+		}
+		if ( $user_switched && function_exists( 'wp_set_current_user' ) ) {
+			wp_set_current_user( $previous_user_id );
+		}
+		sagnis_multilingual_pop_extra_locales( $pushed_locales );
+	}
+}
+
+/**
+ * Toggles a language's registry `active` flag non-destructively.
+ *
+ * Never modifies `wp_blogs` status columns and never deletes posts/blogs. Blog 1 and
+ * the current group `default_locale` language cannot be deactivated.
+ *
+ * @param int  $blog_id      Language blog ID.
+ * @param bool $active       Desired active state.
+ * @param int  $actor_user_id Actor user ID (0 = current user).
+ * @return array|WP_Error Updated language entry or WP_Error.
+ */
+function sagnis_multilingual_set_language_active( $blog_id, $active, $actor_user_id = 0 ) {
+	$actor = sagnis_multilingual_resolve_network_actor( $actor_user_id );
+	if ( is_wp_error( $actor ) ) {
+		return $actor;
+	}
+	$blog_id  = (int) $blog_id;
+	$registry = sagnis_multilingual_get_registry();
+	if ( $blog_id < 1 || ! isset( $registry['languages'][ $blog_id ] ) ) {
+		return new WP_Error( 'sagnis_multilingual_unknown_language', 'The language is not registered on this network.' );
+	}
+
+	$entry = $registry['languages'][ $blog_id ];
+	if ( false === (bool) $active ) {
+		if ( 1 === $blog_id ) {
+			return new WP_Error( 'sagnis_multilingual_main_site_protected', 'The main site language cannot be deactivated.' );
+		}
+		$group_default = isset( $registry['groups'][ $entry['site_group'] ] ) ? (string) $registry['groups'][ $entry['site_group'] ]['default_locale'] : '';
+		if ( '' !== $group_default && $entry['locale'] === $group_default ) {
+			return new WP_Error( 'sagnis_multilingual_group_default_cannot_deactivate', 'Choose another default language for this site group before deactivating its default language.' );
+		}
+	}
+
+	$registry['languages'][ $blog_id ]['active'] = (bool) $active;
+	$saved = sagnis_multilingual_save_managed_registry( $registry, false );
+	if ( is_wp_error( $saved ) ) {
+		return $saved;
+	}
+	return $registry['languages'][ $blog_id ];
+}
+
+/**
+ * Sets a site group's default locale to an existing active language in that group.
+ *
+ * @param string $site_group   Site group slug.
+ * @param string $locale       Locale code (`''` maps to `en_US`).
+ * @param int    $actor_user_id Actor user ID (0 = current user).
+ * @return true|WP_Error True on success, WP_Error on failure.
+ */
+function sagnis_multilingual_set_group_default( $site_group, $locale, $actor_user_id = 0 ) {
+	$actor = sagnis_multilingual_resolve_network_actor( $actor_user_id );
+	if ( is_wp_error( $actor ) ) {
+		return $actor;
+	}
+	$site_group = is_string( $site_group ) ? $site_group : '';
+	$registry   = sagnis_multilingual_get_registry();
+	if ( '' === $site_group || ! isset( $registry['groups'][ $site_group ] ) ) {
+		return new WP_Error( 'sagnis_multilingual_unknown_group', 'The specified site group does not exist.' );
+	}
+	$norm_locale = sagnis_multilingual_normalize_provisioning_locale( $locale );
+	if ( is_wp_error( $norm_locale ) ) {
+		return $norm_locale;
+	}
+	$found = false;
+	foreach ( $registry['languages'] as $entry ) {
+		if ( isset( $entry['site_group'], $entry['locale'] ) && $entry['site_group'] === $site_group && $entry['locale'] === $norm_locale && ! empty( $entry['active'] ) ) {
+			$found = true;
+			break;
+		}
+	}
+	if ( ! $found ) {
+		return new WP_Error( 'sagnis_multilingual_invalid_group_default', 'Group default locale must match an active language in the same site group.' );
+	}
+
+	$registry['groups'][ $site_group ]['default_locale'] = $norm_locale;
+	$saved = sagnis_multilingual_save_managed_registry( $registry, false );
+	if ( is_wp_error( $saved ) ) {
+		return $saved;
+	}
+	return true;
+}
+
+/**
+ * Creates a site group container (may be empty with `default_locale => ''` until first language).
+ *
+ * Signature: `sagnis_multilingual_create_group( $label, $slug = '', $actor_user_id = 0 )`.
+ * When `$slug` is omitted it is derived from `$label` (lowercase `[a-z0-9_-]` hyphens, max 32).
+ *
+ * @param string $label        Human-readable group label (sanitized via `sanitize_text_field`).
+ * @param string $slug         Optional explicit group slug (`/^[a-z0-9][a-z0-9_-]{0,31}$/`).
+ * @param int    $actor_user_id Actor user ID (0 = current user).
+ * @return array|WP_Error `array( 'slug', 'label', 'default_locale', 'order' )` or WP_Error.
+ */
+function sagnis_multilingual_create_group( $label, $slug = '', $actor_user_id = 0 ) {
+	$actor = sagnis_multilingual_resolve_network_actor( $actor_user_id );
+	if ( is_wp_error( $actor ) ) {
+		return $actor;
+	}
+	$clean_label = is_string( $label ) ? ( function_exists( 'sanitize_text_field' ) ? sanitize_text_field( $label ) : trim( strip_tags( $label ) ) ) : '';
+	if ( '' === $clean_label ) {
+		return new WP_Error( 'sagnis_multilingual_invalid_group_label', 'Group label must not be empty.' );
+	}
+	if ( ! is_string( $slug ) ) {
+		return new WP_Error( 'sagnis_multilingual_invalid_group_slug', 'Group slug must be a string.' );
+	}
+	$slug = trim( $slug );
+	if ( '' === $slug ) {
+		$derived = strtolower( $clean_label );
+		$slug    = trim( preg_replace( '/[^a-z0-9_-]+/', '-', $derived ), '-' );
+		if ( '' === $slug ) {
+			$slug = 'group';
+		} elseif ( ! preg_match( '/^[a-z0-9]/', $slug ) ) {
+			$slug = 'group-' . $slug;
+		}
+		$slug = rtrim( substr( $slug, 0, 32 ), '-' );
+		if ( '' === $slug ) {
+			$slug = 'group';
+		}
+	}
+	if ( ! preg_match( '/^[a-z0-9][a-z0-9_-]{0,31}$/D', $slug ) ) {
+		return new WP_Error( 'sagnis_multilingual_invalid_group_slug', 'Group slug must match /^[a-z0-9][a-z0-9_-]{0,31}$/.' );
+	}
+
+	$registry = sagnis_multilingual_get_registry();
+	if ( isset( $registry['groups'][ $slug ] ) ) {
+		return new WP_Error( 'sagnis_multilingual_group_exists', 'A site group with that slug already exists.' );
+	}
+	$max_order = 0;
+	foreach ( $registry['groups'] as $group ) {
+		$max_order = max( $max_order, (int) $group['order'] );
+	}
+	$order = ( empty( $registry['groups'] ) ? 0 : $max_order + 1 );
+
+	$registry['groups'][ $slug ] = array(
+		'label'          => $clean_label,
+		'default_locale' => '',
+		'order'          => $order,
+	);
+	$registry['group_order'][]   = $slug;
+
+	$saved = sagnis_multilingual_save_managed_registry( $registry, false );
+	if ( is_wp_error( $saved ) ) {
+		return $saved;
+	}
+	return array(
+		'slug'           => $slug,
+		'label'          => $clean_label,
+		'default_locale' => '',
+		'order'          => $order,
+	);
+}
+
+/**
+ * Renames a site group label without changing its slug.
+ *
+ * @param string $site_group   Group slug.
+ * @param string $new_label    New group label.
+ * @param int    $actor_user_id Actor user ID (0 = current user).
+ * @return true|WP_Error True on success, WP_Error on failure.
+ */
+function sagnis_multilingual_rename_group( $site_group, $new_label, $actor_user_id = 0 ) {
+	$actor = sagnis_multilingual_resolve_network_actor( $actor_user_id );
+	if ( is_wp_error( $actor ) ) {
+		return $actor;
+	}
+	$site_group  = is_string( $site_group ) ? $site_group : '';
+	$clean_label = is_string( $new_label ) ? ( function_exists( 'sanitize_text_field' ) ? sanitize_text_field( $new_label ) : trim( strip_tags( $new_label ) ) ) : '';
+	if ( '' === $clean_label ) {
+		return new WP_Error( 'sagnis_multilingual_invalid_group_label', 'Group label must not be empty.' );
+	}
+	$registry = sagnis_multilingual_get_registry();
+	if ( '' === $site_group || ! isset( $registry['groups'][ $site_group ] ) ) {
+		return new WP_Error( 'sagnis_multilingual_unknown_group', 'The specified site group does not exist.' );
+	}
+	$registry['groups'][ $site_group ]['label'] = $clean_label;
+	$saved = sagnis_multilingual_save_managed_registry( $registry, false );
+	return is_wp_error( $saved ) ? $saved : true;
+}
+
+/**
+ * Reorders site groups (`group_order` permutation) and updates group order indices.
+ *
+ * @param string[] $ordered_slugs All existing group slugs exactly once.
+ * @param int      $actor_user_id Actor user ID (0 = current user).
+ * @return true|WP_Error True on success, WP_Error `sagnis_multilingual_invalid_group_order` on mismatch.
+ */
+function sagnis_multilingual_reorder_groups( array $ordered_slugs, $actor_user_id = 0 ) {
+	$actor = sagnis_multilingual_resolve_network_actor( $actor_user_id );
+	if ( is_wp_error( $actor ) ) {
+		return $actor;
+	}
+	$registry = sagnis_multilingual_get_registry();
+	$existing = array_map( 'strval', array_keys( $registry['groups'] ) );
+	$clean    = array();
+	foreach ( $ordered_slugs as $slug ) {
+		if ( ! is_string( $slug ) || '' === $slug ) {
+			return new WP_Error( 'sagnis_multilingual_invalid_group_order', 'Ordered group slugs must be non-empty strings.' );
+		}
+		$clean[] = $slug;
+	}
+	$sorted_a = $clean;
+	$sorted_b = $existing;
+	sort( $sorted_a, SORT_STRING );
+	sort( $sorted_b, SORT_STRING );
+	if ( count( $clean ) !== count( $existing ) || $sorted_a !== $sorted_b ) {
+		return new WP_Error( 'sagnis_multilingual_invalid_group_order', 'Group order must list every existing site group slug exactly once.' );
+	}
+
+	$registry['group_order'] = array_values( $clean );
+	foreach ( $clean as $position => $slug ) {
+		$registry['groups'][ $slug ]['order'] = $position;
+	}
+	$saved = sagnis_multilingual_save_managed_registry( $registry, false );
+	return is_wp_error( $saved ) ? $saved : true;
+}
+
+/**
+ * Reorders language entries within one site group (`order` = position).
+ *
+ * @param string $site_group       Group slug.
+ * @param int[]  $ordered_blog_ids All blog IDs currently in the group exactly once.
+ * @param int    $actor_user_id    Actor user ID (0 = current user).
+ * @return true|WP_Error True on success, WP_Error on mismatch.
+ */
+function sagnis_multilingual_reorder_languages( $site_group, array $ordered_blog_ids, $actor_user_id = 0 ) {
+	$actor = sagnis_multilingual_resolve_network_actor( $actor_user_id );
+	if ( is_wp_error( $actor ) ) {
+		return $actor;
+	}
+	$site_group = is_string( $site_group ) ? $site_group : '';
+	$registry   = sagnis_multilingual_get_registry();
+	if ( '' === $site_group || ! isset( $registry['groups'][ $site_group ] ) ) {
+		return new WP_Error( 'sagnis_multilingual_unknown_group', 'The specified site group does not exist.' );
+	}
+	$expected = array();
+	foreach ( $registry['languages'] as $entry ) {
+		if ( isset( $entry['site_group'] ) && $entry['site_group'] === $site_group ) {
+			$expected[] = (int) $entry['blog_id'];
+		}
+	}
+	$clean = array();
+	foreach ( $ordered_blog_ids as $bid ) {
+		if ( ( ! is_int( $bid ) && ! ( is_string( $bid ) && ctype_digit( $bid ) ) ) || (int) $bid < 1 ) {
+			return new WP_Error( 'sagnis_multilingual_invalid_language_order', 'Ordered language blog IDs must be positive integers.' );
+		}
+		$clean[] = (int) $bid;
+	}
+	$sa = $clean;
+	$sb = $expected;
+	sort( $sa, SORT_NUMERIC );
+	sort( $sb, SORT_NUMERIC );
+	if ( count( $clean ) !== count( $expected ) || $sa !== $sb ) {
+		return new WP_Error( 'sagnis_multilingual_invalid_language_order', 'Language order must list every blog ID in this site group exactly once.' );
+	}
+	foreach ( $clean as $position => $bid ) {
+		$registry['languages'][ $bid ]['order'] = $position;
+	}
+	$saved = sagnis_multilingual_save_managed_registry( $registry, false );
+	return is_wp_error( $saved ) ? $saved : true;
+}
+
+/**
+ * Deletes an empty non-default site group from the registry (never touches blogs).
+ *
+ * @param string $site_group   Group slug.
+ * @param int    $actor_user_id Actor user ID (0 = current user).
+ * @return true|WP_Error True on success, WP_Error on protected/non-empty/missing group.
+ */
+function sagnis_multilingual_delete_group( $site_group, $actor_user_id = 0 ) {
+	$actor = sagnis_multilingual_resolve_network_actor( $actor_user_id );
+	if ( is_wp_error( $actor ) ) {
+		return $actor;
+	}
+	$site_group = is_string( $site_group ) ? $site_group : '';
+	$registry   = sagnis_multilingual_get_registry();
+	if ( '' === $site_group || ! isset( $registry['groups'][ $site_group ] ) ) {
+		return new WP_Error( 'sagnis_multilingual_unknown_group', 'The specified site group does not exist.' );
+	}
+	if ( 'default' === $site_group ) {
+		return new WP_Error( 'sagnis_multilingual_default_group_protected', 'The default site group cannot be deleted.' );
+	}
+	foreach ( $registry['languages'] as $entry ) {
+		if ( isset( $entry['site_group'] ) && $entry['site_group'] === $site_group ) {
+			return new WP_Error( 'sagnis_multilingual_group_not_empty', 'Move or remove all languages in this site group before deleting it.' );
+		}
+	}
+	unset( $registry['groups'][ $site_group ] );
+	$new_group_order = array();
+	foreach ( $registry['group_order'] as $slug ) {
+		if ( $slug !== $site_group ) {
+			$new_group_order[] = $slug;
+		}
+	}
+	$registry['group_order'] = $new_group_order;
+	$saved = sagnis_multilingual_save_managed_registry( $registry, false );
+	return is_wp_error( $saved ) ? $saved : true;
+}
+
+/**
+ * Checks whether a blog has any rows in the shared translation links table.
+ *
+ * Uses suppressed SQL errors so a missing table or schema version < 1 counts as zero links.
+ *
+ * @param int $blog_id Blog ID to check.
+ * @return bool True when at least one link row references this blog.
+ */
+function sagnis_multilingual_language_has_links( $blog_id ) {
+	global $wpdb;
+	$blog_id = (int) $blog_id;
+	if ( $blog_id < 1 || ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_var' ) ) {
+		return false;
+	}
+	$table = sagnis_multilingual_links_table();
+	$prev  = method_exists( $wpdb, 'suppress_errors' ) ? $wpdb->suppress_errors( true ) : false;
+	try {
+		$wpdb->last_error = '';
+		$found = $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM {$table} WHERE blog_id = %d LIMIT 1", $blog_id ) );
+	} finally {
+		if ( method_exists( $wpdb, 'suppress_errors' ) ) {
+			$wpdb->suppress_errors( $prev );
+		}
+	}
+	if ( ! empty( $wpdb->last_error ) || null === $found || false === $found || '' === $found ) {
+		return false;
+	}
+	return true;
+}
+
+/**
+ * Moves an unlinked non-default language to another site group (optionally changing locale slug).
+ *
+ * Hard guards: never blog 1, never the current group's `default_locale` language (change group
+ * default first), never when the language has any translation links (unlink first), never when
+ * `(target_site_group, target_locale)` is occupied. `domain`/`path` topology stays unchanged.
+ *
+ * @param int    $blog_id           Language blog ID.
+ * @param string $target_site_group Target site group slug.
+ * @param string $target_locale     Target locale (`''` keeps current language locale).
+ * @param int    $actor_user_id     Actor user ID (0 = current user).
+ * @return array|bool|WP_Error Updated entry, `true` for identical-group/locale no-op, or WP_Error.
+ */
+function sagnis_multilingual_move_language_to_group( $blog_id, $target_site_group, $target_locale = '', $actor_user_id = 0 ) {
+	$actor = sagnis_multilingual_resolve_network_actor( $actor_user_id );
+	if ( is_wp_error( $actor ) ) {
+		return $actor;
+	}
+	$blog_id = (int) $blog_id;
+	if ( 1 === $blog_id ) {
+		return new WP_Error( 'sagnis_multilingual_main_site_protected', 'The main site language cannot be moved out of the default site group.' );
+	}
+	$target_site_group = is_string( $target_site_group ) ? $target_site_group : '';
+	$registry          = sagnis_multilingual_get_registry();
+	if ( '' === $target_site_group || ! isset( $registry['groups'][ $target_site_group ] ) ) {
+		return new WP_Error( 'sagnis_multilingual_unknown_group', 'The target site group does not exist.' );
+	}
+	if ( ! isset( $registry['languages'][ $blog_id ] ) ) {
+		return new WP_Error( 'sagnis_multilingual_unknown_language', 'The language is not registered on this network.' );
+	}
+	$entry       = $registry['languages'][ $blog_id ];
+	$raw_target  = ( '' === $target_locale || null === $target_locale ) ? $entry['locale'] : $target_locale;
+	$norm_target = sagnis_multilingual_normalize_provisioning_locale( $raw_target );
+	if ( is_wp_error( $norm_target ) ) {
+		return $norm_target;
+	}
+	if ( $entry['site_group'] === $target_site_group && $entry['locale'] === $norm_target ) {
+		return true;
+	}
+	foreach ( $registry['languages'] as $other ) {
+		if ( isset( $other['site_group'], $other['locale'] ) && $other['site_group'] === $target_site_group && $other['locale'] === $norm_target && (int) $other['blog_id'] !== $blog_id ) {
+			return new WP_Error( 'sagnis_multilingual_language_pair_exists', 'A language with that locale already exists in the target site group.' );
+		}
+	}
+	$current_default = isset( $registry['groups'][ $entry['site_group'] ] ) ? (string) $registry['groups'][ $entry['site_group'] ]['default_locale'] : '';
+	if ( '' !== $current_default && $entry['locale'] === $current_default ) {
+		return new WP_Error( 'sagnis_multilingual_group_default_cannot_move', 'Change the site group default language before moving this language to another group.' );
+	}
+	if ( sagnis_multilingual_language_has_links( $blog_id ) ) {
+		return new WP_Error( 'sagnis_multilingual_linked_language_cannot_move', 'This language has linked translations. Unlink them before moving the language to another site group.' );
+	}
+
+	$max_order = -1;
+	foreach ( $registry['languages'] as $other ) {
+		if ( isset( $other['site_group'] ) && $other['site_group'] === $target_site_group ) {
+			$max_order = max( $max_order, (int) $other['order'] );
+		}
+	}
+	$registry['languages'][ $blog_id ]['site_group'] = $target_site_group;
+	$registry['languages'][ $blog_id ]['locale']     = $norm_target;
+	$registry['languages'][ $blog_id ]['order']      = $max_order + 1;
+	if ( '' === $registry['groups'][ $target_site_group ]['default_locale'] ) {
+		$registry['groups'][ $target_site_group ]['default_locale'] = $norm_target;
+	}
+
+	$saved = sagnis_multilingual_save_managed_registry( $registry, false );
+	if ( is_wp_error( $saved ) ) {
+		return $saved;
+	}
+	return $registry['languages'][ $blog_id ];
+}
+
+/**
+ * Dedicated domain-edit action for an existing language (`wp_blogs.domain` + `home`/`siteurl` + registry).
+ *
+ * Keeps topology and `path` unchanged; refuses collisions via `domain_exists()` and registry.
+ *
+ * @param int    $blog_id       Language blog ID.
+ * @param string $domain        New lowercase host (ASCII/punycode, no scheme/path).
+ * @param int    $actor_user_id Actor user ID (0 = current user).
+ * @return array|WP_Error Updated language entry or WP_Error.
+ */
+function sagnis_multilingual_update_language_domain( $blog_id, $domain, $actor_user_id = 0 ) {
+	$actor = sagnis_multilingual_resolve_network_actor( $actor_user_id );
+	if ( is_wp_error( $actor ) ) {
+		return $actor;
+	}
+	$blog_id  = (int) $blog_id;
+	$registry = sagnis_multilingual_get_registry();
+	if ( $blog_id < 1 || ! isset( $registry['languages'][ $blog_id ] ) ) {
+		return new WP_Error( 'sagnis_multilingual_unknown_language', 'The language is not registered on this network.' );
+	}
+	$validated = sagnis_multilingual_validate_host( $domain, array( 'allow_ip' => false, 'allow_local' => false, 'allow_port' => false ) );
+	if ( is_wp_error( $validated ) ) {
+		return $validated;
+	}
+	$entry  = $registry['languages'][ $blog_id ];
+	$path   = (string) $entry['path'];
+	if ( strtolower( $validated ) === strtolower( (string) $entry['domain'] ) ) {
+		return $entry;
+	}
+
+	$network_id = function_exists( 'get_current_network_id' ) ? (int) get_current_network_id() : 1;
+	if ( function_exists( 'domain_exists' ) && domain_exists( $validated, $path, $network_id ) ) {
+		return new WP_Error( 'sagnis_multilingual_path_collision', 'That domain and path are already registered in wp_blogs.' );
+	}
+	foreach ( $registry['languages'] as $bid => $other ) {
+		if ( (int) $bid !== $blog_id && isset( $other['domain'], $other['path'] ) && strtolower( (string) $other['domain'] ) === strtolower( $validated ) && (string) $other['path'] === $path ) {
+			return new WP_Error( 'sagnis_multilingual_path_collision', 'That domain and path are already assigned to another language.' );
+		}
+	}
+	if ( ! function_exists( 'wp_update_site' ) ) {
+		return new WP_Error( 'sagnis_multilingual_site_update_unavailable', 'WordPress site update API is unavailable.' );
+	}
+
+	$old_home = function_exists( 'get_blog_option' ) ? (string) get_blog_option( $blog_id, 'home', '' ) : '';
+	$scheme   = ( 0 === stripos( $old_home, 'https://' ) ) ? 'https' : sagnis_multilingual_get_network_home_scheme();
+	$updated  = wp_update_site( $blog_id, array( 'domain' => $validated, 'path' => $path ) );
+	if ( is_wp_error( $updated ) ) {
+		return $updated;
+	}
+	if ( false === $updated ) {
+		return new WP_Error( 'sagnis_multilingual_site_update_failed', 'WordPress could not update the language site domain.' );
+	}
+
+	$url = sagnis_multilingual_build_home_url( $scheme, $validated, $path );
+	if ( function_exists( 'switch_to_blog' ) && function_exists( 'restore_current_blog' ) ) {
+		try {
+			switch_to_blog( $blog_id );
+			update_option( 'home', $url );
+			update_option( 'siteurl', $url );
+		} finally {
+			restore_current_blog();
+		}
+	}
+
+	$registry['languages'][ $blog_id ]['domain'] = $validated;
+	$saved = sagnis_multilingual_save_managed_registry( $registry, false );
+	if ( is_wp_error( $saved ) ) {
+		return $saved;
+	}
+	sagnis_multilingual_clean_blog_cache_safe( $blog_id );
+	$url_cache = &sagnis_multilingual_url_cache_storage();
+	unset( $url_cache[ $blog_id ] );
+	return $registry['languages'][ $blog_id ];
+}
+
+/**
+ * Verifies that a language blog's actual `WPLANG` option matches its registry `locale`.
+ *
+ * Read-only: never rewrites options. Admin UI (#336) pairs this with `resync_language_wplang`.
+ *
+ * @param int|null $blog_id Blog ID (default current blog ID).
+ * @return array|WP_Error `array( 'blog_id', 'registry_locale', 'site_wplang', 'raw_wplang', 'consistent' )` or WP_Error.
+ */
+function sagnis_multilingual_verify_wplang_consistency( $blog_id = null ) {
+	if ( null === $blog_id ) {
+		$blog_id = function_exists( 'get_current_blog_id' ) ? (int) get_current_blog_id() : 1;
+	}
+	$blog_id = (int) $blog_id;
+	$entry   = sagnis_multilingual_get_language_by_blog( $blog_id );
+	if ( ! is_array( $entry ) ) {
+		return new WP_Error( 'sagnis_multilingual_unknown_language', 'The blog is not registered as a language on this network.' );
+	}
+
+	$raw = '';
+	if ( function_exists( 'get_blog_option' ) ) {
+		$val = get_blog_option( $blog_id, 'WPLANG', '' );
+		$raw = is_string( $val ) ? $val : '';
+	} elseif ( function_exists( 'switch_to_blog' ) && function_exists( 'restore_current_blog' ) ) {
+		try {
+			switch_to_blog( $blog_id );
+			$val = get_option( 'WPLANG', '' );
+			$raw = is_string( $val ) ? $val : '';
+		} finally {
+			restore_current_blog();
+		}
+	}
+	$site_locale = trim( $raw );
+	if ( '' === $site_locale ) {
+		$site_locale = 'en_US';
+	}
+
+	return array(
+		'blog_id'         => $blog_id,
+		'registry_locale' => (string) $entry['locale'],
+		'site_wplang'     => $site_locale,
+		'raw_wplang'      => $raw,
+		'consistent'      => ( $site_locale === (string) $entry['locale'] ),
+	);
+}
+
+/**
+ * Resyncs a language blog's `WPLANG` option to its registry locale (admin one-click action).
+ *
+ * Maps `en_US` -> `''` and updates ONLY the target blog option; never touches user `locale` meta.
+ *
+ * @param int $blog_id       Language blog ID.
+ * @param int $actor_user_id Actor user ID (0 = current user).
+ * @return true|WP_Error True on success, WP_Error on failure.
+ */
+function sagnis_multilingual_resync_language_wplang( $blog_id, $actor_user_id = 0 ) {
+	$actor = sagnis_multilingual_resolve_network_actor( $actor_user_id );
+	if ( is_wp_error( $actor ) ) {
+		return $actor;
+	}
+	$blog_id = (int) $blog_id;
+	$entry   = sagnis_multilingual_get_language_by_blog( $blog_id );
+	if ( ! is_array( $entry ) ) {
+		return new WP_Error( 'sagnis_multilingual_unknown_language', 'The language is not registered on this network.' );
+	}
+	if ( ! function_exists( 'switch_to_blog' ) || ! function_exists( 'restore_current_blog' ) ) {
+		return new WP_Error( 'sagnis_multilingual_blog_switch_unavailable', 'Blog context switching is unavailable.' );
+	}
+	$wplang          = ( 'en_US' === $entry['locale'] ) ? '' : (string) $entry['locale'];
+	$wp_locale_scope = sagnis_multilingual_push_wplang_locale( (string) $entry['locale'] );
+	try {
+		switch_to_blog( $blog_id );
+		update_option( 'WPLANG', $wplang );
+	} finally {
+		restore_current_blog();
+		sagnis_multilingual_pop_wplang_locale( $wp_locale_scope );
+	}
+	sagnis_multilingual_clean_blog_cache_safe( $blog_id );
+	return true;
+}
+
+/**
+ * Pure SSRF IP check: every IP in a non-empty list must be public (neither private nor reserved).
+ *
+ * @param mixed $ips List of IPv4/IPv6 address strings.
+ * @return bool True only when list is non-empty and all entries are valid public IPs.
+ */
+function sagnis_multilingual_ips_are_public( $ips ) {
+	if ( ! is_array( $ips ) || empty( $ips ) ) {
+		return false;
+	}
+	foreach ( $ips as $ip ) {
+		if ( ! is_string( $ip ) || '' === $ip || false === filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/**
+ * Resolves public-probe candidate IPs for a hostname (A and AAAA records, best-effort).
+ *
+ * @param string $host Validated hostname (no scheme or port).
+ * @return string[] Resolved IP addresses (possibly empty on DNS failure).
+ */
+function sagnis_multilingual_resolve_probe_ips( $host ) {
+	$ips = array();
+	if ( false !== filter_var( $host, FILTER_VALIDATE_IP ) ) {
+		$ips[] = $host;
+	} else {
+		if ( function_exists( 'gethostbynamel' ) ) {
+			$a = @gethostbynamel( $host );
+			if ( is_array( $a ) ) {
+				$ips = array_merge( $ips, $a );
+			}
+		}
+		if ( function_exists( 'dns_get_record' ) && defined( 'DNS_AAAA' ) ) {
+			$aaaa = @dns_get_record( $host, DNS_AAAA );
+			if ( is_array( $aaaa ) ) {
+				foreach ( $aaaa as $record ) {
+					if ( is_array( $record ) && isset( $record['ipv6'] ) && is_string( $record['ipv6'] ) ) {
+						$ips[] = $record['ipv6'];
+					}
+				}
+			}
+		}
+	}
+	$ips = array_values( array_unique( $ips ) );
+	/**
+	 * Filters resolved IPs for the admin reachability probe precheck (diagnostic/testing override).
+	 *
+	 * All resulting IPs are still strictly verified as public via `sagnis_multilingual_ips_are_public`.
+	 *
+	 * @param string[] $ips  Resolved IP addresses.
+	 * @param string   $host Hostname being resolved.
+	 */
+	$filtered = apply_filters( 'sagnis.multilingual_probe_resolved_ips', $ips, $host );
+	return is_array( $filtered ) ? array_values( array_unique( array_map( 'strval', $filtered ) ) ) : $ips;
+}
+
+/**
+ * Validates that a probe target host is public-safe (not IP literal, localhost, .local, .internal, private DNS).
+ *
+ * @param mixed $host Hostname extracted from target URL (without port).
+ * @return true|WP_Error True when safe for HTTP probe, WP_Error before any HTTP request on failure.
+ */
+function sagnis_multilingual_assert_public_probe_host( $host ) {
+	$validated = sagnis_multilingual_validate_host( $host, array( 'allow_ip' => false, 'allow_local' => false, 'allow_port' => false ) );
+	if ( is_wp_error( $validated ) ) {
+		return new WP_Error( 'sagnis_multilingual_reachability_host_blocked', 'Reachability check target host is not a public domain name.' );
+	}
+	$ips = sagnis_multilingual_resolve_probe_ips( $validated );
+	if ( empty( $ips ) ) {
+		return new WP_Error( 'sagnis_multilingual_reachability_dns_failed', 'Reachability check host could not be resolved via DNS.' );
+	}
+	if ( ! sagnis_multilingual_ips_are_public( $ips ) ) {
+		return new WP_Error( 'sagnis_multilingual_reachability_private_ip', 'Reachability check target resolved to a private or reserved IP address.' );
+	}
+	return true;
+}
+
+/**
+ * Optional, admin-only, non-blocking HTTP reachability probe for a language URL.
+ *
+ * Never writes registry/options and never changes `active`. SSRF-hardened: strict host
+ * validation, public-only DNS resolution, `redirection => 0`, `wp_safe_remote_get`.
+ * Returns a diagnostic array (with `http_code` and `ok`/`reachable`) for HTTP responses
+ * and transport failures; `WP_Error` only for pre-request permission/URL/SSRF blocks.
+ *
+ * @param int $blog_id       Language blog ID.
+ * @param int $actor_user_id Actor user ID (0 = current user).
+ * @return array|WP_Error Diagnostic result array or WP_Error for pre-request blocks.
+ */
+function sagnis_multilingual_check_language_reachability( $blog_id, $actor_user_id = 0 ) {
+	$actor = sagnis_multilingual_resolve_network_actor( $actor_user_id );
+	if ( is_wp_error( $actor ) ) {
+		return $actor;
+	}
+	$blog_id = (int) $blog_id;
+	$entry   = sagnis_multilingual_get_language_by_blog( $blog_id );
+	if ( ! is_array( $entry ) ) {
+		return new WP_Error( 'sagnis_multilingual_unknown_language', 'The language is not registered on this network.' );
+	}
+	$url = sagnis_multilingual_get_blog_home_url( $blog_id, '/' );
+	if ( '' === $url ) {
+		$scheme = sagnis_multilingual_get_network_home_scheme();
+		$url    = sagnis_multilingual_build_home_url( $scheme, (string) $entry['domain'], (string) $entry['path'] );
+	}
+	$host = function_exists( 'wp_parse_url' ) ? wp_parse_url( $url, PHP_URL_HOST ) : parse_url( $url, PHP_URL_HOST );
+	if ( ! is_string( $host ) || '' === $host ) {
+		return new WP_Error( 'sagnis_multilingual_reachability_invalid_url', 'Language home URL has no valid host.' );
+	}
+
+	$safe = sagnis_multilingual_assert_public_probe_host( $host );
+	if ( is_wp_error( $safe ) ) {
+		return $safe;
+	}
+
+	$loopback_note = 'Loopback or DNS reachability from this server may differ from public visitors (proxies, CDN, firewalls).';
+	$response      = wp_safe_remote_get(
+		$url,
+		array(
+			'timeout'     => 8,
+			'redirection' => 0,
+			'blocking'    => true,
+			'sslverify'   => true,
+		)
+	);
+	if ( is_wp_error( $response ) ) {
+		return array(
+			'url'       => $url,
+			'ok'        => false,
+			'reachable' => false,
+			'http_code' => 0,
+			'message'   => 'Reachability request failed: ' . $response->get_error_message(),
+			'warning'   => $loopback_note,
+		);
+	}
+	$code = 0;
+	if ( function_exists( 'wp_remote_retrieve_response_code' ) ) {
+		$code = (int) wp_remote_retrieve_response_code( $response );
+	} elseif ( is_array( $response ) && isset( $response['response']['code'] ) ) {
+		$code = (int) $response['response']['code'];
+	}
+	$ok = ( $code >= 200 && $code < 400 );
+
+	return array(
+		'url'       => $url,
+		'ok'        => $ok,
+		'reachable' => $ok,
+		'http_code' => $code,
+		'message'   => $ok ? sprintf( 'Language URL responded with HTTP %d.', $code ) : sprintf( 'Language URL responded with HTTP %d (not in the 200-399 range).', $code ),
+		'warning'   => $loopback_note,
+	);
+}
+
 if ( function_exists( 'add_filter' ) ) {
 	add_filter( 'allowed_redirect_hosts', 'sagnis_multilingual_filter_allowed_redirect_hosts', 20, 1 );
+	add_filter( 'sagnis.multilingual_allowed_locales', 'sagnis_multilingual_filter_management_allowed_locales', 10, 1 );
+	add_filter( 'get_available_languages', 'sagnis_multilingual_filter_wplang_available_languages', 10, 1 );
 }

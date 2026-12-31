@@ -1979,6 +1979,904 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--mode=' ) ) {
 	exit( 0 );
 }
 
+if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--prov-mode=' ) ) {
+	$prov_mode = substr( $argv[1], 12 );
+
+	define( 'ABSPATH', $root . '/src/' );
+
+	$GLOBALS['t335c_assertions']          = 0;
+	$GLOBALS['hooks']                     = array();
+	$GLOBALS['site_options']              = array();
+	$GLOBALS['network_options']           = array();
+	$GLOBALS['update_site_option_calls']  = 0;
+	$GLOBALS['available_languages']       = array( 'de_DE' );
+	$GLOBALS['current_blog_id']           = 1;
+	$GLOBALS['current_user_id']           = 1;
+	$GLOBALS['blog_stack']                = array();
+	$GLOBALS['blog_options']              = array( 1 => array( 'WPLANG' => '', 'home' => 'http://example.com', 'siteurl' => 'http://example.com', 'blogname' => 'Main Network', 'template' => 'mytheme', 'stylesheet' => 'mytheme' ) );
+	$GLOBALS['wp_blogs']                  = array();
+	$GLOBALS['next_blog_id']              = 1;
+	$GLOBALS['user_caps']                 = array( 1 => array( 'manage_network' => true, 'install_languages' => true ) );
+	$GLOBALS['user_meta']                 = array( 1 => array( 'locale' => 'lt_LT' ) );
+	$GLOBALS['wpmu_create_blog_calls']    = 0;
+	$GLOBALS['wpmu_create_blog_args']     = array();
+	$GLOBALS['wp_update_site_calls']      = array();
+	$GLOBALS['pack_download_mode']        = 'success';
+	$GLOBALS['pack_download_calls']       = array();
+	$GLOBALS['can_install_pack']          = true;
+	$GLOBALS['is_ssl_flag']               = false;
+	$GLOBALS['flush_rewrite_calls']       = 0;
+	$GLOBALS['clean_blog_cache_calls']    = array();
+	$GLOBALS['deleted_posts_log']         = array();
+	$GLOBALS['http_get_calls']            = array();
+	$GLOBALS['http_get_response']         = array( 'response' => array( 'code' => 200 ) );
+	$GLOBALS['dbdelta_calls']             = array();
+	$GLOBALS['dbdelta_fail']              = false;
+	$GLOBALS['network_domain']            = 'example.com';
+
+	class WP_Error {
+		private $code;
+		private $message;
+		public function __construct( $code = '', $message = '' ) {
+			$this->code    = $code;
+			$this->message = $message;
+		}
+		public function get_error_code() { return $this->code; }
+		public function get_error_message() { return $this->message; }
+	}
+	function is_wp_error( $thing ) { return $thing instanceof WP_Error; }
+	function t335c_check( $cond, $message ) {
+		++$GLOBALS['t335c_assertions'];
+		if ( ! $cond ) {
+			fwrite( STDERR, "FAIL [{$_SERVER['argv'][1]}]: {$message}\n" );
+			exit( 1 );
+		}
+	}
+	function absint( $n ) { return abs( (int) $n ); }
+	function sanitize_text_field( $s ) { return trim( strip_tags( (string) $s ) ); }
+	function trailingslashit( $s ) { return rtrim( (string) $s, '/' ) . '/'; }
+	function untrailingslashit( $s ) { return rtrim( (string) $s, '/' ); }
+	function wp_parse_args( $args, $defaults = array() ) { return array_merge( $defaults, is_array( $args ) ? $args : array() ); }
+	function wp_parse_url( $url, $component = -1 ) { return -1 === $component ? parse_url( $url ) : parse_url( $url, $component ); }
+	function add_filter( $tag, $cb, $priority = 10, $accepted_args = 1 ) {
+		$GLOBALS['hooks'][ $tag ][ $priority ][] = array( $cb, $accepted_args );
+		return true;
+	}
+	function add_action( $tag, $cb, $priority = 10, $accepted_args = 1 ) { return add_filter( $tag, $cb, $priority, $accepted_args ); }
+	function remove_filter( $tag, $cb, $priority = 10 ) {
+		if ( empty( $GLOBALS['hooks'][ $tag ][ $priority ] ) ) return false;
+		foreach ( $GLOBALS['hooks'][ $tag ][ $priority ] as $idx => $item ) {
+			if ( $item[0] === $cb ) unset( $GLOBALS['hooks'][ $tag ][ $priority ][ $idx ] );
+		}
+		$GLOBALS['hooks'][ $tag ][ $priority ] = array_values( $GLOBALS['hooks'][ $tag ][ $priority ] );
+		return true;
+	}
+	function apply_filters( $tag, $value, ...$extra ) {
+		if ( empty( $GLOBALS['hooks'][ $tag ] ) ) return $value;
+		$levels = $GLOBALS['hooks'][ $tag ];
+		ksort( $levels );
+		foreach ( $levels as $callbacks ) {
+			foreach ( $callbacks as $item ) {
+				$value = call_user_func_array( $item[0], array_slice( array_merge( array( $value ), $extra ), 0, $item[1] ) );
+			}
+		}
+		return $value;
+	}
+	function do_action( $tag, ...$args ) {
+		if ( empty( $GLOBALS['hooks'][ $tag ] ) ) return;
+		$levels = $GLOBALS['hooks'][ $tag ];
+		ksort( $levels );
+		foreach ( $levels as $callbacks ) {
+			foreach ( $callbacks as $item ) {
+				call_user_func_array( $item[0], array_slice( $args, 0, $item[1] ) );
+			}
+		}
+	}
+	function get_available_languages() { return apply_filters( 'get_available_languages', $GLOBALS['available_languages'] ); }
+	class T335C_User_Stub {
+		public $ID;
+		public function __construct( $id ) { $this->ID = (int) $id; }
+		public function exists() { return $this->ID > 0 && $this->ID < 90000; }
+	}
+	function get_userdata( $id ) { return ( (int) $id >= 90000 || (int) $id < 1 ) ? false : new T335C_User_Stub( (int) $id ); }
+	function get_site_option( $key, $default = false ) { return array_key_exists( $key, $GLOBALS['site_options'] ) ? $GLOBALS['site_options'][ $key ] : $default; }
+	function update_site_option( $key, $value ) { ++$GLOBALS['update_site_option_calls']; $GLOBALS['site_options'][ $key ] = $value; return true; }
+	function get_current_network_id() { return 1; }
+	function add_network_option( $network_id, $key, $value ) {
+		$store_key = (int) $network_id . ':' . $key;
+		if ( array_key_exists( $store_key, $GLOBALS['network_options'] ) ) return false;
+		$GLOBALS['network_options'][ $store_key ] = $value;
+		return true;
+	}
+	function get_network_option( $network_id, $key, $default = false ) {
+		$store_key = (int) $network_id . ':' . $key;
+		return array_key_exists( $store_key, $GLOBALS['network_options'] ) ? $GLOBALS['network_options'][ $store_key ] : $default;
+	}
+	function delete_network_option( $network_id, $key ) {
+		unset( $GLOBALS['network_options'][ (int) $network_id . ':' . $key ] );
+		return true;
+	}
+	function get_network() { return (object) array( 'domain' => $GLOBALS['network_domain'], 'path' => '/', 'id' => 1 ); }
+	function get_current_blog_id() { return (int) $GLOBALS['current_blog_id']; }
+	function get_current_user_id() { return (int) $GLOBALS['current_user_id']; }
+	function wp_set_current_user( $id ) { $GLOBALS['current_user_id'] = (int) $id; return (object) array( 'ID' => (int) $id ); }
+	function user_can( $user_id, $cap ) { return ! empty( $GLOBALS['user_caps'][ (int) $user_id ][ $cap ] ); }
+	function is_super_admin( $user_id ) { return ! empty( $GLOBALS['super_admin_ids'][ (int) $user_id ] ); }
+	function is_ssl() { return (bool) $GLOBALS['is_ssl_flag']; }
+	function get_blog_option( $id, $option, $default = false ) {
+		$id = (int) $id;
+		return isset( $GLOBALS['blog_options'][ $id ] ) && array_key_exists( $option, $GLOBALS['blog_options'][ $id ] ) ? $GLOBALS['blog_options'][ $id ][ $option ] : $default;
+	}
+	function get_option( $option, $default = false ) { return get_blog_option( $GLOBALS['current_blog_id'], $option, $default ); }
+	function update_option( $option, $value ) {
+		// Mirror core sanitize_option('WPLANG') fallback to current stored value when not in get_available_languages().
+		if ( 'WPLANG' === $option && '' !== $value && ! in_array( $value, get_available_languages(), true ) ) {
+			$value = $GLOBALS['blog_options'][ $GLOBALS['current_blog_id'] ][ $option ] ?? false;
+		}
+		$GLOBALS['blog_options'][ $GLOBALS['current_blog_id'] ][ $option ] = $value;
+		return true;
+	}
+	function switch_to_blog( $blog_id ) {
+		$GLOBALS['blog_stack'][]    = $GLOBALS['current_blog_id'];
+		$GLOBALS['current_blog_id'] = (int) $blog_id;
+		return true;
+	}
+	function restore_current_blog() {
+		if ( empty( $GLOBALS['blog_stack'] ) ) return false;
+		$GLOBALS['current_blog_id'] = (int) array_pop( $GLOBALS['blog_stack'] );
+		return true;
+	}
+	function flush_rewrite_rules( $hard = true ) { unset( $hard ); ++$GLOBALS['flush_rewrite_calls']; return true; }
+	function get_home_url( $blog_id = null, $path = '' ) {
+		$blog_id = null === $blog_id ? (int) $GLOBALS['current_blog_id'] : (int) $blog_id;
+		$home    = isset( $GLOBALS['blog_options'][ $blog_id ]['home'] ) ? (string) $GLOBALS['blog_options'][ $blog_id ]['home'] : '';
+		if ( '' === $home || '' === $path ) return $home;
+		return '/' === $path ? untrailingslashit( $home ) . '/' : untrailingslashit( $home ) . trailingslashit( $path );
+	}
+	function get_permalink( $post_id ) {
+		$blog_id = get_current_blog_id();
+		return ( $GLOBALS['blog_options'][ $blog_id ]['home'] ?? 'http://example.com' ) . '/?p=' . (int) $post_id;
+	}
+	function clean_blog_cache( $blog ) {
+		$bid = is_object( $blog ) && isset( $blog->blog_id ) ? (int) $blog->blog_id : (int) $blog;
+		$GLOBALS['clean_blog_cache_calls'][] = $bid;
+	}
+	function wp_generate_uuid4() {
+		$hex = bin2hex( random_bytes( 16 ) );
+		return substr( $hex, 0, 8 ) . '-' . substr( $hex, 8, 4 ) . '-' . substr( $hex, 12, 4 ) . '-' . substr( $hex, 16, 4 ) . '-' . substr( $hex, 20, 12 );
+	}
+	function domain_exists( $domain, $path, $network_id = 1 ) {
+		$path = trailingslashit( $path );
+		foreach ( $GLOBALS['wp_blogs'] as $row ) {
+			if ( strtolower( (string) $row->domain ) === strtolower( (string) $domain ) && $row->path === $path ) {
+				return apply_filters( 'domain_exists', (int) $row->blog_id, $domain, $path, $network_id );
+			}
+		}
+		return apply_filters( 'domain_exists', null, $domain, $path, $network_id );
+	}
+	function get_site( $blog_id ) {
+		if ( is_object( $blog_id ) ) return $blog_id;
+		$blog_id = (int) $blog_id;
+		return isset( $GLOBALS['wp_blogs'][ $blog_id ] ) ? $GLOBALS['wp_blogs'][ $blog_id ] : null;
+	}
+	function wp_update_site( $site_id, $data ) {
+		$site_id = (int) $site_id;
+		$GLOBALS['wp_update_site_calls'][] = array( $site_id, $data );
+		if ( ! isset( $GLOBALS['wp_blogs'][ $site_id ] ) ) return new WP_Error( 'site_not_exist', 'Site does not exist.' );
+		foreach ( array( 'domain', 'path', 'public' ) as $field ) {
+			if ( array_key_exists( $field, $data ) ) $GLOBALS['wp_blogs'][ $site_id ]->$field = $data[ $field ];
+		}
+		return $site_id;
+	}
+	function wp_download_language_pack( $locale ) {
+		$GLOBALS['pack_download_calls'][] = $locale;
+		if ( 'fail' === $GLOBALS['pack_download_mode'] ) {
+			return new WP_Error( 'download_failed', 'Simulated pack download error.' );
+		}
+		if ( 'false' === $GLOBALS['pack_download_mode'] ) {
+			return false;
+		}
+		if ( ! in_array( $locale, $GLOBALS['available_languages'], true ) ) {
+			$GLOBALS['available_languages'][] = $locale;
+		}
+		return $locale;
+	}
+	function wp_can_install_language_pack() { return (bool) $GLOBALS['can_install_pack']; }
+	function wp_delete_post( $post_id, $force = false ) {
+		unset( $force );
+		global $wpdb;
+		$post_id = (int) $post_id;
+		$table   = $wpdb->get_blog_prefix( get_current_blog_id() ) . 'posts';
+		$wpdb->pdo->exec( "DELETE FROM {$table} WHERE ID = {$post_id}" );
+		$ctable = $wpdb->get_blog_prefix( get_current_blog_id() ) . 'comments';
+		$wpdb->pdo->exec( "DELETE FROM {$ctable} WHERE comment_post_ID = {$post_id}" );
+		$GLOBALS['deleted_posts_log'][] = array( get_current_blog_id(), $post_id );
+		return true;
+	}
+	function wp_safe_remote_get( $url, $args = array() ) {
+		$GLOBALS['http_get_calls'][] = array( $url, $args );
+		return $GLOBALS['http_get_response'];
+	}
+	function wp_remote_retrieve_response_code( $response ) { return is_array( $response ) && isset( $response['response']['code'] ) ? (int) $response['response']['code'] : 0; }
+
+	class T335C_SQLite_WPDB {
+		public $base_prefix = 'sagnis_';
+		public $last_error = '';
+		public $pdo;
+		public $suppress_errors_flag = true;
+		public function __construct() {
+			$this->pdo = new PDO( 'sqlite::memory:', null, null, array( PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION ) );
+		}
+		public function get_blog_prefix( $blog_id ) {
+			$blog_id = (int) $blog_id;
+			if ( 1 === $blog_id ) return $this->base_prefix;
+			return $this->base_prefix . str_pad( (string) $blog_id, 5, '0', STR_PAD_LEFT ) . '_';
+		}
+		public function get_charset_collate() { return ''; }
+		public function suppress_errors( $s = true ) { $prev = $this->suppress_errors_flag; $this->suppress_errors_flag = (bool) $s; return $prev; }
+		public function prepare( $query, ...$args ) {
+			if ( 1 === count( $args ) && is_array( $args[0] ) ) $args = array_values( $args[0] );
+			$idx = 0;
+			$self = $this;
+			return preg_replace_callback( '/%[ds%]/', static function ( $m ) use ( &$idx, $args, $self ) {
+				if ( '%%' === $m[0] ) return '%';
+				$val = $args[ $idx ] ?? null;
+				++$idx;
+				return '%d' === $m[0] ? (string) (int) $val : $self->pdo->quote( (string) $val );
+			}, $query );
+		}
+		public function query( $sql ) {
+			$this->last_error = '';
+			try { return $this->pdo->exec( $sql ); } catch ( PDOException $e ) { $this->last_error = $e->getMessage(); return false; }
+		}
+		public function get_results( $sql ) {
+			$this->last_error = '';
+			try { $stmt = $this->pdo->query( $sql ); return $stmt ? $stmt->fetchAll( PDO::FETCH_OBJ ) : array(); }
+			catch ( PDOException $e ) { $this->last_error = $e->getMessage(); return array(); }
+		}
+		public function get_row( $sql ) {
+			$this->last_error = '';
+			try { $stmt = $this->pdo->query( $sql ); $r = $stmt ? $stmt->fetch( PDO::FETCH_OBJ ) : false; return false !== $r ? $r : null; }
+			catch ( PDOException $e ) { $this->last_error = $e->getMessage(); return null; }
+		}
+		private function normalize_sql( $sql ) {
+			if ( preg_match( "/^SHOW TABLES LIKE '([^']*)'$/i", trim( (string) $sql ), $m ) ) {
+				return "SELECT name FROM sqlite_master WHERE type = 'table' AND name = " . $this->pdo->quote( $m[1] );
+			}
+			return $sql;
+		}
+		public function get_var( $sql ) {
+			$this->last_error = '';
+			$sql = $this->normalize_sql( $sql );
+			try { $stmt = $this->pdo->query( $sql ); $v = $stmt ? $stmt->fetchColumn() : false; return false !== $v ? $v : null; }
+			catch ( PDOException $e ) { $this->last_error = $e->getMessage(); return null; }
+		}
+		public function insert( $table, $data ) {
+			$cols = array_keys( $data );
+			$vals = array_map( function ( $v ) { return is_int( $v ) ? (string) $v : $this->pdo->quote( (string) $v ); }, array_values( $data ) );
+			return $this->query( "INSERT INTO {$table} (" . implode( ', ', $cols ) . ') VALUES (' . implode( ', ', $vals ) . ')' );
+		}
+	}
+	function dbDelta( $queries, $execute = true ) {
+		unset( $execute );
+		$GLOBALS['dbdelta_calls'][] = $queries;
+		global $wpdb;
+		if ( $GLOBALS['dbdelta_fail'] ) { $wpdb->last_error = 'Simulated dbDelta failure'; return array(); }
+		$t = $wpdb->base_prefix . 'translation_links';
+		$wpdb->pdo->exec( "CREATE TABLE IF NOT EXISTS {$t} (id INTEGER PRIMARY KEY AUTOINCREMENT, group_uuid TEXT NOT NULL, site_group TEXT NOT NULL, blog_id INTEGER NOT NULL, post_id INTEGER NOT NULL, post_type TEXT NOT NULL, link_mode TEXT NOT NULL DEFAULT 'manual', source_blog_id INTEGER DEFAULT NULL, source_post_id INTEGER DEFAULT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)" );
+		return array( $t => 'Created' );
+	}
+	function wpmu_create_blog( $domain, $path, $title, $user_id, $options = array(), $network_id = 1 ) {
+		++$GLOBALS['wpmu_create_blog_calls'];
+		$GLOBALS['wpmu_create_blog_args'][] = array( $domain, $path, $title, $user_id, $options, $network_id );
+		// Mirror core wp_insert_site() pre_wp_insert_site preflight hook (runs before any site row/table writes).
+		$pre = apply_filters( 'pre_wp_insert_site', null, array( 'domain' => $domain, 'path' => $path, 'title' => $title, 'network_id' => $network_id ) );
+		if ( is_wp_error( $pre ) ) return $pre;
+		if ( domain_exists( $domain, $path, $network_id ) ) return new WP_Error( 'blog_taken', 'Site already exists.' );
+
+		$bid    = ++$GLOBALS['next_blog_id'];
+		$public = isset( $options['public'] ) ? (int) $options['public'] : 0;
+		$GLOBALS['wp_blogs'][ $bid ] = (object) array( 'blog_id' => $bid, 'id' => $bid, 'site_id' => 1, 'domain' => $domain, 'path' => $path, 'public' => $public, 'archived' => 0, 'deleted' => 0, 'spam' => 0 );
+
+		global $wpdb;
+		$prefix = $wpdb->get_blog_prefix( $bid );
+		$wpdb->pdo->exec( "CREATE TABLE {$prefix}posts (ID INTEGER PRIMARY KEY, post_status TEXT, post_type TEXT, post_title TEXT)" );
+		$wpdb->pdo->exec( "CREATE TABLE {$prefix}postmeta (meta_id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER, meta_key TEXT, meta_value TEXT)" );
+		$wpdb->pdo->exec( "CREATE TABLE {$prefix}comments (comment_ID INTEGER PRIMARY KEY AUTOINCREMENT, comment_post_ID INTEGER, comment_content TEXT)" );
+		$wpdb->pdo->exec( "INSERT INTO {$prefix}posts (ID, post_status, post_type, post_title) VALUES (1, 'publish', 'post', 'Hello world!'), (2, 'publish', 'page', 'Sample Page'), (3, 'publish', 'post', 'Non-starter custom post')" );
+		$wpdb->pdo->exec( "INSERT INTO {$prefix}comments (comment_post_ID, comment_content) VALUES (1, 'Starter comment')" );
+
+		$scheme = ( ! empty( $options['scheme'] ) ) ? $options['scheme'] : 'http';
+		$home   = untrailingslashit( $scheme . '://' . $domain . $path );
+		$GLOBALS['blog_options'][ $bid ] = array(
+			'WPLANG'              => array_key_exists( 'WPLANG', $options ) ? $options['WPLANG'] : 'lt_LT',
+			'home'                => $home,
+			'siteurl'             => $home,
+			'blogname'            => strip_tags( (string) $title ),
+			'blog_public'         => $public,
+			'permalink_structure' => '',
+			'template'            => 'default-fresh-theme',
+			'stylesheet'          => 'default-fresh-theme',
+		);
+		return $bid;
+	}
+	function t335c_on_preflight_block( $pre, $data ) {
+		unset( $pre, $data );
+		return new WP_Error( 'sagnis_site_table_identifier_too_long', 'Simulated table identifier length preflight block.' );
+	}
+
+	require_once ABSPATH . 'wp-includes/sagnis/multilingual.php';
+
+	/**
+	 * Boots fresh network state for provisioning scenarios.
+	 */
+	function t335c_boot( array $lang_specs = array(), $main_home = 'http://example.com' ) {
+		global $wpdb;
+		$wpdb = new T335C_SQLite_WPDB();
+		$GLOBALS['site_options'] = array();
+		$GLOBALS['network_options'] = array();
+		$GLOBALS['update_site_option_calls'] = 0;
+		$GLOBALS['available_languages'] = array( 'de_DE', 'lt_LT' );
+		$GLOBALS['current_blog_id'] = 1;
+		$GLOBALS['current_user_id'] = 1;
+		$GLOBALS['blog_stack'] = array();
+		$GLOBALS['next_blog_id'] = 1;
+		$GLOBALS['wpmu_create_blog_calls'] = 0;
+		$GLOBALS['wpmu_create_blog_args'] = array();
+		$GLOBALS['wp_update_site_calls'] = array();
+		$GLOBALS['pack_download_mode'] = 'success';
+		$GLOBALS['pack_download_calls'] = array();
+		$GLOBALS['can_install_pack'] = true;
+		$GLOBALS['is_ssl_flag'] = false;
+		$GLOBALS['flush_rewrite_calls'] = 0;
+		$GLOBALS['clean_blog_cache_calls'] = array();
+		$GLOBALS['deleted_posts_log'] = array();
+		$GLOBALS['http_get_calls'] = array();
+		$GLOBALS['http_get_response'] = array( 'response' => array( 'code' => 200 ) );
+		$GLOBALS['dbdelta_calls'] = array();
+		$GLOBALS['dbdelta_fail'] = false;
+		$GLOBALS['hooks']['pre_wp_insert_site'] = array();
+		$GLOBALS['hooks']['sagnis.multilingual_create_blog_options'] = array();
+		$GLOBALS['hooks']['sagnis.multilingual_site_options'] = array();
+		$GLOBALS['hooks']['sagnis.multilingual_probe_resolved_ips'] = array();
+		$GLOBALS['hooks']['sagnis.multilingual_default_member_role'] = array();
+		$GLOBALS['user_caps'] = array( 1 => array( 'manage_network' => true, 'install_languages' => true ) );
+
+		$scheme = 0 === stripos( $main_home, 'https://' ) ? 'https' : 'http';
+		$host   = (string) wp_parse_url( $main_home, PHP_URL_HOST );
+		$port   = (int) wp_parse_url( $main_home, PHP_URL_PORT );
+		$domain = $port && 80 !== $port && 443 !== $port ? $host . ':' . $port : $host;
+		$GLOBALS['network_domain'] = $domain;
+		$GLOBALS['wp_blogs'] = array(
+			1 => (object) array( 'blog_id' => 1, 'id' => 1, 'site_id' => 1, 'domain' => $domain, 'path' => '/', 'public' => 1, 'archived' => 0, 'deleted' => 0, 'spam' => 0 ),
+		);
+		$GLOBALS['blog_options'] = array(
+			1 => array( 'WPLANG' => '', 'home' => untrailingslashit( $main_home ), 'siteurl' => untrailingslashit( $main_home ), 'blogname' => 'Main Network', 'template' => 'mytheme', 'stylesheet' => 'mytheme', 'blog_public' => 1 ),
+		);
+		$wpdb->pdo->exec( "CREATE TABLE {$wpdb->get_blog_prefix(1)}posts (ID INTEGER PRIMARY KEY, post_status TEXT, post_type TEXT, post_title TEXT)" );
+		$wpdb->pdo->exec( "CREATE TABLE {$wpdb->get_blog_prefix(1)}postmeta (meta_id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER, meta_key TEXT, meta_value TEXT)" );
+		$wpdb->pdo->exec( "CREATE TABLE {$wpdb->get_blog_prefix(1)}comments (comment_ID INTEGER PRIMARY KEY AUTOINCREMENT, comment_post_ID INTEGER, comment_content TEXT)" );
+		$wpdb->pdo->exec( "INSERT INTO {$wpdb->get_blog_prefix(1)}posts (ID, post_status, post_type, post_title) VALUES (1, 'publish', 'post', 'Hello world!')" );
+
+		$groups = array( 'default' => array( 'label' => 'Default', 'default_locale' => 'en_US', 'order' => 0 ) );
+		$order  = array( 'default' );
+		$langs  = array( 1 => array( 'blog_id' => 1, 'site_group' => 'default', 'locale' => 'en_US', 'topology' => 'path', 'domain' => $domain, 'path' => '/', 'active' => true, 'order' => 0 ) );
+		foreach ( $lang_specs as $bid => $spec ) {
+			$bid = (int) $bid;
+			$sg  = $spec['site_group'];
+			if ( ! isset( $groups[ $sg ] ) ) {
+				$groups[ $sg ] = array( 'label' => ucfirst( $sg ), 'default_locale' => '', 'order' => count( $groups ) );
+				$order[] = $sg;
+			}
+			$path = isset( $spec['path'] ) ? $spec['path'] : '/' . substr( strtolower( $spec['locale'] ), 0, 2 ) . '/';
+			$topo = $spec['topology'] ?? 'path';
+			$dom  = isset( $spec['domain'] ) ? $spec['domain'] : $domain;
+			$langs[ $bid ] = array( 'blog_id' => $bid, 'site_group' => $sg, 'locale' => $spec['locale'], 'topology' => $topo, 'domain' => $dom, 'path' => $path, 'active' => $spec['active'] ?? true, 'order' => $spec['order'] ?? ( count( $langs ) ) );
+			$GLOBALS['wp_blogs'][ $bid ] = (object) array( 'blog_id' => $bid, 'id' => $bid, 'site_id' => 1, 'domain' => $dom, 'path' => $path, 'public' => 1, 'archived' => 0, 'deleted' => 0, 'spam' => 0 );
+			$GLOBALS['blog_options'][ $bid ] = array( 'WPLANG' => 'en_US' === $spec['locale'] ? '' : $spec['locale'], 'home' => $scheme . '://' . $dom . ( '/' === $path ? '' : untrailingslashit( $path ) ), 'siteurl' => $scheme . '://' . $dom . ( '/' === $path ? '' : untrailingslashit( $path ) ), 'template' => 'mytheme', 'stylesheet' => 'mytheme' );
+			$prefix = $wpdb->get_blog_prefix( $bid );
+			$wpdb->pdo->exec( "CREATE TABLE {$prefix}posts (ID INTEGER PRIMARY KEY, post_status TEXT, post_type TEXT, post_title TEXT)" );
+			$wpdb->pdo->exec( "CREATE TABLE {$prefix}postmeta (meta_id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER, meta_key TEXT, meta_value TEXT)" );
+			$wpdb->pdo->exec( "CREATE TABLE {$prefix}comments (comment_ID INTEGER PRIMARY KEY AUTOINCREMENT, comment_post_ID INTEGER, comment_content TEXT)" );
+			$wpdb->pdo->exec( "INSERT INTO {$prefix}posts (ID, post_status, post_type, post_title) VALUES (10, 'publish', 'post', 'Existing post 10')" );
+			$GLOBALS['next_blog_id'] = max( $GLOBALS['next_blog_id'], $bid );
+		}
+		foreach ( $groups as $slug => $g ) {
+			if ( '' === $groups[ $slug ]['default_locale'] ) {
+				foreach ( $langs as $l ) {
+					if ( $l['site_group'] === $slug ) { $groups[ $slug ]['default_locale'] = $l['locale']; break; }
+				}
+			}
+		}
+		$registry = array( 'version' => 1, 'group_order' => $order, 'groups' => $groups, 'languages' => $langs );
+		$GLOBALS['site_options']['sagnis_multilingual_registry'] = $registry;
+		sagnis_multilingual_reset_registry_cache();
+		return $registry;
+	}
+	function t335c_prov_rows( $blog_id ) {
+		global $wpdb;
+		return $wpdb->get_results( 'SELECT * FROM ' . $wpdb->get_blog_prefix( (int) $blog_id ) . 'posts ORDER BY ID' );
+	}
+
+	if ( 'prov-role-lock' === $prov_mode ) {
+		t335c_check( 'editor' === sagnis_multilingual_get_default_member_role(), 'Default member role defaults to editor' );
+		$cb_admin = static function ( $r ) { return 'administrator'; };
+		add_filter( 'sagnis.multilingual_default_member_role', $cb_admin, 10, 1 );
+		t335c_check( 'editor' === sagnis_multilingual_get_default_member_role(), 'Filter returning administrator coerced back to editor' );
+		remove_filter( 'sagnis.multilingual_default_member_role', $cb_admin, 10 );
+		$cb_super = static function ( $r ) { return 'super-admin'; };
+		add_filter( 'sagnis.multilingual_default_member_role', $cb_super, 10, 1 );
+		t335c_check( 'editor' === sagnis_multilingual_get_default_member_role(), 'Filter returning super-admin coerced back to editor' );
+		remove_filter( 'sagnis.multilingual_default_member_role', $cb_super, 10 );
+		$cb_author = static function ( $r ) { return 'author'; };
+		add_filter( 'sagnis.multilingual_default_member_role', $cb_author, 10, 1 );
+		t335c_check( 'author' === sagnis_multilingual_get_default_member_role(), 'Filter returning author accepted' );
+		remove_filter( 'sagnis.multilingual_default_member_role', $cb_author, 10 );
+
+		t335c_check( is_wp_error( sagnis_multilingual_save_default_member_role( 'administrator' ) ), 'save_default_member_role rejects administrator' );
+		t335c_check( is_wp_error( sagnis_multilingual_save_default_member_role( 'super-admin' ) ), 'save_default_member_role rejects super-admin' );
+		t335c_check( true === sagnis_multilingual_save_default_member_role( 'contributor' ), 'save_default_member_role accepts contributor' );
+		t335c_check( 'contributor' === get_site_option( 'sagnis_multilingual_default_member_role' ), 'Saved role persisted in sitemeta' );
+		t335c_check( 'contributor' === sagnis_multilingual_get_default_member_role(), 'Getter reads saved role' );
+		t335c_check( true === sagnis_multilingual_save_default_member_role( 'author' ) && 'author' === sagnis_multilingual_get_default_member_role(), 'save_default_member_role accepts author' );
+
+		$tok = sagnis_multilingual_acquire_provisioning_lock();
+		t335c_check( is_string( $tok ) && '' !== $tok, 'Acquire lock returns non-empty token string' );
+		$stored_lock = get_network_option( 1, 'sagnis_multilingual_provisioning_lock', null );
+		t335c_check( is_array( $stored_lock ) && $stored_lock['token'] === $tok && is_int( $stored_lock['time'] ), 'Lock stored in network options with token and int time' );
+		$second = sagnis_multilingual_acquire_provisioning_lock();
+		t335c_check( is_wp_error( $second ) && 'sagnis_multilingual_provisioning_locked' === $second->get_error_code(), 'Second acquire blocked with provisioning_locked WP_Error' );
+		t335c_check( false === sagnis_multilingual_release_provisioning_lock( 'wrong-token' ), 'Release with wrong token returns false' );
+		t335c_check( null !== get_network_option( 1, 'sagnis_multilingual_provisioning_lock', null ), 'Wrong token release leaves lock intact' );
+		t335c_check( true === sagnis_multilingual_release_provisioning_lock( $tok ), 'Release with matching token succeeds' );
+		t335c_check( false === get_network_option( 1, 'sagnis_multilingual_provisioning_lock', false ), 'Lock option deleted after release' );
+
+		// Exactly 120s is NOT stale (> 120 required); 121s IS stale.
+		$now = time();
+		add_network_option( 1, 'sagnis_multilingual_provisioning_lock', array( 'token' => 'old-120', 'time' => $now - 120 ) );
+		$blocked_120 = sagnis_multilingual_acquire_provisioning_lock();
+		t335c_check( is_wp_error( $blocked_120 ), 'Lock at exactly 120s age still blocks (boundary >120)' );
+		delete_network_option( 1, 'sagnis_multilingual_provisioning_lock' );
+		add_network_option( 1, 'sagnis_multilingual_provisioning_lock', array( 'token' => 'old-121', 'time' => $now - 121 ) );
+		$tok_stale = sagnis_multilingual_acquire_provisioning_lock();
+		t335c_check( is_string( $tok_stale ) && $tok_stale !== 'old-121', 'Stale lock older than 120s replaced with new token' );
+		$after_stale = get_network_option( 1, 'sagnis_multilingual_provisioning_lock', array() );
+		t335c_check( is_array( $after_stale ) && $after_stale['token'] === $tok_stale, 'New token stored after stale takeover' );
+		sagnis_multilingual_release_provisioning_lock( $tok_stale );
+
+		t335c_check( 'fr_FR' === sagnis_multilingual_normalize_provisioning_locale( 'fr_FR' ), 'Curated fr_FR allowed for provisioning before pack download' );
+		t335c_check( is_wp_error( sagnis_multilingual_normalize_locale( 'fr_FR' ) ), 'normalize_locale itself unchanged (fr_FR not installed yet)' );
+		t335c_check( is_wp_error( sagnis_multilingual_normalize_provisioning_locale( 'xx_XX' ) ), 'Unknown xx_XX rejected by provisioning locale normalizer' );
+		t335c_check( 'en_US' === sagnis_multilingual_normalize_provisioning_locale( '' ), 'Empty locale normalizes to en_US in provisioning' );
+		t335c_check( ! in_array( 'fr_FR', get_available_languages(), true ), 'get_available_languages filter stack empty outside scoped WPLANG writes' );
+	} elseif ( 'prov-permission-idempotency' === $prov_mode ) {
+		$reg = t335c_boot( array(
+			2 => array( 'site_group' => 'default', 'locale' => 'de_DE', 'order' => 1 ),
+			3 => array( 'site_group' => 'default', 'locale' => 'fr_FR', 'active' => false, 'order' => 2 ),
+		) );
+		$before_opt = $GLOBALS['site_options']['sagnis_multilingual_registry'];
+
+		$denied = sagnis_multilingual_provision_language( array( 'site_group' => 'default', 'locale' => 'it_IT' ), 7 );
+		t335c_check( is_wp_error( $denied ) && 'sagnis_multilingual_forbidden' === $denied->get_error_code(), 'Non-manage_network actor denied with sagnis_multilingual_forbidden' );
+		t335c_check( 0 === $GLOBALS['wpmu_create_blog_calls'], 'Permission denied creates zero sites' );
+		t335c_check( 0 === $GLOBALS['update_site_option_calls'] && $before_opt === $GLOBALS['site_options']['sagnis_multilingual_registry'], 'Permission denied performs zero registry writes' );
+		t335c_check( false === get_network_option( 1, 'sagnis_multilingual_provisioning_lock', false ), 'Permission denied never acquires provisioning lock' );
+
+		$unknown_g = sagnis_multilingual_provision_language( array( 'site_group' => 'missing-group', 'locale' => 'de_DE' ), 1 );
+		t335c_check( is_wp_error( $unknown_g ) && 'sagnis_multilingual_unknown_group' === $unknown_g->get_error_code(), 'Unknown site_group rejected with unknown_group WP_Error' );
+
+		$idem = sagnis_multilingual_provision_language( array( 'site_group' => 'default', 'locale' => 'de_DE' ), 1 );
+		t335c_check( is_array( $idem ) && true === $idem['already_existed'] && 2 === $idem['blog_id'], 'Active existing (group, locale) returns idempotent success for blog 2' );
+		t335c_check( $idem['language'] === $reg['languages'][2], 'Idempotent return includes exact existing entry' );
+		t335c_check( 0 === $GLOBALS['wpmu_create_blog_calls'] && 0 === $GLOBALS['update_site_option_calls'], 'Idempotent return performs ZERO wpmu_create_blog calls and ZERO sitemeta writes' );
+
+		$inactive = sagnis_multilingual_provision_language( array( 'site_group' => 'default', 'locale' => 'fr_FR' ), 1 );
+		t335c_check( is_wp_error( $inactive ) && 'sagnis_multilingual_language_inactive_exists' === $inactive->get_error_code(), 'Inactive existing (group, locale) rejected with language_inactive_exists WP_Error' );
+		t335c_check( 0 === $GLOBALS['wpmu_create_blog_calls'] && 0 === $GLOBALS['update_site_option_calls'], 'Inactive existing creates no duplicate blog and no writes' );
+
+		// Same locale CAN be provisioned in a different site group.
+		$grp = sagnis_multilingual_create_group( 'Brand B', 'brand-b', 1 );
+		t335c_check( is_array( $grp ) && 'brand-b' === $grp['slug'] && '' === $grp['default_locale'], 'create_group creates empty group with empty default_locale' );
+		$writes_after_group = $GLOBALS['update_site_option_calls'];
+		$cross = sagnis_multilingual_provision_language( array( 'site_group' => 'brand-b', 'locale' => 'de_DE', 'custom_value' => 'b-de' ), 1 );
+		t335c_check( is_array( $cross ) && false === $cross['already_existed'] && (int) $cross['blog_id'] > 3, 'Same locale de_DE allowed in a second site group on a different blog_id' );
+		t335c_check( is_array( $cross ) && 'de_DE' === sagnis_multilingual_get_group_default_locale( 'brand-b' ), 'Provisioning first language into empty group sets its group default_locale' );
+		t335c_check( 1 === $GLOBALS['wpmu_create_blog_calls'] && $GLOBALS['update_site_option_calls'] > $writes_after_group, 'Cross-group provisioning created exactly one new blog' );
+
+		$wpmu_before_ghost = $GLOBALS['wpmu_create_blog_calls'];
+		$ghost_actor = sagnis_multilingual_provision_language( array( 'site_group' => 'default', 'locale' => 'it_IT', 'custom_value' => 'it-ghost' ), 99999 );
+		t335c_check( is_wp_error( $ghost_actor ) && 'sagnis_multilingual_forbidden' === $ghost_actor->get_error_code() && $wpmu_before_ghost === $GLOBALS['wpmu_create_blog_calls'], 'Nonexistent actor user ID rejected before wpmu_create_blog (core WP_User(0) quirk guarded)' );
+		$ghost_toggle = sagnis_multilingual_set_language_active( 2, false, 99999 );
+		t335c_check( is_wp_error( $ghost_toggle ) && 'sagnis_multilingual_forbidden' === $ghost_toggle->get_error_code(), 'set_language_active rejects nonexistent actor user ID even when current user is super admin' );
+
+		// Actor user switching: actor 1 passed while current user 7 is set.
+		$GLOBALS['current_user_id'] = 1;
+		$res_actor = sagnis_multilingual_provision_language( array( 'site_group' => 'brand-b', 'locale' => 'es_ES', 'custom_value' => 'b-es' ), 1 );
+		t335c_check( is_array( $res_actor ) && 1 === $GLOBALS['current_user_id'], 'Current user restored after provisioning' );
+		t335c_check( 1 === $GLOBALS['wpmu_create_blog_args'][0][3] && 1 === $GLOBALS['wpmu_create_blog_args'][1][3], 'wpmu_create_blog receives actor_user_id 1 as user_id argument' );
+	} elseif ( 'prov-create-options' === $prov_mode ) {
+		t335c_boot( array(), 'https://example.com' );
+		$GLOBALS['available_languages'] = array( 'lt_LT' );
+		add_filter( 'sagnis.multilingual_create_blog_options', 't335c_filter_create_opts_test', 10, 2 );
+		function t335c_filter_create_opts_test( $opts, $spec ) {
+			$opts['public'] = 0;
+			return $opts;
+		}
+		add_filter( 'sagnis.multilingual_site_options', 't335c_filter_site_opts_test', 10, 2 );
+		function t335c_filter_site_opts_test( $opts, $spec ) {
+			$opts['home'] = 'https://evil.invalid';
+			$opts['siteurl'] = 'https://evil.invalid';
+			$opts['WPLANG'] = 'xx_XX';
+			$opts['blog_public'] = 0;
+			$opts['blogname'] = 'Custom German Title';
+			$opts['timezone_string'] = 'Europe/Berlin';
+			return $opts;
+		}
+
+		$res = sagnis_multilingual_provision_language( array( 'site_group' => 'default', 'locale' => 'de_DE' ), 1 );
+		t335c_check( is_array( $res ) && false === $res['already_existed'] && 2 === $res['blog_id'], 'Provisioning de_DE succeeds and creates blog 2' );
+		t335c_check( true === $res['pack_downloaded'] && '' === $res['warning'], 'Pack downloaded successfully -> pack_downloaded true and empty warning' );
+		t335c_check( in_array( 'de_DE', $GLOBALS['pack_download_calls'], true ), 'Language pack download attempted for de_DE when not already available' );
+
+		$wpmu = $GLOBALS['wpmu_create_blog_args'][0];
+		t335c_check( 1 === $wpmu[4]['public'], 'wpmu_create_blog receives public=1 even after filter tried public=0' );
+		t335c_check( 'de_DE' === $wpmu[4]['WPLANG'], 'wpmu_create_blog options WPLANG is de_DE' );
+		t335c_check( 'example.com' === $wpmu[0] && '/de/' === $wpmu[1] && 1 === $wpmu[3], 'wpmu_create_blog domain/path/actor args exact' );
+
+		$bo = $GLOBALS['blog_options'][2];
+		t335c_check( 'https://example.com/de' === $bo['home'] && 'https://example.com/de' === $bo['siteurl'], 'Target home/siteurl use HTTPS scheme from main site and clean /de suffix without trailing slash' );
+		t335c_check( 1 === $bo['blog_public'], 'Target blog_public option forced to 1' );
+		t335c_check( 'de_DE' === $bo['WPLANG'], 'Protected WPLANG re-asserted to de_DE despite filter trying xx_XX' );
+		t335c_check( '/%year%/%monthnum%/%day%/%postname%/' === $bo['permalink_structure'], 'permalink_structure option set to day-and-name' );
+		t335c_check( 'mytheme' === $bo['template'] && 'mytheme' === $bo['stylesheet'], 'template and stylesheet inherited from main blog (not fresh default theme)' );
+		t335c_check( 'mytheme' === $GLOBALS['blog_options'][1]['stylesheet'], 'Main blog stylesheet untouched' );
+		$allowed = get_site_option( 'allowedthemes', array() );
+		t335c_check( is_array( $allowed ) && ! empty( $allowed['mytheme'] ), 'Inherited stylesheet enabled in network allowedthemes (key stylesheet, truthy value)' );
+		t335c_check( 'Europe/Berlin' === $bo['timezone_string'], 'Non-protected extra option from site_options filter applied' );
+		t335c_check( 'Custom German Title' === $bo['blogname'], 'blogname filter value applied' );
+
+		$row2 = $GLOBALS['wp_blogs'][2];
+		t335c_check( 'example.com' === $row2->domain && '/de/' === $row2->path && 1 === (int) $row2->public && 0 === (int) $row2->deleted, 'wp_blogs row domain/path/public/deleted exact' );
+		$lang2 = sagnis_multilingual_get_language_by_blog( 2 );
+		t335c_check( is_array( $lang2 ) && 'de_DE' === $lang2['locale'] && true === $lang2['active'] && 1 === $lang2['order'] && '/de/' === $lang2['path'], 'Registry language entry appended with next order 1 and active true' );
+
+		$posts2 = t335c_prov_rows( 2 );
+		t335c_check( 1 === count( $posts2 ) && 3 === (int) $posts2[0]->ID && 'Non-starter custom post' === $posts2[0]->post_title, 'Starter posts ID 1 and ID 2 deleted while non-standard row ID 3 untouched' );
+		$comm_count = $wpdb->get_var( 'SELECT COUNT(*) FROM ' . $wpdb->get_blog_prefix( 2 ) . 'comments' );
+		t335c_check( 0 === (int) $comm_count, 'Starter comments attached to deleted post removed (0 comments left)' );
+		t335c_check( 0 === $GLOBALS['flush_rewrite_calls'], 'Global flush_rewrite_rules never called' );
+		t335c_check( 1 === get_current_blog_id() && empty( $GLOBALS['blog_stack'] ), 'Blog context restored to blog 1 with empty switch stack' );
+		t335c_check( false === get_network_option( 1, 'sagnis_multilingual_provisioning_lock', false ), 'Provisioning lock released after success' );
+		t335c_check( function_exists( 'sagnis_multilingual_links_table' ) && 'sagnis_translation_links' === sagnis_multilingual_links_table(), 'Link table name is global unpadded' );
+		$link_tables = $wpdb->get_results( "SELECT name FROM sqlite_master WHERE type='table' AND name='sagnis_translation_links'" );
+		t335c_check( 1 === count( $link_tables ), 'Link table ensured once during provisioning' );
+		t335c_check( in_array( 2, $GLOBALS['clean_blog_cache_calls'], true ), 'clean_blog_cache called for new blog 2' );
+
+		// Direct second call for same (group, locale) creates no second blog and reports already_existed=true.
+		$wpmu_calls_before_idem = count( $GLOBALS['wpmu_create_blog_args'] );
+		$updates_before_idem    = $GLOBALS['update_site_option_calls'];
+		$idem_again = sagnis_multilingual_provision_language( array( 'site_group' => 'default', 'locale' => 'de_DE' ), 1 );
+		t335c_check( is_array( $idem_again ) && true === $idem_again['already_existed'] && 2 === $idem_again['blog_id'] && $wpmu_calls_before_idem === count( $GLOBALS['wpmu_create_blog_args'] ) && $updates_before_idem === $GLOBALS['update_site_option_calls'], 'Direct repeated provision of same (group, locale) is idempotent with zero extra blogs/writes' );
+		t335c_check( 'https://example.com' === sagnis_multilingual_build_home_url( 'https', 'example.com', '/' ), 'Pure home URL builder root path produces https://example.com without // or trailing slash' );
+
+		// en_US WPLANG = '' and explicit title default.
+		$g2 = sagnis_multilingual_create_group( 'Brand Two', 'brand-two', 1 );
+		t335c_check( is_array( $g2 ), 'Second group created for en_US WPLANG test' );
+		remove_filter( 'sagnis.multilingual_site_options', 't335c_filter_site_opts_test', 10 );
+		$res_en = sagnis_multilingual_provision_language( array( 'site_group' => 'brand-two', 'locale' => 'en_US', 'custom_value' => 'brand-en' ), 1 );
+		t335c_check( is_array( $res_en ) && '' === $GLOBALS['wpmu_create_blog_args'][1][4]['WPLANG'] && '' === $GLOBALS['blog_options'][ $res_en['blog_id'] ]['WPLANG'], 'en_US language passes WPLANG="" to wpmu_create_blog and blog option' );
+		t335c_check( 'https://example.com/brand-en' === $GLOBALS['blog_options'][ $res_en['blog_id'] ]['home'], 'Root-network path language home URL clean' );
+		t335c_check( ! in_array( 'en_US', $GLOBALS['pack_download_calls'], true ), 'en_US never attempts language pack download' );
+		t335c_check( $res_en['language']['order'] === 0, 'Language order in fresh group starts at 0' );
+
+		// Custom domain root path '/' -> https://example.fr (no double slash / trailing slash bug).
+		$res_dom = sagnis_multilingual_provision_language( array( 'site_group' => 'brand-two', 'locale' => 'fr_FR', 'topology' => 'domain', 'custom_value' => 'example.fr' ), 1 );
+		t335c_check( is_array( $res_dom ) && '/' === $res_dom['language']['path'] && 'example.fr' === $res_dom['language']['domain'], 'Custom domain topology root path and domain exact' );
+		$dom_home = $GLOBALS['blog_options'][ $res_dom['blog_id'] ]['home'];
+		t335c_check( 'https://example.fr' === $dom_home && 'https://example.fr' === $GLOBALS['blog_options'][ $res_dom['blog_id'] ]['siteurl'], 'Custom domain root home/siteurl is exactly https://example.fr without // or trailing slash' );
+	} elseif ( 'prov-pack-and-preflight' === $prov_mode ) {
+		t335c_boot( array(), 'https://example.com' );
+		$GLOBALS['available_languages'] = array( 'lt_LT' );
+		$GLOBALS['network_options']['1:WPLANG'] = 'lt_LT';
+		$GLOBALS['pack_download_mode'] = 'fail';
+
+		$res_fr = sagnis_multilingual_provision_language( array( 'site_group' => 'default', 'locale' => 'fr_FR' ), 1 );
+		t335c_check( is_array( $res_fr ) && false === $res_fr['pack_downloaded'] && is_string( $res_fr['warning'] ) && '' !== $res_fr['warning'], 'Pack download WP_Error is non-fatal: pack_downloaded=false and non-empty warning' );
+		$bid_fr = (int) $res_fr['blog_id'];
+		t335c_check( 'fr_FR' === $GLOBALS['blog_options'][ $bid_fr ]['WPLANG'], 'Target blog WPLANG stays fr_FR on pack failure (never reset to network lt_LT or empty)' );
+		t335c_check( 'fr_FR' === sagnis_multilingual_get_language_by_blog( $bid_fr )['locale'], 'Registry entry keeps fr_FR locale after pack download failure' );
+		t335c_check( false === get_network_option( 1, 'sagnis_multilingual_provisioning_lock', false ), 'Lock released after pack-failure provisioning success' );
+
+		// Pack returning false also non-fatal.
+		$GLOBALS['pack_download_mode'] = 'false';
+		$res_it = sagnis_multilingual_provision_language( array( 'site_group' => 'default', 'locale' => 'it_IT' ), 1 );
+		t335c_check( is_array( $res_it ) && false === $res_it['pack_downloaded'] && '' !== $res_it['warning'] && 'it_IT' === $GLOBALS['blog_options'][ (int) $res_it['blog_id'] ]['WPLANG'], 'Pack download false return non-fatal and keeps it_IT WPLANG' );
+
+		// Pack skipped when user lacks install_languages and not super admin.
+		$GLOBALS['pack_download_mode'] = 'success';
+		$GLOBALS['user_caps'][8] = array( 'manage_network' => true, 'install_languages' => false );
+		$pack_calls_before = count( $GLOBALS['pack_download_calls'] );
+		$res_skip = sagnis_multilingual_provision_language( array( 'site_group' => 'default', 'locale' => 'pl_PL' ), 8 );
+		t335c_check( is_array( $res_skip ) && false === $res_skip['pack_downloaded'] && '' !== $res_skip['warning'], 'Provision succeeds with warning when actor cannot install_languages' );
+		t335c_check( count( $GLOBALS['pack_download_calls'] ) === $pack_calls_before && 'pl_PL' === $GLOBALS['blog_options'][ (int) $res_skip['blog_id'] ]['WPLANG'], 'wp_download_language_pack not called without install_languages cap and WPLANG still set' );
+		t335c_check( 1 === get_current_user_id(), 'Current user restored after provisioning as different actor (user 8 -> user 1)' );
+
+		// Pre-existing fresh lock blocks provision_language before wpmu_create_blog and before link DDL.
+		$pre_lock = sagnis_multilingual_acquire_provisioning_lock();
+		$wpmu_before_lock = $GLOBALS['wpmu_create_blog_calls'];
+		$locked_prov = sagnis_multilingual_provision_language( array( 'site_group' => 'default', 'locale' => 'de_DE', 'custom_value' => 'de-locked-test' ), 1 );
+		t335c_check( is_wp_error( $locked_prov ) && 'sagnis_multilingual_provisioning_locked' === $locked_prov->get_error_code() && $wpmu_before_lock === $GLOBALS['wpmu_create_blog_calls'], 'Pre-existing fresh provisioning lock blocks provision_language with WP_Error and zero sites' );
+		sagnis_multilingual_release_provisioning_lock( $pre_lock );
+
+		// Preflight WP_Error via pre_wp_insert_site filter -> zero partial state and lock released.
+		add_filter( 'pre_wp_insert_site', 't335c_on_preflight_block', 10, 2 );
+		$blogs_before    = count( $GLOBALS['wp_blogs'] );
+		$langs_before    = count( sagnis_multilingual_get_languages() );
+		$sitemeta_before = get_site_option( 'sagnis_multilingual_registry' );
+		$tables_before   = count( $wpdb->get_results( "SELECT name FROM sqlite_master WHERE type='table'" ) );
+		$fail = sagnis_multilingual_provision_language( array( 'site_group' => 'default', 'locale' => 'de_DE', 'custom_value' => 'de-too-long' ), 1 );
+		t335c_check( is_wp_error( $fail ) && 'sagnis_site_table_identifier_too_long' === $fail->get_error_code(), 'Preflight WP_Error code surfaced unchanged from wpmu_create_blog' );
+		t335c_check( $blogs_before === count( $GLOBALS['wp_blogs'] ), 'wp_blogs site count unchanged after preflight failure' );
+		t335c_check( $langs_before === count( sagnis_multilingual_get_languages() ) && $sitemeta_before === get_site_option( 'sagnis_multilingual_registry' ), 'Registry unchanged after preflight failure' );
+		t335c_check( $tables_before === count( $wpdb->get_results( "SELECT name FROM sqlite_master WHERE type='table'" ) ), 'Zero physical blog tables created on preflight failure' );
+		t335c_check( false === get_network_option( 1, 'sagnis_multilingual_provisioning_lock', false ), 'Provisioning lock released after wpmu_create_blog WP_Error' );
+		t335c_check( 1 === get_current_blog_id() && 1 === get_current_user_id() && empty( $GLOBALS['blog_stack'] ), 'Blog and user context cleanly restored after preflight failure' );
+		remove_filter( 'pre_wp_insert_site', 't335c_on_preflight_block', 10 );
+
+		// Link table DDL failure aborts before any site creation and releases lock.
+		$GLOBALS['dbdelta_fail'] = true;
+		// Force schema ensure to run dbDelta (it runs dbDelta unconditionally on ensure call).
+		$tables_before = count( $wpdb->get_results( "SELECT name FROM sqlite_master WHERE type='table'" ) );
+		$blogs_before  = count( $GLOBALS['wp_blogs'] );
+		$fail_links = sagnis_multilingual_provision_language( array( 'site_group' => 'default', 'locale' => 'de_DE', 'custom_value' => 'de-links-fail' ), 1 );
+		t335c_check( is_wp_error( $fail_links ) && 'sagnis_multilingual_link_table_create_failed' === $fail_links->get_error_code(), 'Link table ensure failure aborts provisioning with WP_Error before site create' );
+		t335c_check( $blogs_before === count( $GLOBALS['wp_blogs'] ) && $tables_before === count( $wpdb->get_results( "SELECT name FROM sqlite_master WHERE type='table'" ) ), 'Zero new blogs or tables on link ensure failure' );
+		t335c_check( false === get_network_option( 1, 'sagnis_multilingual_provisioning_lock', false ), 'Lock released when link table ensure fails' );
+	} elseif ( 'prov-lifecycle-groups' === $prov_mode ) {
+		t335c_boot( array(
+			2 => array( 'site_group' => 'default', 'locale' => 'de_DE', 'order' => 1 ),
+			3 => array( 'site_group' => 'default', 'locale' => 'fr_FR', 'order' => 2 ),
+			4 => array( 'site_group' => 'brand-b', 'locale' => 'es_ES', 'order' => 0 ),
+		) );
+
+		// Permission denied on setters.
+		$den = sagnis_multilingual_set_language_active( 3, false, 9 );
+		t335c_check( is_wp_error( $den ) && 'sagnis_multilingual_forbidden' === $den->get_error_code(), 'set_language_active requires manage_network' );
+		t335c_check( is_wp_error( sagnis_multilingual_create_group( 'Nope', 'nope', 9 ) ), 'create_group requires manage_network' );
+
+		$main_off = sagnis_multilingual_set_language_active( 1, false, 1 );
+		t335c_check( is_wp_error( $main_off ) && 'sagnis_multilingual_main_site_protected' === $main_off->get_error_code(), 'Deactivating blog 1 refused with main_site_protected' );
+		$def_off = sagnis_multilingual_set_language_active( 1, false, 1 );
+		t335c_check( is_wp_error( $def_off ), 'Deactivating default language refused' );
+		// Set group default to de_DE (blog 2), then try deactivating blog 2.
+		t335c_check( true === sagnis_multilingual_set_group_default( 'default', 'de_DE', 1 ), 'set_group_default switches default to active de_DE' );
+		$def_off2 = sagnis_multilingual_set_language_active( 2, false, 1 );
+		t335c_check( is_wp_error( $def_off2 ) && 'sagnis_multilingual_group_default_cannot_deactivate' === $def_off2->get_error_code(), 'Deactivating current group default_locale language refused' );
+
+		// Switch default to fr_FR (blog 3)? fr_FR active; instead set back to en_US then deactivate fr_FR.
+		t335c_check( true === sagnis_multilingual_set_group_default( 'default', 'en_US', 1 ), 'Switch group default back to en_US' );
+		$off3 = sagnis_multilingual_set_language_active( 3, false, 1 );
+		t335c_check( is_array( $off3 ) && false === $off3['active'], 'Non-default fr_FR deactivated in registry' );
+		t335c_check( 1 === (int) $GLOBALS['wp_blogs'][3]->public && 0 === (int) $GLOBALS['wp_blogs'][3]->deleted && 0 === (int) $GLOBALS['wp_blogs'][3]->archived, 'Deactivation never touches wp_blogs public/archived/deleted flags' );
+		t335c_check( null !== $wpdb->get_var( 'SELECT ID FROM ' . $wpdb->get_blog_prefix( 3 ) . 'posts WHERE ID = 10' ), 'Deactivation leaves blog 3 posts intact' );
+		$inactive_default = sagnis_multilingual_set_group_default( 'default', 'fr_FR', 1 );
+		t335c_check( is_wp_error( $inactive_default ) && 'sagnis_multilingual_invalid_group_default' === $inactive_default->get_error_code(), 'set_group_default rejects inactive language in group' );
+		$cross_default = sagnis_multilingual_set_group_default( 'default', 'es_ES', 1 );
+		t335c_check( is_wp_error( $cross_default ) && 'sagnis_multilingual_invalid_group_default' === $cross_default->get_error_code(), 'set_group_default rejects locale belonging to another group' );
+		$on3 = sagnis_multilingual_set_language_active( 3, true, 1 );
+		t335c_check( is_array( $on3 ) && true === $on3['active'] && true === sagnis_multilingual_get_language_by_blog( 3 )['active'], 'Reactivation sets registry active true' );
+
+		// Group CRUD.
+		$g = sagnis_multilingual_create_group( 'My Brand', '', 1 );
+		t335c_check( is_array( $g ) && 'my-brand' === $g['slug'] && 'My Brand' === $g['label'] && '' === $g['default_locale'], 'create_group derives slug my-brand and empty default_locale accepted by save_registry' );
+		$g_nonascii = sagnis_multilingual_create_group( '___日本語___', '', 1 );
+		t335c_check( is_array( $g_nonascii ) && 1 === preg_match( '/^[a-z0-9][a-z0-9_-]{0,31}$/D', $g_nonascii['slug'] ), 'Derived slug for non-ASCII label sanitized to valid slug regex' );
+		t335c_check( is_wp_error( sagnis_multilingual_create_group( 'Other', 'BAD SLUG!', 1 ) ), 'Invalid explicit slug rejected' );
+		t335c_check( is_wp_error( sagnis_multilingual_create_group( 'Other', str_repeat( 'a', 33 ), 1 ) ), 'Explicit slug longer than 32 chars rejected' );
+		$dup = sagnis_multilingual_create_group( 'Duplicate', 'my-brand', 1 );
+		t335c_check( is_wp_error( $dup ) && 'sagnis_multilingual_group_exists' === $dup->get_error_code(), 'Duplicate group slug rejected with group_exists' );
+		t335c_check( is_wp_error( sagnis_multilingual_create_group( '   ', 'valid-slug', 1 ) ), 'Empty sanitized label rejected' );
+
+		t335c_check( true === sagnis_multilingual_rename_group( 'my-brand', 'Renamed <b>Label</b>', 1 ), 'rename_group succeeds' );
+		$reg_after_rename = sagnis_multilingual_get_registry();
+		t335c_check( 'Renamed Label' === $reg_after_rename['groups']['my-brand']['label'] && ! isset( $reg_after_rename['groups']['Renamed Label'] ), 'Group label sanitized and slug immutable' );
+
+		$order_before = sagnis_multilingual_get_registry()['group_order'];
+		$bad_order = sagnis_multilingual_reorder_groups( array( 'default' ), 1 );
+		t335c_check( is_wp_error( $bad_order ) && 'sagnis_multilingual_invalid_group_order' === $bad_order->get_error_code(), 'reorder_groups rejects incomplete slug list' );
+		t335c_check( $order_before === sagnis_multilingual_get_registry()['group_order'], 'Registry group_order unchanged after invalid reorder' );
+		$perm = array( 'brand-b', 'default', 'my-brand', $g_nonascii['slug'] );
+		// Include all groups dynamically so exact permutation.
+		$all_slugs = array_keys( sagnis_multilingual_get_registry()['groups'] );
+		$reversed  = array_reverse( $all_slugs );
+		t335c_check( true === sagnis_multilingual_reorder_groups( $reversed, 1 ), 'reorder_groups accepts exact permutation' );
+		$reg_re = sagnis_multilingual_get_registry();
+		t335c_check( $reversed === $reg_re['group_order'] && 0 === $reg_re['groups'][ $reversed[0] ]['order'], 'group_order and group order indices updated' );
+
+		// Reorder languages in default group: blogs 1,2,3.
+		$bad_l_order = sagnis_multilingual_reorder_languages( 'default', array( 1, 2 ), 1 );
+		t335c_check( is_wp_error( $bad_l_order ) && 'sagnis_multilingual_invalid_language_order' === $bad_l_order->get_error_code(), 'reorder_languages rejects missing blog ID' );
+		t335c_check( true === sagnis_multilingual_reorder_languages( 'default', array( 3, 1, 2 ), 1 ), 'reorder_languages accepts exact blog ID set' );
+		$sorted_ids = array_map( function ( $e ) { return $e['blog_id']; }, sagnis_multilingual_get_languages( array( 'site_group' => 'default' ) ) );
+		t335c_check( array( 3, 1, 2 ) === $sorted_ids, 'get_languages reflects new order 3,1,2' );
+
+		// Move language between groups & move guards are in next mode; delete group guards:
+		$del_def = sagnis_multilingual_delete_group( 'default', 1 );
+		t335c_check( is_wp_error( $del_def ) && 'sagnis_multilingual_default_group_protected' === $del_def->get_error_code(), 'delete_group refuses default group' );
+		$del_nonempty = sagnis_multilingual_delete_group( 'brand-b', 1 );
+		t335c_check( is_wp_error( $del_nonempty ) && 'sagnis_multilingual_group_not_empty' === $del_nonempty->get_error_code(), 'delete_group refuses non-empty group with group_not_empty' );
+		t335c_check( true === sagnis_multilingual_delete_group( 'my-brand', 1 ), 'delete_group deletes empty non-default group' );
+		$reg_del = sagnis_multilingual_get_registry();
+		t335c_check( ! isset( $reg_del['groups']['my-brand'] ) && ! in_array( 'my-brand', $reg_del['group_order'], true ), 'Deleted group removed from groups and group_order' );
+	} elseif ( 'prov-move-domain' === $prov_mode ) {
+		global $wpdb;
+		t335c_boot( array(
+			2 => array( 'site_group' => 'default', 'locale' => 'de_DE', 'order' => 1 ),
+			3 => array( 'site_group' => 'brand-b', 'locale' => 'es_ES', 'order' => 0 ),
+		) );
+		// Fix group slug seeded as brand-b already valid; add another es_ES pair? Target group slug is brand-b.
+		t335c_check( is_wp_error( sagnis_multilingual_move_language_to_group( 1, 'brand-b', '', 1 ) ), 'move_language_to_group refuses blog 1' );
+		t335c_check( is_wp_error( sagnis_multilingual_move_language_to_group( 3, 'default', 'fr_FR', 1 ) ), 'move_language_to_group refuses moving source group default language' );
+		t335c_check( is_wp_error( sagnis_multilingual_move_language_to_group( 2, 'missing-group', '', 1 ) ), 'move_language_to_group refuses missing target group' );
+
+		// Occupied (target_site_group, target_locale): move blog 2 to brand-b with target_locale es_ES collides with blog 3.
+		$occ = sagnis_multilingual_move_language_to_group( 2, 'brand-b', 'es_ES', 1 );
+		t335c_check( is_wp_error( $occ ) && 'sagnis_multilingual_language_pair_exists' === $occ->get_error_code(), 'move_language_to_group refuses occupied (target_group, target_locale)' );
+
+		// Link table check: ensure table and insert a link row for blog_id = 2.
+		sagnis_multilingual_ensure_links_table();
+		$lt = sagnis_multilingual_links_table();
+		$wpdb->insert( $lt, array( 'group_uuid' => '11111111-1111-4111-8111-111111111111', 'site_group' => 'default', 'blog_id' => 2, 'post_id' => 10, 'post_type' => 'post', 'link_mode' => 'manual', 'created_at' => '2026-01-01 00:00:00', 'updated_at' => '2026-01-01 00:00:00' ) );
+		$mv_linked = sagnis_multilingual_move_language_to_group( 2, 'brand-b', 'fr_FR', 1 );
+		t335c_check( is_wp_error( $mv_linked ) && 'sagnis_multilingual_linked_language_cannot_move' === $mv_linked->get_error_code(), 'Linked language refused move with linked_language_cannot_move' );
+		$wpdb->query( "DELETE FROM {$lt} WHERE blog_id = 2" );
+
+		// Idempotent same group+same locale no-op.
+		$writes_before = $GLOBALS['update_site_option_calls'];
+		$noop = sagnis_multilingual_move_language_to_group( 2, 'default', 'de_DE', 1 );
+		t335c_check( true === $noop && $writes_before === $GLOBALS['update_site_option_calls'], 'Same group+same locale move is idempotent true with zero writes' );
+
+		// Move unlinked non-default blog 2 to empty group: create empty group target.
+		$empty_g = sagnis_multilingual_create_group( 'Empty Target', 'empty-target', 1 );
+		t335c_check( is_array( $empty_g ), 'Empty target group created' );
+		$old_domain = sagnis_multilingual_get_language_by_blog( 2 )['domain'];
+		$old_path   = sagnis_multilingual_get_language_by_blog( 2 )['path'];
+		$mv_ok = sagnis_multilingual_move_language_to_group( 2, 'empty-target', '', 1 );
+		t335c_check( is_array( $mv_ok ) && 'empty-target' === $mv_ok['site_group'] && 'de_DE' === $mv_ok['locale'], 'Unlinked non-default language moved to empty target group' );
+		t335c_check( 'de_DE' === sagnis_multilingual_get_group_default_locale( 'empty-target' ), 'Target group default_locale populated from moved language when previously empty' );
+		t335c_check( $old_domain === $mv_ok['domain'] && $old_path === $mv_ok['path'], 'Language domain/path topology unchanged by group move' );
+		// Restore blog 2 into default group (it is now default of empty-target so first switch empty-target default? group has only blog 2 -> default cannot move unless target? Test group default move guard on blog 2 in empty-target).
+		$mv_blocked_default = sagnis_multilingual_move_language_to_group( 2, 'default', 'de_DE', 1 );
+		t335c_check( is_wp_error( $mv_blocked_default ) && 'sagnis_multilingual_group_default_cannot_move' === $mv_blocked_default->get_error_code(), 'Group default language in its group cannot be moved away' );
+
+		// Domain edit tests on blog 3 (domain topology path '/' for clean domain test).
+		$reg = sagnis_multilingual_get_registry();
+		$reg['languages'][3]['topology'] = 'domain';
+		$reg['languages'][3]['domain'] = 'es.example.org';
+		$reg['languages'][3]['path'] = '/';
+		$GLOBALS['site_options']['sagnis_multilingual_registry'] = $reg;
+		$GLOBALS['wp_blogs'][3]->domain = 'es.example.org';
+		$GLOBALS['wp_blogs'][3]->path = '/';
+		sagnis_multilingual_reset_registry_cache();
+		$bo3 = $GLOBALS['blog_options'][3];
+		$bo3['home'] = 'https://es.example.org';
+		$bo3['siteurl'] = 'https://es.example.org';
+		$GLOBALS['blog_options'][3] = $bo3;
+
+		t335c_check( is_wp_error( sagnis_multilingual_update_language_domain( 3, '127.0.0.1', 1 ) ) && 0 === count( $GLOBALS['wp_update_site_calls'] ), 'update_language_domain rejects IP host before wp_update_site' );
+		t335c_check( is_wp_error( sagnis_multilingual_update_language_domain( 3, 'localhost', 1 ) ), 'update_language_domain rejects localhost' );
+		t335c_check( is_wp_error( sagnis_multilingual_update_language_domain( 3, 'https://bad.test/x', 1 ) ), 'update_language_domain rejects scheme/path input' );
+
+		// Collision via domain_exists: add another site at taken.test path '/'.
+		$GLOBALS['wp_blogs'][50] = (object) array( 'blog_id' => 50, 'domain' => 'taken.test', 'path' => '/' );
+		$col = sagnis_multilingual_update_language_domain( 3, 'taken.test', 1 );
+		t335c_check( is_wp_error( $col ) && 'sagnis_multilingual_path_collision' === $col->get_error_code(), 'update_language_domain rejects domain_exists collision with path_collision' );
+		t335c_check( 'es.example.org' === $GLOBALS['wp_blogs'][3]->domain, 'Registry and wp_blogs domain unchanged after collision rejection' );
+
+		$ok_dom = sagnis_multilingual_update_language_domain( 3, 'fr.newdomain.test', 1 );
+		t335c_check( is_array( $ok_dom ) && 'fr.newdomain.test' === $ok_dom['domain'], 'update_language_domain returns updated registry entry' );
+		t335c_check( 'fr.newdomain.test' === $GLOBALS['wp_blogs'][3]->domain && '/' === $GLOBALS['wp_blogs'][3]->path, 'wp_blogs.domain updated and path unchanged' );
+		t335c_check( 'https://fr.newdomain.test' === $GLOBALS['blog_options'][3]['home'] && 'https://fr.newdomain.test' === $GLOBALS['blog_options'][3]['siteurl'], 'Target blog home/siteurl updated preserving https scheme and path suffix' );
+		t335c_check( in_array( 3, $GLOBALS['clean_blog_cache_calls'], true ), 'clean_blog_cache called after domain update' );
+	} elseif ( 'prov-wplang-reachability' === $prov_mode ) {
+		t335c_boot( array(
+			2 => array( 'site_group' => 'default', 'locale' => 'de_DE', 'order' => 1, 'domain' => 'de.public-test.example' ),
+			3 => array( 'site_group' => 'default', 'locale' => 'fr_FR', 'order' => 2, 'domain' => '127.0.0.1' ),
+			4 => array( 'site_group' => 'default', 'locale' => 'es_ES', 'order' => 3, 'domain' => 'localhost' ),
+			5 => array( 'site_group' => 'default', 'locale' => 'it_IT', 'order' => 4, 'domain' => 'printer.local' ),
+		) );
+		// Blog 1 consistent (WPLANG '' <-> en_US).
+		$c1 = sagnis_multilingual_verify_wplang_consistency( 1 );
+		t335c_check( is_array( $c1 ) && true === $c1['consistent'] && 'en_US' === $c1['registry_locale'] && 'en_US' === $c1['site_wplang'], 'verify_wplang_consistency normalizes site WPLANG empty to en_US' );
+		$GLOBALS['blog_options'][2]['WPLANG'] = ''; // Simulate manual drift from registry de_DE.
+		$c2 = sagnis_multilingual_verify_wplang_consistency( 2 );
+		t335c_check( is_array( $c2 ) && false === $c2['consistent'] && 'de_DE' === $c2['registry_locale'] && '' === $c2['raw_wplang'], 'Drift detected when registry de_DE vs site WPLANG empty' );
+		t335c_check( is_wp_error( sagnis_multilingual_verify_wplang_consistency( 999 ) ), 'verify_wplang_consistency returns WP_Error for unregistered blog' );
+		t335c_check( is_wp_error( sagnis_multilingual_resync_language_wplang( 2, 99 ) ), 'resync_language_wplang requires manage_network' );
+
+		t335c_check( true === sagnis_multilingual_resync_language_wplang( 2, 1 ), 'resync_language_wplang succeeds for admin' );
+		$c2b = sagnis_multilingual_verify_wplang_consistency( 2 );
+		t335c_check( true === $c2b['consistent'] && 'de_DE' === $GLOBALS['blog_options'][2]['WPLANG'], 'resync sets target blog WPLANG to de_DE' );
+		t335c_check( '' === $GLOBALS['blog_options'][1]['WPLANG'], 'resync never touches main blog WPLANG' );
+		t335c_check( 'lt_LT' === $GLOBALS['user_meta'][1]['locale'], 'resync never touches user profile locale meta' );
+		$wpl_store = sagnis_multilingual_wplang_locale_storage();
+		t335c_check( empty( $wpl_store ) && ! in_array( 'fr_FR', get_available_languages(), true ), 'WPLANG available_languages scope stack restored empty after resync/provision' );
+
+		// Reachability permission and SSRF guards.
+		$unauth = sagnis_multilingual_check_language_reachability( 2, 7 );
+		t335c_check( is_wp_error( $unauth ) && 'sagnis_multilingual_forbidden' === $unauth->get_error_code() && 0 === count( $GLOBALS['http_get_calls'] ), 'Reachability denied for non-manage_network without HTTP request' );
+		t335c_check( is_wp_error( sagnis_multilingual_check_language_reachability( 999, 1 ) ), 'Reachability unregistered blog returns WP_Error' );
+
+		foreach ( array( 3, 4, 5 ) as $bad_bid ) {
+			$before_http = count( $GLOBALS['http_get_calls'] );
+			$block = sagnis_multilingual_check_language_reachability( $bad_bid, 1 );
+			t335c_check( is_wp_error( $block ) && 0 === count( $GLOBALS['http_get_calls'] ), "Reachability SSRF guard blocks bad host on blog {$bad_bid} with ZERO wp_safe_remote_get calls" );
+		}
+
+		// Direct pure IP safety math.
+		t335c_check( true === sagnis_multilingual_ips_are_public( array( '93.184.216.34', '8.8.8.8', '2606:4700:4700::1111' ) ), 'Public IPv4 and IPv6 addresses pass ips_are_public' );
+		foreach ( array( array( '10.0.0.1' ), array( '172.16.0.1' ), array( '192.168.1.1' ), array( '127.0.0.1' ), array( '169.254.1.1' ), array( '0.0.0.0' ), array( '::1' ), array( 'fc00::1' ), array(), array( 'not-an-ip' ), array( '93.184.216.34', '10.0.0.5' ) ) as $idx => $ips ) {
+			t335c_check( false === sagnis_multilingual_ips_are_public( $ips ), "Non-public IP list case #{$idx} rejected by ips_are_public" );
+		}
+
+		// Private resolved IP via DNS filter -> WP_Error before HTTP.
+		$GLOBALS['blog_options'][6] = array( 'home' => 'https://internal-test.example/', 'siteurl' => 'https://internal-test.example/' );
+		$reg = sagnis_multilingual_get_registry();
+		$reg['languages'][6] = array( 'blog_id' => 6, 'site_group' => 'default', 'locale' => 'pl_PL', 'topology' => 'domain', 'domain' => 'internal-test.example', 'path' => '/', 'active' => true, 'order' => 5 );
+		$GLOBALS['site_options']['sagnis_multilingual_registry'] = $reg;
+		sagnis_multilingual_reset_registry_cache();
+		add_filter( 'sagnis.multilingual_probe_resolved_ips', 't335c_dns_private_cb', 10, 2 );
+		function t335c_dns_private_cb( $ips, $host ) { return 'internal-test.example' === $host ? array( '192.168.0.10' ) : $ips; }
+		$writes_before = $GLOBALS['update_site_option_calls'];
+		$priv = sagnis_multilingual_check_language_reachability( 6, 1 );
+		t335c_check( is_wp_error( $priv ) && 'sagnis_multilingual_reachability_private_ip' === $priv->get_error_code() && 0 === count( $GLOBALS['http_get_calls'] ), 'Private resolved IP rejected before HTTP call' );
+
+		// Public resolved IP -> wp_safe_remote_get called with redirection=0 etc, HTTP 301 ok, 503 non-fatal diagnostic.
+		$GLOBALS['blog_options'][7] = array( 'home' => 'https://public-lang.example.test/', 'siteurl' => 'https://public-lang.example.test/' );
+		$reg = sagnis_multilingual_get_registry();
+		$reg['languages'][7] = array( 'blog_id' => 7, 'site_group' => 'default', 'locale' => 'pt_BR', 'topology' => 'domain', 'domain' => 'public-lang.example.test', 'path' => '/', 'active' => true, 'order' => 6 );
+		$GLOBALS['site_options']['sagnis_multilingual_registry'] = $reg;
+		sagnis_multilingual_reset_registry_cache();
+		add_filter( 'sagnis.multilingual_probe_resolved_ips', 't335c_dns_public_cb', 10, 2 );
+		function t335c_dns_public_cb( $ips, $host ) { return 'public-lang.example.test' === $host ? array( '93.184.216.34' ) : $ips; }
+
+		$GLOBALS['http_get_response'] = array( 'response' => array( 'code' => 301 ) );
+		$diag301 = sagnis_multilingual_check_language_reachability( 7, 1 );
+		t335c_check( is_array( $diag301 ) && true === $diag301['ok'] && true === $diag301['reachable'] && 301 === $diag301['http_code'] && '' !== $diag301['warning'], 'HTTP 301 diagnostic returns ok=true with warning note (not WP_Error)' );
+		t335c_check( 1 === count( $GLOBALS['http_get_calls'] ) && 0 === $GLOBALS['http_get_calls'][0][1]['redirection'] && 8 === $GLOBALS['http_get_calls'][0][1]['timeout'] && true === $GLOBALS['http_get_calls'][0][1]['sslverify'], 'wp_safe_remote_get called once with redirection=0, timeout=8, sslverify=true' );
+
+		$GLOBALS['http_get_response'] = array( 'response' => array( 'code' => 503 ) );
+		$diag503 = sagnis_multilingual_check_language_reachability( 7, 1 );
+		t335c_check( is_array( $diag503 ) && false === $diag503['ok'] && 503 === $diag503['http_code'], 'HTTP 503 returns diagnostic array ok=false with http_code 503 (not WP_Error)' );
+
+		$GLOBALS['http_get_response'] = new WP_Error( 'http_request_failed', 'Connection timed out' );
+		$diag_err = sagnis_multilingual_check_language_reachability( 7, 1 );
+		t335c_check( is_array( $diag_err ) && false === $diag_err['ok'] && 0 === $diag_err['http_code'], 'Transport WP_Error returns diagnostic array without throwing/failing provisioning' );
+		t335c_check( $writes_before === $GLOBALS['update_site_option_calls'] && true === sagnis_multilingual_get_language_by_blog( 7 )['active'], 'Reachability probe performs ZERO sitemeta writes and never changes active state' );
+
+		// Static source checks on #335-C section of multilingual.php.
+		$src = file_get_contents( ABSPATH . 'wp-includes/sagnis/multilingual.php' );
+		$start = strpos( $src, '// Site provisioning, lifecycle, group CRUD, WPLANG sync and reachability (#335-C).' );
+		$section = substr( $src, (int) $start );
+		t335c_check( false !== $start, 'Provisioning section present in multilingual.php' );
+		t335c_check( false === strpos( $section, 'wpmu_delete_blog(' ) && false === strpos( $section, 'flush_rewrite_rules(' ), 'Provisioning section never calls wpmu_delete_blog or flush_rewrite_rules' );
+		t335c_check( false === strpos( $section, 'update_user_meta(' ) && false === strpos( $section, 'sagnis_domain_mapping' ) && false === strpos( $section, 'SAGNIS_SITE_TABLE_WIDTH' ), 'Provisioning section never touches user meta, domain mapping blogmeta or width constant' );
+		t335c_check( ! preg_match( '/add_(?:action|filter)\s*\([^;]*?function\s*\(/s', $section ), 'Provisioning section registers zero anonymous hook closures' );
+		preg_match_all( '/apply_filters\s*\(\s*\'([^\']+)\'/s', $section, $m, PREG_OFFSET_CAPTURE );
+		$all_docblocked = true;
+		foreach ( $m[0] as $hit ) {
+			$prefix = substr( $section, max( 0, $hit[1] - 900 ), min( 900, $hit[1] ) );
+			if ( false === strrpos( $prefix, '/**' ) || false === strpos( $prefix, '@param' ) ) {
+				$all_docblocked = false;
+			}
+		}
+		t335c_check( $all_docblocked && count( $m[0] ) >= 5, 'All apply_filters calls in #335-C carry PHPDoc docblocks with @param' );
+	}
+
+	echo "\n" . json_encode( array( 'assertions' => $GLOBALS['t335c_assertions'] ) ) . "\n";
+	exit( 0 );
+}
+
 // Main runner: execute isolated child scenarios and sum assertions.
 $modes = array(
 	'locale',
@@ -2049,5 +2947,34 @@ foreach ( $links_modes as $mode ) {
 	++$total; // Child clean exit check.
 }
 
-echo "Sagnis issue #335 (PR-A + PR-B) registry/topology/cookie/URL and link-service tests passed ({$total} assertions).\n";
+$prov_modes = array(
+	'prov-role-lock',
+	'prov-permission-idempotency',
+	'prov-create-options',
+	'prov-pack-and-preflight',
+	'prov-lifecycle-groups',
+	'prov-move-domain',
+	'prov-wplang-reachability',
+);
+
+foreach ( $prov_modes as $mode ) {
+	$cmd = escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' --prov-mode=' . escapeshellarg( $mode ) . ' 2>&1';
+	$out = array();
+	$rc  = 0;
+	exec( $cmd, $out, $rc );
+	if ( 0 !== $rc ) {
+		fwrite( STDERR, "Child mode {$mode} failed (exit {$rc}):\n" . implode( "\n", $out ) . "\n" );
+		exit( 1 );
+	}
+	$last = trim( (string) end( $out ) );
+	$data = json_decode( $last, true );
+	if ( ! is_array( $data ) || ! isset( $data['assertions'] ) ) {
+		fwrite( STDERR, "Child mode {$mode} produced no assertion summary: {$last}\n" );
+		exit( 1 );
+	}
+	$total += (int) $data['assertions'];
+	++$total; // Child clean exit check.
+}
+
+echo "Sagnis issue #335 (PR-A + PR-B + PR-C) registry/topology/cookie/URL, link-service, provisioning/lifecycle tests passed ({$total} assertions).\n";
 exit( 0 );
