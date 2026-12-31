@@ -265,10 +265,17 @@ function sagnis_compact_multisite_admin_bar( $wp_admin_bar ) {
 	}
 }
 
+// Pure admin-screen gettext/Add Site/editor modules consolidated in admin bootstrap (Option B, #333).
+require_once __DIR__ . '/site-creation.php';
+require_once __DIR__ . '/settings.php';
+require_once __DIR__ . '/updates-ui.php';
+require_once __DIR__ . '/dashboard.php';
+require_once __DIR__ . '/admin-help.php';
+require_once __DIR__ . '/editor.php';
 require_once __DIR__ . '/about.php';
 require_once __DIR__ . '/privacy.php';
 require_once __DIR__ . '/info-pages.php';
-require_once __DIR__ . '/calls-home.php';
+require_once __DIR__ . '/admin-calls-home.php';
 require_once __DIR__ . '/news.php';
 
 add_action( 'admin_enqueue_scripts', 'sagnis_admin_enqueue_styles' );

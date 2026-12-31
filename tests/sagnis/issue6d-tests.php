@@ -477,7 +477,7 @@ foreach ( array( array( '1', true ), array( '', false ), array( '0', false ), ar
 $GLOBALS['options']['sagnis_auto_core_updates'] = false;
 
 $GLOBALS['http_calls'] = array();
-$cron_off = sagnis_handle_signed_core_update_cron();
+$cron_off = sagnis_core_upgrade_handle_signed_update_cron();
 $GLOBALS['t6d_last_debug'] = $cron_off;
 t6d_assert( true === $cron_off['skipped'] && 'disabled' === $cron_off['reason'], 'cron no-op when disabled returns skipped' );
 t6d_assert( 0 === count( $GLOBALS['http_calls'] ), 'disabled cron performs zero HTTP requests' );
@@ -543,60 +543,60 @@ $nonce_upgrade = wp_create_nonce( 'sagnis-core-upgrade' );
 $nonce_roll    = wp_create_nonce( 'sagnis-core-rollback' );
 $nonce_auto    = wp_create_nonce( 'sagnis-auto-core-updates' );
 
-t6d_assert( null === sagnis_maybe_handle_core_upgrade_request( false ), 'other update-core actions ignored by Sagnis handler' );
+t6d_assert( null === sagnis_core_upgrade_maybe_handle_request( false ), 'other update-core actions ignored by Sagnis handler' );
 
 $_GET = array( 'action' => 'do-sagnis-core-upgrade', 'version' => '1.0.1', 'build_id' => '20261223120000' );
 $GLOBALS['http_calls'] = array(); t6d_reset_runner_spy();
-$r_missing_nonce = sagnis_maybe_handle_core_upgrade_request( false );
+$r_missing_nonce = sagnis_core_upgrade_maybe_handle_request( false );
 t6d_assert( false === $r_missing_nonce['success'] && 'sagnis_bad_nonce' === $r_missing_nonce['code'], 'missing nonce on do-sagnis-core-upgrade refused' );
 t6d_assert( 0 === count( $GLOBALS['http_calls'] ) && 0 === $GLOBALS['spy_upgrader']['filter_calls'], 'missing nonce triggers zero HTTP and zero runner calls' );
 
 $_GET['_wpnonce'] = wp_create_nonce( 'wrong-action' );
-$r_wrong_nonce = sagnis_maybe_handle_core_upgrade_request( false );
+$r_wrong_nonce = sagnis_core_upgrade_maybe_handle_request( false );
 t6d_assert( 'sagnis_bad_nonce' === $r_wrong_nonce['code'] && 0 === count( $GLOBALS['http_calls'] ), 'wrong-action nonce refused with zero HTTP' );
 
 $_GET['_wpnonce'] = $nonce_upgrade;
 $GLOBALS['caps']['update_core'] = false;
-$r_cap = sagnis_maybe_handle_core_upgrade_request( false );
+$r_cap = sagnis_core_upgrade_maybe_handle_request( false );
 t6d_assert( false === $r_cap['success'] && 'sagnis_update_forbidden' === $r_cap['code'], 'wrong capability with valid nonce refused' );
 t6d_assert( 0 === count( $GLOBALS['http_calls'] ) && 0 === $GLOBALS['spy_upgrader']['filter_calls'], 'wrong capability triggers zero HTTP and runner calls' );
 $GLOBALS['caps']['update_core'] = true;
 
 $_GET['version'] = '1.0.0-alpha.1'; // prerelease suffix invalid for base version
-$r_bad_ver = sagnis_maybe_handle_core_upgrade_request( false );
+$r_bad_ver = sagnis_core_upgrade_maybe_handle_request( false );
 t6d_assert( 'sagnis_invalid_target_version' === $r_bad_ver['code'] && 0 === count( $GLOBALS['http_calls'] ), 'non-base version string rejected' );
 $_GET['version'] = '1.0.1'; $_GET['build_id'] = '123';
-$r_bad_bid = sagnis_maybe_handle_core_upgrade_request( false );
+$r_bad_bid = sagnis_core_upgrade_maybe_handle_request( false );
 t6d_assert( 'sagnis_invalid_target_version' === $r_bad_bid['code'], 'non-14-digit build_id rejected' );
 
 // Rollback POST guards.
 $_SERVER['REQUEST_METHOD'] = 'GET';
 $_POST = array( 'action' => 'sagnis_rollback_core', 'artifact_version' => '1.0.0-build.20261223120000', 'sagnis_rollback_nonce' => $nonce_roll );
 $GLOBALS['http_calls'] = array(); t6d_reset_runner_spy();
-$r_get_roll = sagnis_handle_rollback_post( false );
+$r_get_roll = sagnis_core_upgrade_handle_rollback_post( false );
 t6d_assert( false === $r_get_roll['success'] && 'sagnis_invalid_request_method' === $r_get_roll['code'], 'GET rollback rejected (POST-only enforced)' );
 t6d_assert( 0 === count( $GLOBALS['http_calls'] ) && 0 === $GLOBALS['spy_upgrader']['filter_calls'], 'GET rollback touches zero network/runner' );
 
 $_SERVER['REQUEST_METHOD'] = 'POST';
 $_POST['sagnis_rollback_nonce'] = 'bad-nonce';
-$r_bad_roll_nonce = sagnis_handle_rollback_post( false );
+$r_bad_roll_nonce = sagnis_core_upgrade_handle_rollback_post( false );
 t6d_assert( 'sagnis_bad_nonce' === $r_bad_roll_nonce['code'] && 0 === count( $GLOBALS['http_calls'] ), 'rollback bad nonce refused before fetch' );
 
 $_POST['sagnis_rollback_nonce'] = $nonce_roll;
 $GLOBALS['caps']['update_core'] = false;
-$r_roll_cap = sagnis_handle_rollback_post( false );
+$r_roll_cap = sagnis_core_upgrade_handle_rollback_post( false );
 t6d_assert( 'sagnis_update_forbidden' === $r_roll_cap['code'] && 0 === count( $GLOBALS['http_calls'] ), 'rollback requires update_core capability' );
 $GLOBALS['caps']['update_core'] = true;
 
 // Auto-update toggle guards.
 $_POST = array( 'action' => 'sagnis_auto_core_updates', 'enabled' => '1' );
-$r_auto_non = sagnis_handle_auto_updates_post( false );
+$r_auto_non = sagnis_core_update_handle_auto_updates_post( false );
 t6d_assert( 'sagnis_bad_nonce' === $r_auto_non['code'] && false === get_option( 'sagnis_auto_core_updates', false ), 'auto-update toggle without nonce refused' );
 $_POST['sagnis_auto_updates_nonce'] = $nonce_auto;
-$r_auto_ok = sagnis_handle_auto_updates_post( false );
+$r_auto_ok = sagnis_core_update_handle_auto_updates_post( false );
 t6d_assert( true === $r_auto_ok['success'] && true === sagnis_auto_core_updates_enabled() && false !== wp_next_scheduled( 'sagnis_signed_core_update' ), 'valid nonce POST enables auto-updates and schedules cron' );
 $_POST = array( 'action' => 'sagnis_auto_core_updates', 'sagnis_auto_updates_nonce' => $nonce_auto );
-$r_auto_off = sagnis_handle_auto_updates_post( false );
+$r_auto_off = sagnis_core_update_handle_auto_updates_post( false );
 t6d_assert( true === $r_auto_off['success'] && false === sagnis_auto_core_updates_enabled() && false === wp_next_scheduled( 'sagnis_signed_core_update' ), 'valid POST without checkbox disables auto-updates and clears cron' );
 
 // Clean up shared test globals.
@@ -1118,7 +1118,7 @@ add_filter( 'sagnis.build_info', static function ( $info ) {
 } );
 $GLOBALS['options']['sagnis_update_channel'] = 'stable'; // simulate pre-existing explicit setting in test
 $explicit_before_install = get_option( 'sagnis_update_channel' );
-sagnis_record_build_metadata_on_wp_install();
+sagnis_core_upgrade_record_build_metadata_on_wp_install();
 t6d_assert( '1.0.2' === ( get_option( 'sagnis_installed_build', array() )['version'] ?? '' ) && get_option( 'sagnis_update_channel' ) === $explicit_before_install, 'wp_install hook records sagnis_installed_build without touching explicit sagnis_update_channel' );
 remove_all_filters( 'sagnis.build_info' );
 delete_option( 'sagnis_update_channel' );
@@ -1161,36 +1161,36 @@ update_option( 'db_version', 64486, false );
 $inst_stable = array( 'version' => '1.0.0', 'build_id' => '20261223090000', 'artifact_version' => '1.0.0-build.20261223090000', 'db_version' => 64486, 'php_version' => PHP_VERSION );
 $m_sp = t6d_manifest( '1.0.1', '20261224090000', array( 'change' => array( 'sagnis' => 'patch', 'wordpress' => 'patch', 'gutenberg' => 'none' ) ) );
 $p_sp = t6d_pointer( $m_sp, 'stable', t6d_next_seq() );
-t6d_assert( true === sagnis_is_auto_update_target_eligible( $m_sp, $p_sp, 'stable', $inst_stable ), 'stable patch bump on same major.minor auto-update allowed when opted in' );
+t6d_assert( true === sagnis_core_update_is_auto_update_target_eligible( $m_sp, $p_sp, 'stable', $inst_stable ), 'stable patch bump on same major.minor auto-update allowed when opted in' );
 
 $m_s_minor_numeric_patch = t6d_manifest( '1.0.1', '20261224090100', array( 'change' => array( 'sagnis' => 'patch', 'wordpress' => 'minor', 'gutenberg' => 'none' ) ) );
-t6d_assert( false === sagnis_is_auto_update_target_eligible( $m_s_minor_numeric_patch, t6d_pointer( $m_s_minor_numeric_patch, 'stable', t6d_next_seq() ), 'stable', $inst_stable ), 'stable patch version containing upstream minor change metadata refused' );
+t6d_assert( false === sagnis_core_update_is_auto_update_target_eligible( $m_s_minor_numeric_patch, t6d_pointer( $m_s_minor_numeric_patch, 'stable', t6d_next_seq() ), 'stable', $inst_stable ), 'stable patch version containing upstream minor change metadata refused' );
 
 $m_s_gut_major = t6d_manifest( '1.0.2', '20261224090200', array( 'change' => array( 'sagnis' => 'patch', 'wordpress' => 'none', 'gutenberg' => 'major' ) ) );
-t6d_assert( false === sagnis_is_auto_update_target_eligible( $m_s_gut_major, t6d_pointer( $m_s_gut_major, 'stable', t6d_next_seq() ), 'stable', $inst_stable ), 'stable patch version containing Gutenberg major bump refused' );
+t6d_assert( false === sagnis_core_update_is_auto_update_target_eligible( $m_s_gut_major, t6d_pointer( $m_s_gut_major, 'stable', t6d_next_seq() ), 'stable', $inst_stable ), 'stable patch version containing Gutenberg major bump refused' );
 
 $m_s_new_minor = t6d_manifest( '1.1.0', '20261224090300', array( 'change' => array( 'sagnis' => 'minor', 'wordpress' => 'none', 'gutenberg' => 'none' ) ) );
-t6d_assert( false === sagnis_is_auto_update_target_eligible( $m_s_new_minor, t6d_pointer( $m_s_new_minor, 'stable', t6d_next_seq() ), 'stable', $inst_stable ), 'stable minor bump refused' );
+t6d_assert( false === sagnis_core_update_is_auto_update_target_eligible( $m_s_new_minor, t6d_pointer( $m_s_new_minor, 'stable', t6d_next_seq() ), 'stable', $inst_stable ), 'stable minor bump refused' );
 $m_s_major = t6d_manifest( '2.0.0', '20261224090400', array( 'change' => array( 'sagnis' => 'major', 'wordpress' => 'none', 'gutenberg' => 'none' ) ) );
-t6d_assert( false === sagnis_is_auto_update_target_eligible( $m_s_major, t6d_pointer( $m_s_major, 'stable', t6d_next_seq() ), 'stable', $inst_stable ), 'stable major bump refused' );
+t6d_assert( false === sagnis_core_update_is_auto_update_target_eligible( $m_s_major, t6d_pointer( $m_s_major, 'stable', t6d_next_seq() ), 'stable', $inst_stable ), 'stable major bump refused' );
 
 $inst_alpha = array( 'version' => '1.0.0', 'build_id' => '20261223090000', 'artifact_version' => '1.0.0-build.20261223090000', 'db_version' => 64486, 'php_version' => PHP_VERSION );
-t6d_assert( true === sagnis_is_auto_update_target_eligible( $m_s_new_minor, t6d_pointer( $m_s_new_minor, 'alpha', t6d_next_seq() ), 'alpha', $inst_alpha ), 'alpha same-channel minor bump allowed when opted in' );
-t6d_assert( false === sagnis_is_auto_update_target_eligible( $m_s_new_minor, t6d_pointer( $m_s_new_minor, 'beta', t6d_next_seq() ), 'alpha', $inst_alpha ), 'auto-update never crosses alpha to beta pointer' );
+t6d_assert( true === sagnis_core_update_is_auto_update_target_eligible( $m_s_new_minor, t6d_pointer( $m_s_new_minor, 'alpha', t6d_next_seq() ), 'alpha', $inst_alpha ), 'alpha same-channel minor bump allowed when opted in' );
+t6d_assert( false === sagnis_core_update_is_auto_update_target_eligible( $m_s_new_minor, t6d_pointer( $m_s_new_minor, 'beta', t6d_next_seq() ), 'alpha', $inst_alpha ), 'auto-update never crosses alpha to beta pointer' );
 
 // Alpha build promoted to beta manifest has no channel field (channel-independent), pointer channel controls:
 $m_cross_b = t6d_manifest( '1.0.2', '20261224090500', array( 'channel' => 'beta' ) );
-t6d_assert( false === sagnis_is_auto_update_target_eligible( $m_cross_b, t6d_pointer( $m_cross_b, 'beta', t6d_next_seq() ), 'alpha', $inst_alpha ), 'manifest/pointer channel mismatch rejected by auto policy' );
+t6d_assert( false === sagnis_core_update_is_auto_update_target_eligible( $m_cross_b, t6d_pointer( $m_cross_b, 'beta', t6d_next_seq() ), 'alpha', $inst_alpha ), 'manifest/pointer channel mismatch rejected by auto policy' );
 
 // Same build or older not auto-installed.
 $m_sp_old = t6d_manifest( '1.0.0', '20261223090000' );
-t6d_assert( false === sagnis_is_auto_update_target_eligible( $m_sp_old, t6d_pointer( $m_sp_old, 'stable', t6d_next_seq() ), 'stable', $inst_stable ), 'auto-update never installs same version and Build ID' );
+t6d_assert( false === sagnis_core_update_is_auto_update_target_eligible( $m_sp_old, t6d_pointer( $m_sp_old, 'stable', t6d_next_seq() ), 'stable', $inst_stable ), 'auto-update never installs same version and Build ID' );
 
 // Auto policy PHP and DB guards.
 $m_auto_php = t6d_manifest( '1.0.2', '20261224091000', array( 'requires_php' => '99.0' ) );
-t6d_assert( false === sagnis_is_auto_update_target_eligible( $m_auto_php, t6d_pointer( $m_auto_php, 'alpha', t6d_next_seq() ), 'alpha', $inst_alpha ), 'auto policy enforces PHP requirement' );
+t6d_assert( false === sagnis_core_update_is_auto_update_target_eligible( $m_auto_php, t6d_pointer( $m_auto_php, 'alpha', t6d_next_seq() ), 'alpha', $inst_alpha ), 'auto policy enforces PHP requirement' );
 $m_auto_db = t6d_manifest( '1.0.2', '20261224091100', array( 'wp_db_version' => 60000 ) );
-t6d_assert( false === sagnis_is_auto_update_target_eligible( $m_auto_db, t6d_pointer( $m_auto_db, 'alpha', t6d_next_seq() ), 'alpha', $inst_alpha ), 'auto policy refuses DB-older incompatible target' );
+t6d_assert( false === sagnis_core_update_is_auto_update_target_eligible( $m_auto_db, t6d_pointer( $m_auto_db, 'alpha', t6d_next_seq() ), 'alpha', $inst_alpha ), 'auto policy refuses DB-older incompatible target' );
 
 // Cron live: alpha opt-in installs newer verified build.
 $cron_zip = t6d_build_zip( '1.0.8', '20261224200000', 64486 );
@@ -1201,7 +1201,7 @@ t6d_serve_channel( $m_cron, $p_cron, $cron_zip );
 add_filter( 'sagnis.update_channel', static function () { return 'alpha'; } );
 sagnis_set_auto_core_updates( true );
 $GLOBALS['http_calls'] = array();
-$cron_run = sagnis_handle_signed_core_update_cron();
+$cron_run = sagnis_core_upgrade_handle_signed_update_cron();
 $GLOBALS['t6d_last_debug'] = $cron_run;
 $last_auto = get_option( 'sagnis_auto_core_update_last_result', array() );
 t6d_assert( true === $cron_run['success'] && '20261224200000' === $cron_run['build_id'], 'opted-in alpha cron installs newer verified same-channel build' );
@@ -1221,7 +1221,7 @@ add_filter( 'sagnis.update_channel', static function () { return 'stable'; } );
 update_option( 'sagnis_update_channel', 'stable', false );
 $build_before_stable_cron = (string) file_get_contents( ABSPATH . 'wp-includes/sagnis/build-info.php' );
 $http_before_minor_cron = count_package_http_calls();
-$cron_stable_minor = sagnis_handle_signed_core_update_cron();
+$cron_stable_minor = sagnis_core_upgrade_handle_signed_update_cron();
 $GLOBALS['t6d_last_debug'] = $cron_stable_minor;
 t6d_assert( false === $cron_stable_minor['success'] && true === $cron_stable_minor['skipped'] && 0 === ( count_package_http_calls() - $http_before_minor_cron ), 'stable cron refuses minor bump fixture without downloading ZIP' );
 t6d_assert( $build_before_stable_cron === (string) file_get_contents( ABSPATH . 'wp-includes/sagnis/build-info.php' ), 'site build files unchanged after refused stable minor auto-update' );
@@ -1236,7 +1236,7 @@ $zip_109 = t6d_build_zip( '1.0.9', '20261224221000', 64486 );
 $m_s_cron_patch = t6d_manifest( '1.0.9', '20261224221000', array( 'size' => strlen( $zip_109 ), 'sha256' => hash( 'sha256', $zip_109 ), 'change' => array( 'sagnis' => 'patch', 'wordpress' => 'patch', 'gutenberg' => 'none' ) ) );
 $p_s_cron_patch = t6d_pointer( $m_s_cron_patch, 'stable', t6d_next_seq() );
 t6d_serve_channel( $m_s_cron_patch, $p_s_cron_patch, $zip_109 );
-$cron_stable_patch = sagnis_handle_signed_core_update_cron();
+$cron_stable_patch = sagnis_core_upgrade_handle_signed_update_cron();
 $GLOBALS['t6d_last_debug'] = $cron_stable_patch;
 t6d_assert( true === $cron_stable_patch['success'] && '1.0.9' === $cron_stable_patch['version'], 'stable cron installs eligible patch build on same major.minor line' );
 

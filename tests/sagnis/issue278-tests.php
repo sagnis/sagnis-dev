@@ -131,7 +131,7 @@ $GLOBALS['wpdb'] = new class() {
 	public function show_errors() {}
 };
 
-require ABSPATH . 'wp-includes/sagnis/site-creation.php';
+require ABSPATH . 'wp-admin/sagnis/site-creation.php';
 
 $assertions = 0;
 $check      = static function ( $cond, $msg ) use ( &$assertions ) {
@@ -146,10 +146,10 @@ $defs = sagnis_new_site_form_defaults();
 $check( 'net.example.test:8080' === $defs['domain'] && '/site/' === $defs['path'], 'Form defaults prefill network domain and a non-conflicting suggested path' );
 
 // Domain syntax valid cases.
-$check( 'blog.example.com' === sagnis_validate_site_domain_input( 'Blog.Example.COM' ), 'Domain lowercases and trims valid FQDN' );
-$check( '127.0.0.1:8080' === sagnis_validate_site_domain_input( '127.0.0.1:8080' ), 'IPv4 with port accepted' );
-$check( 'localhost' === sagnis_validate_site_domain_input( 'localhost' ), 'localhost accepted' );
-$check( '[::1]:9090' === sagnis_validate_site_domain_input( '[::1]:9090' ), 'Bracketed IPv6 with port accepted' );
+$check( 'blog.example.com' === sagnis_site_creation_validate_domain_input( 'Blog.Example.COM' ), 'Domain lowercases and trims valid FQDN' );
+$check( '127.0.0.1:8080' === sagnis_site_creation_validate_domain_input( '127.0.0.1:8080' ), 'IPv4 with port accepted' );
+$check( 'localhost' === sagnis_site_creation_validate_domain_input( 'localhost' ), 'localhost accepted' );
+$check( '[::1]:9090' === sagnis_site_creation_validate_domain_input( '[::1]:9090' ), 'Bracketed IPv6 with port accepted' );
 
 // Domain syntax invalid cases.
 $bad_domains = array(
@@ -167,23 +167,23 @@ $bad_domains = array(
 	''                              => 'empty domain rejected',
 );
 foreach ( $bad_domains as $in => $label ) {
-	$check( is_wp_error( sagnis_validate_site_domain_input( $in ) ), "Domain {$label} ({$in})" );
+	$check( is_wp_error( sagnis_site_creation_validate_domain_input( $in ) ), "Domain {$label} ({$in})" );
 }
 
 // Path valid and canonical normalization.
-$check( '/' === sagnis_validate_site_path_input( '' ), 'Empty path normalizes to root /' );
-$check( '/site/' === sagnis_validate_site_path_input( 'site' ), 'Path site normalizes to /site/' );
-$check( '/foo/bar/' === sagnis_validate_site_path_input( '//foo//bar//' ), 'Multiple slashes collapse and trailing slash added' );
+$check( '/' === sagnis_site_creation_validate_path_input( '' ), 'Empty path normalizes to root /' );
+$check( '/site/' === sagnis_site_creation_validate_path_input( 'site' ), 'Path site normalizes to /site/' );
+$check( '/foo/bar/' === sagnis_site_creation_validate_path_input( '//foo//bar//' ), 'Multiple slashes collapse and trailing slash added' );
 
 // Path invalid cases.
 $bad_paths = array( 'wp-admin', '/wp-admin/', 'blog', '/feed/', 'wp-content', 'foo/../bar/', 'foo/./bar', 'foo?x=1', 'foo#bar', 'foo%2Fbar', 'foo\\bar' );
 foreach ( $bad_paths as $in ) {
-	$check( is_wp_error( sagnis_validate_site_path_input( $in ) ), "Invalid path rejected: {$in}" );
+	$check( is_wp_error( sagnis_site_creation_validate_path_input( $in ) ), "Invalid path rejected: {$in}" );
 }
 
 // Duplicate detection in full validator.
 $GLOBALS['t278_duplicates']['taken.example.com|/dup/'] = 10;
-$dup = sagnis_validate_new_site_address( 'taken.example.com', '/dup', 1 );
+$dup = sagnis_site_creation_validate_new_site_address( 'taken.example.com', '/dup', 1 );
 $check( is_wp_error( $dup ) && 'site_address_duplicate' === $dup->get_error_code(), 'Duplicate domain/path rejected by validator' );
 
 // Handler must reject invalid values before ANY user/blog writes.
@@ -214,9 +214,9 @@ $check( ! empty( $res_fail['errors'] ) && empty( $res_fail['redirect'] ), 'wpmu_
 $check( count( $GLOBALS['t278_deleted_sites'] ?? array() ) === $before_deleted_count, 'wpmu_delete_blog is never called on wpmu_create_blog WP_Error even when domain_exists now returns an ID' );
 
 // Reserved first path segments are rejected case-insensitively.
-$check( is_wp_error( sagnis_validate_site_path_input( '/WP-ADMIN/' ) ) && 'path_reserved' === sagnis_validate_site_path_input( '/WP-ADMIN/' )->get_error_code(), '/WP-ADMIN/ rejected as reserved path case-insensitively' );
-$check( is_wp_error( sagnis_validate_site_path_input( '/Blog/' ) ), '/Blog/ rejected as reserved path case-insensitively' );
-$check( '/Blog-Archive/' === sagnis_validate_site_path_input( '/Blog-Archive/' ), 'Non-reserved case variation path still accepted' );
+$check( is_wp_error( sagnis_site_creation_validate_path_input( '/WP-ADMIN/' ) ) && 'path_reserved' === sagnis_site_creation_validate_path_input( '/WP-ADMIN/' )->get_error_code(), '/WP-ADMIN/ rejected as reserved path case-insensitively' );
+$check( is_wp_error( sagnis_site_creation_validate_path_input( '/Blog/' ) ), '/Blog/ rejected as reserved path case-insensitively' );
+$check( '/Blog-Archive/' === sagnis_site_creation_validate_path_input( '/Blog-Archive/' ), 'Non-reserved case variation path still accepted' );
 
 // Address fields renderer extracted from site-new.php into Sagnis render callback.
 ob_start();

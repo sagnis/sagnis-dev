@@ -77,7 +77,7 @@ function sagnis_pre_site_transient_update_core( $pre_value ) {
  * @param bool $update Whether automatic core update is enabled.
  * @return bool
  */
-function sagnis_disable_core_auto_update( $update ) {
+function sagnis_core_update_disable_auto_update( $update ) {
 	unset( $update );
 	return false;
 }
@@ -121,7 +121,7 @@ function sagnis_block_upstream_core_packages( $reply, $package, $upgrader, $hook
 /**
  * Removes WordPress.org core version-check cron events on admin requests.
  */
-function sagnis_unschedule_core_version_checks() {
+function sagnis_core_update_unschedule_version_checks() {
 	if ( function_exists( 'wp_clear_scheduled_hook' ) && wp_next_scheduled( 'wp_version_check' ) ) {
 		wp_clear_scheduled_hook( 'wp_version_check' );
 	}
@@ -158,17 +158,17 @@ function sagnis_core_update_policy_notice() {
 
 add_filter( 'pre_http_request', 'sagnis_block_core_version_http_requests', 10, 3 );
 add_filter( 'pre_site_transient_update_core', 'sagnis_pre_site_transient_update_core' );
-add_filter( 'auto_update_core', 'sagnis_disable_core_auto_update' );
-add_filter( 'allow_dev_auto_core_updates', 'sagnis_disable_core_auto_update' );
-add_filter( 'allow_minor_auto_core_updates', 'sagnis_disable_core_auto_update' );
-add_filter( 'allow_major_auto_core_updates', 'sagnis_disable_core_auto_update' );
+add_filter( 'auto_update_core', 'sagnis_core_update_disable_auto_update' );
+add_filter( 'allow_dev_auto_core_updates', 'sagnis_core_update_disable_auto_update' );
+add_filter( 'allow_minor_auto_core_updates', 'sagnis_core_update_disable_auto_update' );
+add_filter( 'allow_major_auto_core_updates', 'sagnis_core_update_disable_auto_update' );
 /**
  * Sets default stored auto-update options to disabled before a row exists.
  *
  * @param string $default Default option value.
  * @return string
  */
-function sagnis_default_disabled_auto_update_option( $default ) {
+function sagnis_core_update_default_disabled_auto_update_option( $default ) {
 	return 'disabled';
 }
 
@@ -179,7 +179,7 @@ function sagnis_default_disabled_auto_update_option( $default ) {
  * Plugin and theme auto-updates default to off, but administrators can still
  * explicitly opt in from the Plugins and Themes screens.
  */
-function sagnis_disable_auto_updates_by_default_on_install() {
+function sagnis_core_update_disable_auto_updates_on_install() {
 	foreach ( array( 'auto_update_core_dev', 'auto_update_core_minor', 'auto_update_core_major' ) as $option ) {
 		update_site_option( $option, 'disabled' );
 	}
@@ -189,14 +189,14 @@ function sagnis_disable_auto_updates_by_default_on_install() {
 }
 
 add_filter( 'upgrader_pre_download', 'sagnis_block_upstream_core_packages', 10, 4 );
-add_filter( 'default_option_auto_update_core_dev', 'sagnis_default_disabled_auto_update_option' );
-add_filter( 'default_option_auto_update_core_minor', 'sagnis_default_disabled_auto_update_option' );
-add_filter( 'default_option_auto_update_core_major', 'sagnis_default_disabled_auto_update_option' );
-add_filter( 'default_site_option_auto_update_core_dev', 'sagnis_default_disabled_auto_update_option' );
-add_filter( 'default_site_option_auto_update_core_minor', 'sagnis_default_disabled_auto_update_option' );
-add_filter( 'default_site_option_auto_update_core_major', 'sagnis_default_disabled_auto_update_option' );
-add_action( 'wp_install', 'sagnis_disable_auto_updates_by_default_on_install' );
-add_action( 'admin_init', 'sagnis_unschedule_core_version_checks' );
+add_filter( 'default_option_auto_update_core_dev', 'sagnis_core_update_default_disabled_auto_update_option' );
+add_filter( 'default_option_auto_update_core_minor', 'sagnis_core_update_default_disabled_auto_update_option' );
+add_filter( 'default_option_auto_update_core_major', 'sagnis_core_update_default_disabled_auto_update_option' );
+add_filter( 'default_site_option_auto_update_core_dev', 'sagnis_core_update_default_disabled_auto_update_option' );
+add_filter( 'default_site_option_auto_update_core_minor', 'sagnis_core_update_default_disabled_auto_update_option' );
+add_filter( 'default_site_option_auto_update_core_major', 'sagnis_core_update_default_disabled_auto_update_option' );
+add_action( 'wp_install', 'sagnis_core_update_disable_auto_updates_on_install' );
+add_action( 'admin_init', 'sagnis_core_update_unschedule_version_checks' );
 add_action( 'admin_notices', 'sagnis_core_update_policy_notice' );
 
 // Load native upgrader/apply code where its hooks can run (wp-admin, cron, WP-CLI, installer),

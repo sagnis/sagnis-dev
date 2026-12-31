@@ -7,7 +7,7 @@ Sagnis adds two on-demand **direct Site Health tests** (issue #29) on **Tools â†
 | `sagnis_hidden_admin_accounts` | `sagnis_site_health_hidden_admin_accounts_test()` | `sagnis_hidden_admin_accounts` |
 | `sagnis_hidden_plugins` | `sagnis_site_health_hidden_plugins_test()` | `sagnis_hidden_plugins` |
 
-Implementation lives in `src/wp-admin/sagnis/security-visibility.php`, required via `require_once` from `src/wp-admin/sagnis/calls-home.php`. No core patches and no custom REST or admin-ajax endpoints are needed: `site-health.php` is an `is_admin()` context, and WordPress runs `direct` tests synchronously during page load, passing complete results into `SiteHealth.site_status.direct` and rendering them in the **Recommended improvements** or **Passed** accordions. Both tests return the full Site Health result structure (`label`, `status`, `badge` with `label` and `color`, `description`, `actions`, `test`) and perform **no remote HTTP requests**.
+Implementation lives in `src/wp-admin/sagnis/security-visibility.php`, required via `require_once` from `src/wp-admin/sagnis/admin-calls-home.php`. No core patches and no custom REST or admin-ajax endpoints are needed: `site-health.php` is an `is_admin()` context, and WordPress runs `direct` tests synchronously during page load, passing complete results into `SiteHealth.site_status.direct` and rendering them in the **Recommended improvements** or **Passed** accordions. Both tests return the full Site Health result structure (`label`, `status`, `badge` with `label` and `color`, `description`, `actions`, `test`) and perform **no remote HTTP requests**.
 
 ## What each check compares
 

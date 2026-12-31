@@ -444,7 +444,7 @@ foreach ( array( array( false, array( 'hover' ) ), array( false, array( 'active'
 }
 
 // 6. Enqueue check: bootstrap enqueues admin.css directly (no admin.min.css committed or referenced).
-$bootstrap = file_get_contents( ABSPATH . 'wp-admin/sagnis/bootstrap.php' );
+$bootstrap = file_get_contents( ABSPATH . 'wp-admin/sagnis/admin-bootstrap.php' );
 issue43_assert( false !== strpos( $bootstrap, "sagnis_admin_asset_url( 'admin.css' )" ), 'Sagnis admin stylesheet enqueued via sagnis/assets/admin.css.' );
 issue43_assert( ! file_exists( ABSPATH . 'wp-admin/sagnis/assets/admin.min.css' ), 'No stale committed admin.min.css shadowing the fix.' );
 

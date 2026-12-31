@@ -219,7 +219,7 @@ function sagnis_release_normalize_manual_entry( $entry, $expected_channel ) {
  * Release-pipeline-only helper selecting highest validated entry in a manual feed
  * fixture (verify-discovery.php post-publish release asset check).
  */
-function sagnis_find_latest_manual_release( $feed, $expected_channel ) {
+function sagnis_release_find_latest_manual( $feed, $expected_channel ) {
 	if ( ! is_array( $feed ) || ! in_array( $expected_channel, array( 'alpha', 'beta', 'stable' ), true ) ) {
 		return null;
 	}
@@ -383,7 +383,7 @@ function sagnis_release_display_state( $result, $current_version = null, $curren
  * Auto-update/native-apply eligibility helper for #95: pure evaluation over the
  * verified (optionally cached) status for the selected channel. Never installs.
  */
-function sagnis_get_auto_update_eligibility( $channel = '' ) {
+function sagnis_release_get_auto_update_eligibility( $channel = '' ) {
 	if ( '' === $channel && function_exists( 'sagnis_get_update_channel' ) ) {
 		$channel = sagnis_get_update_channel();
 	}

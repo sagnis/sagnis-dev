@@ -45,7 +45,7 @@ function sagnis_filter_sample_data_gettext( $translation, $text ) {
 	}
 
 	// Default comment author URL uses __( 'https://wordpress.org/' ) — scope to installation context.
-	if ( 'https://wordpress.org/' === $text && ( sagnis_is_installer_request() || ( function_exists( 'wp_installing' ) && wp_installing() ) ) ) {
+	if ( 'https://wordpress.org/' === $text && ( sagnis_installer_is_request() || ( function_exists( 'wp_installing' ) && wp_installing() ) ) ) {
 		return 'https://sagnis.dev/';
 	}
 

@@ -67,39 +67,39 @@ t220_221_assert(
 	'Installer template stays free of retired 0009 inline locale/login markup.'
 );
 t220_221_assert(
-	20 === has_action( 'wp_install', 'sagnis_store_install_user_locale' ) &&
-	10 === has_filter( 'login_url', 'sagnis_add_install_login_lang_param' ),
+	20 === has_action( 'wp_install', 'sagnis_installer_store_user_locale' ) &&
+	10 === has_filter( 'login_url', 'sagnis_installer_add_login_lang_param' ),
 	'Locale persistence and login URL localization are registered as runtime hooks.'
 );
 
 $GLOBALS['t220_221_user_meta']  = array();
 $GLOBALS['t220_221_wp_lang']    = 'lt_LT';
 $GLOBALS['pagenow']             = 'install.php';
-sagnis_store_install_user_locale( (object) array( 'ID' => 42 ) );
+sagnis_installer_store_user_locale( (object) array( 'ID' => 42 ) );
 t220_221_assert(
 	array( array( 42, 'locale', 'lt_LT' ) ) === $GLOBALS['t220_221_user_meta'],
 	'wp_install locale callback persists WPLANG on the new admin user.'
 );
-sagnis_store_install_user_locale( null );
+sagnis_installer_store_user_locale( null );
 t220_221_assert( 1 === count( $GLOBALS['t220_221_user_meta'] ), 'Locale callback ignores invalid user arguments.' );
 t220_221_assert(
-	'https://example.test/wp-login.php?wp_lang=lt_LT' === sagnis_add_install_login_lang_param( 'https://example.test/wp-login.php' ),
+	'https://example.test/wp-login.php?wp_lang=lt_LT' === sagnis_installer_add_login_lang_param( 'https://example.test/wp-login.php' ),
 	'login_url filter adds wp_lang on install.php.'
 );
 $GLOBALS['pagenow'] = 'wp-login.php';
 t220_221_assert(
-	'https://example.test/wp-login.php' === sagnis_add_install_login_lang_param( 'https://example.test/wp-login.php' ),
+	'https://example.test/wp-login.php' === sagnis_installer_add_login_lang_param( 'https://example.test/wp-login.php' ),
 	'login_url filter leaves non-installer login URLs unchanged.'
 );
 
 $GLOBALS['pagenow'] = 'wp-login.php';
 $GLOBALS['t220_221_wp_lang'] = 'lt_LT';
-$login_locale = sagnis_login_pre_determine_locale( null );
+$login_locale = sagnis_installer_login_pre_determine_locale( null );
 t220_221_assert( 'lt_LT' === $login_locale, 'Anonymous login requests use the persisted site locale.' );
 $GLOBALS['t220_221_wp_lang'] = '';
-t220_221_assert( null === sagnis_login_pre_determine_locale( null ), 'Login locale fallback leaves an empty site locale unchanged.' );
+t220_221_assert( null === sagnis_installer_login_pre_determine_locale( null ), 'Login locale fallback leaves an empty site locale unchanged.' );
 t220_221_assert(
-	str_contains( file_get_contents( ABSPATH . 'wp-includes/sagnis/installer.php' ), "add_filter( 'pre_determine_locale', 'sagnis_login_pre_determine_locale', 1 )" ),
+	str_contains( file_get_contents( ABSPATH . 'wp-includes/sagnis/installer.php' ), "add_filter( 'pre_determine_locale', 'sagnis_installer_login_pre_determine_locale', 1 )" ),
 	'Login locale fallback is registered before Core determines the request locale.'
 );
 
