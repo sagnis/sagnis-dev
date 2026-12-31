@@ -72,12 +72,17 @@ Column 1 is the exact current tracked path (parity-tested in `test:sagnis`). Col
 | `src/wp-admin/sagnis/about.php` | unchanged |
 | `src/wp-admin/sagnis/admin-bootstrap.php` | unchanged |
 | `src/wp-admin/sagnis/admin-calls-home.php` | unchanged |
+| `src/wp-admin/sagnis/admin-help.php` | unchanged |
+| `src/wp-admin/sagnis/dashboard.php` | unchanged |
+| `src/wp-admin/sagnis/editor.php` | unchanged |
 | `src/wp-admin/sagnis/info-pages.php` | unchanged |
 | `src/wp-admin/sagnis/multilingual-admin.php` | added in Alpha 11 (#336) |
 | `src/wp-admin/sagnis/news.php` | unchanged |
 | `src/wp-admin/sagnis/privacy.php` | unchanged |
 | `src/wp-admin/sagnis/security-visibility.php` | unchanged |
-| `src/wp-admin/sagnis/admin-help.php` | unchanged |
+| `src/wp-admin/sagnis/settings.php` | unchanged |
+| `src/wp-admin/sagnis/site-creation.php` | unchanged |
+| `src/wp-admin/sagnis/updates-ui.php` | unchanged |
 | `src/wp-includes/sagnis/avatar.php` | unchanged |
 | `src/wp-includes/sagnis/bootstrap.php` | unchanged |
 | `src/wp-includes/sagnis/brand-tokens.php` | unchanged |
@@ -87,9 +92,7 @@ Column 1 is the exact current tracked path (parity-tested in `test:sagnis`). Col
 | `src/wp-includes/sagnis/color-scheme.php` | unchanged |
 | `src/wp-includes/sagnis/core-updates.php` | unchanged |
 | `src/wp-includes/sagnis/core-upgrader.php` | unchanged |
-| `src/wp-admin/sagnis/dashboard.php` | unchanged |
 | `src/wp-includes/sagnis/defaults.php` | unchanged |
-| `src/wp-admin/sagnis/editor.php` | unchanged |
 | `src/wp-includes/sagnis/errors.php` | unchanged |
 | `src/wp-includes/sagnis/i18n.php` | unchanged |
 | `src/wp-includes/sagnis/identity.php` | unchanged |
@@ -97,23 +100,23 @@ Column 1 is the exact current tracked path (parity-tested in `test:sagnis`). Col
 | `src/wp-includes/sagnis/language-packs.php` | unchanged |
 | `src/wp-includes/sagnis/legacy-ajax.php` | unchanged |
 | `src/wp-includes/sagnis/ms-layout.php` | unchanged |
+| `src/wp-includes/sagnis/multilingual-integrations.php` | added in Alpha 11 (#338) |
 | `src/wp-includes/sagnis/multilingual-links.php` | added in Alpha 11 (#335-B) |
-| `src/wp-includes/sagnis/multilingual.php` | added in Alpha 11 (#335-A) |
 | `src/wp-includes/sagnis/multilingual-routing.php` | added in Alpha 11 (#337) |
+| `src/wp-includes/sagnis/multilingual.php` | added in Alpha 11 (#335-A) |
 | `src/wp-includes/sagnis/multisite-membership.php` | unchanged |
 | `src/wp-includes/sagnis/plugin-activation-policy.php` | unchanged |
 | `src/wp-includes/sagnis/release-check.php` | unchanged |
 | `src/wp-includes/sagnis/resolver.php` | unchanged |
 | `src/wp-includes/sagnis/sample-data.php` | unchanged |
-| `src/wp-admin/sagnis/settings.php` | unchanged |
-| `src/wp-admin/sagnis/site-creation.php` | unchanged |
 | `src/wp-includes/sagnis/site-health.php` | unchanged |
 | `src/wp-includes/sagnis/site-icon.php` | unchanged |
 | `src/wp-includes/sagnis/site-table-limits.php` | unchanged |
 | `src/wp-includes/sagnis/update-manifest-client.php` | unchanged |
 | `src/wp-includes/sagnis/update-verify.php` | unchanged |
-| `src/wp-admin/sagnis/updates-ui.php` | unchanged |
 | `src/wp-includes/sagnis/urls.php` | unchanged |
 | `src/wp-includes/sagnis/versioning.php` | unchanged |
 
 Multilingual public keep-set functions introduced in #335-A (`src/wp-includes/sagnis/multilingual.php`, shared contract with #336/#337/#338): `sagnis_multilingual_get_languages`, `sagnis_multilingual_get_site_groups`, `sagnis_multilingual_get_language_by_blog`, `sagnis_multilingual_find_language`, `sagnis_multilingual_get_group_default_locale`, `sagnis_multilingual_get_group_default_blog_id`, `sagnis_multilingual_get_blog_permalink`, `sagnis_multilingual_get_blog_home_url` (plus registry read/validation and topology/cookie helpers consumed by the later #335 slices and documented on the issue). Lookup public keep-set functions introduced in #335-B (`src/wp-includes/sagnis/multilingual-links.php`, shared contract with #336/#337/#338): `sagnis_multilingual_get_translations`, `sagnis_multilingual_batch_get_translations` (alongside the link service contract `sagnis_multilingual_link_posts`, `sagnis_multilingual_link_post_to_cluster`, `sagnis_multilingual_link_into_cluster`, `sagnis_multilingual_unlink_post`, `sagnis_multilingual_sync_post_mirror` and `sagnis_multilingual_ensure_links_table` consumed by #336/#338). Provisioning/lifecycle/public keep-set functions introduced in #335-C (`src/wp-includes/sagnis/multilingual.php`, shared contract with #336 settings UI and #337 lifecycle redirects): `sagnis_multilingual_provision_language`, `sagnis_multilingual_set_language_active`, `sagnis_multilingual_set_group_default`, `sagnis_multilingual_create_group`, `sagnis_multilingual_rename_group`, `sagnis_multilingual_reorder_groups`, `sagnis_multilingual_reorder_languages`, `sagnis_multilingual_delete_group`, `sagnis_multilingual_move_language_to_group`, `sagnis_multilingual_update_language_domain`, `sagnis_multilingual_get_default_member_role`, `sagnis_multilingual_save_default_member_role`, `sagnis_multilingual_acquire_provisioning_lock`, `sagnis_multilingual_release_provisioning_lock`, `sagnis_multilingual_verify_wplang_consistency`, `sagnis_multilingual_resync_language_wplang`, `sagnis_multilingual_check_language_reachability` (all `manage_network`-gated write APIs use plain-English `WP_Error` strings; reachability is admin-only non-blocking diagnostics with `redirection => 0` and strict public-IP prechecks, never mutating `active`). Subdomain SSO cookie domain sharing on `SUBDOMAIN_INSTALL=false` scopes `COOKIE_DOMAIN` to `.<network-domain>` on the main host and its subdomains only (custom domains, IP literals and localhost stay host-only); this is standard WordPress subdomain-Multisite cookie scope and can be disabled with the `sagnis.multilingual_subdomain_cookie_sso` filter when untrusted sibling subdomains exist. Front-end language URL/switcher public keep-set functions introduced in #337 (`src/wp-includes/sagnis/multilingual-routing.php`, documented in `docs/multilingual.md`): `sagnis_multilingual_switcher_items` and `sagnis_multilingual_render_switcher`.
+
+Additional Wave 2 keep-set functions from #338 integrations: `sagnis_multilingual_reconcile_wxr_groups`, `sagnis_multilingual_rest_get_language_field`, `sagnis_multilingual_rest_get_translations_field`.
