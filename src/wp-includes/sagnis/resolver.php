@@ -116,6 +116,8 @@ function sagnis_resolve_request_site() {
 	}
 
 	$mappings = sagnis_resolver_all_mappings();
+	// Share zero-mapping proof with URL filters in this request so urls.php skips get_site_meta() queries.
+	$GLOBALS['sagnis_has_domain_mappings'] = empty( $mappings ) ? false : true;
 	if ( empty( $mappings ) ) {
 		return null;
 	}

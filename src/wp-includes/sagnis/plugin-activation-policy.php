@@ -15,6 +15,43 @@ define( 'SAGNIS_PLUGIN_ACTIVATION_POLICY_CRON', 'sagnis_plugin_activation_policy
 define( 'SAGNIS_PLUGIN_ACTIVATION_POLICY_BATCH', 50 );
 
 /**
+ * Request-scoped policy state read (avoids repeated sitemeta reads on option_active_plugins).
+ *
+ * All module writes/deletes of the policy option go through the helpers below and
+ * reset this cache. Filter inputs (plugins list and filters) are never cached.
+ *
+ * @param bool $reset Force cache invalidation.
+ * @return array
+ */
+function sagnis_plugin_activation_policy_cached_state( $reset = false ) {
+	static $loaded = false;
+	static $state  = array();
+
+	if ( $reset ) {
+		$loaded = false;
+		$state  = array();
+	}
+	if ( ! $loaded ) {
+		$value  = get_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION, array() );
+		$state  = is_array( $value ) ? $value : array();
+		$loaded = true;
+	}
+	return $state;
+}
+
+function sagnis_plugin_activation_policy_save_state( $state ) {
+	$result = update_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION, $state );
+	sagnis_plugin_activation_policy_cached_state( true );
+	return $result;
+}
+
+function sagnis_plugin_activation_policy_remove_state() {
+	$result = delete_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION );
+	sagnis_plugin_activation_policy_cached_state( true );
+	return $result;
+}
+
+/**
  * Whether Sagnis's stale single-site deactivation policy applies to a plugin.
  *
  * Filter: sagnis.plugin_activation.disable_single_on_network
@@ -59,7 +96,7 @@ function sagnis_plugin_activation_policy_cancel( $plugin, $state = null ) {
 	static $cancelling = false;
 
 	if ( null === $state ) {
-		$state = get_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION, array() );
+		$state = sagnis_plugin_activation_policy_cached_state();
 		if ( ! is_array( $state ) ) {
 			$state = array();
 		}
@@ -72,9 +109,9 @@ function sagnis_plugin_activation_policy_cancel( $plugin, $state = null ) {
 		$cancelling = true;
 		try {
 			if ( empty( $state ) ) {
-				delete_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION );
+				sagnis_plugin_activation_policy_remove_state();
 			} else {
-				update_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION, $state );
+				sagnis_plugin_activation_policy_save_state( $state );
 			}
 			if ( '' !== $token && function_exists( 'wp_clear_scheduled_hook' ) ) {
 				wp_clear_scheduled_hook( SAGNIS_PLUGIN_ACTIVATION_POLICY_CRON, array( $plugin, $token ) );
@@ -96,7 +133,7 @@ function sagnis_plugin_activation_policy_activated( $plugin, $network_wide ) {
 	}
 
 	$plugin = plugin_basename( $plugin );
-	$state  = get_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION, array() );
+	$state  = sagnis_plugin_activation_policy_cached_state();
 	if ( ! is_array( $state ) ) {
 		$state = array();
 	}
@@ -113,7 +150,7 @@ function sagnis_plugin_activation_policy_activated( $plugin, $network_wide ) {
 		'status'    => 'pending',
 		'processed' => 0,
 	);
-	update_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION, $state );
+	sagnis_plugin_activation_policy_save_state( $state );
 
 	sagnis_plugin_activation_policy_schedule( $plugin, $state[ $plugin ]['token'] );
 }
@@ -129,7 +166,7 @@ function sagnis_plugin_activation_policy_filter_active_plugins( $plugins, $optio
 		return $plugins;
 	}
 
-	$state = get_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION, array() );
+	$state = sagnis_plugin_activation_policy_cached_state();
 	if ( ! is_array( $state ) || empty( $state ) ) {
 		return $plugins;
 	}
@@ -167,7 +204,7 @@ function sagnis_plugin_activation_policy_cleanup( $plugin, $token ) {
 		return;
 	}
 
-	$state = get_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION, array() );
+	$state = sagnis_plugin_activation_policy_cached_state();
 	if ( ! is_array( $state ) || empty( $state[ $plugin ] ) || $token !== $state[ $plugin ]['token'] ) {
 		return;
 	}
@@ -205,9 +242,9 @@ function sagnis_plugin_activation_policy_cleanup( $plugin, $token ) {
 		if ( empty( $sites ) ) {
 			unset( $state[ $plugin ] );
 			if ( empty( $state ) ) {
-				delete_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION );
+				sagnis_plugin_activation_policy_remove_state();
 			} else {
-				update_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION, $state );
+				sagnis_plugin_activation_policy_save_state( $state );
 			}
 			return;
 		}
@@ -227,7 +264,7 @@ function sagnis_plugin_activation_policy_cleanup( $plugin, $token ) {
 
 		$state[ $plugin ]['offset']    = $offset + count( $sites );
 		$state[ $plugin ]['processed'] = (int) $state[ $plugin ]['processed'] + count( $sites );
-		update_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION, $state );
+		sagnis_plugin_activation_policy_save_state( $state );
 		sagnis_plugin_activation_policy_schedule( $plugin, $token );
 	} finally {
 		delete_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_LOCK );
@@ -240,8 +277,7 @@ function sagnis_plugin_activation_policy_cleanup( $plugin, $token ) {
  * @return array
  */
 function sagnis_plugin_activation_policy_status() {
-	$state = get_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION, array() );
-	return is_array( $state ) ? $state : array();
+	return sagnis_plugin_activation_policy_cached_state();
 }
 
 /**
@@ -270,7 +306,7 @@ function sagnis_plugin_activation_policy_repair( $plugin = '' ) {
 	}
 
 	if ( $count ) {
-		update_site_option( SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION, $state );
+		sagnis_plugin_activation_policy_save_state( $state );
 	}
 
 	return $count;

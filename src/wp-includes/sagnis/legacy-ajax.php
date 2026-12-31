@@ -16,7 +16,10 @@
  * @param WP $wp WordPress bootstrap instance.
  */
 function sagnis_route_legacy_ajax_request( $wp ) {
-	$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '';
+	if ( ! isset( $_SERVER['REQUEST_URI'] ) || false === strpos( (string) $_SERVER['REQUEST_URI'], 'admin-ajax.php' ) ) {
+		return;
+	}
+	$request_uri = (string) $_SERVER['REQUEST_URI'];
 	$path        = (string) parse_url( $request_uri, PHP_URL_PATH );
 
 	if ( preg_match( '#/wp-admin/admin-ajax\.php$#', $path ) ) {
@@ -89,7 +92,10 @@ function sagnis_register_legacy_ajax_hooks() {
  * @return string
  */
 function sagnis_filter_legacy_ajax_url( $url, $path ) {
-	$path_only = (string) parse_url( (string) $path, PHP_URL_PATH );
+	if ( ! is_string( $path ) || '' === $path || false === strpos( $path, 'admin-ajax.php' ) ) {
+		return $url;
+	}
+	$path_only = (string) parse_url( $path, PHP_URL_PATH );
 
 	if ( ! preg_match( '#(?:^|/)admin-ajax\.php$#', $path_only ) ) {
 		return $url;
