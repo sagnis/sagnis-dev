@@ -117,37 +117,6 @@ function sagnis_site_creation_validate_path_input( $raw ) {
 }
 
 /**
- * Validates a proposed site domain and path for a network, including duplicates.
- *
- * @param mixed $raw_domain Raw domain.
- * @param mixed $raw_path   Raw path.
- * @param int   $network_id Network ID.
- * @return array|WP_Error array{domain:string,path:string} or WP_Error.
- */
-function sagnis_site_creation_validate_new_site_address( $raw_domain, $raw_path, $network_id = 1 ) {
-	$domain = sagnis_site_creation_validate_domain_input( $raw_domain );
-	if ( is_wp_error( $domain ) ) {
-		return $domain;
-	}
-	$path = sagnis_site_creation_validate_path_input( $raw_path );
-	if ( is_wp_error( $path ) ) {
-		return $path;
-	}
-	if ( domain_exists( $domain, $path, (int) $network_id ) ) {
-		return new WP_Error(
-			'site_address_duplicate',
-			sprintf(
-				/* translators: 1: domain, 2: path. */
-				__( 'A site with domain %1$s and path %2$s already exists in this network. Choose a different domain or path.', 'sagnis-admin' ),
-				$domain,
-				$path
-			)
-		);
-	}
-	return array( 'domain' => $domain, 'path' => $path );
-}
-
-/**
  * Default domain and path values for the Add Site form from current network.
  *
  * @return array{domain:string,path:string}

@@ -181,10 +181,10 @@ foreach ( $bad_paths as $in ) {
 	$check( is_wp_error( sagnis_site_creation_validate_path_input( $in ) ), "Invalid path rejected: {$in}" );
 }
 
-// Duplicate detection in full validator.
+// Duplicate detection in the live Add Site handler.
 $GLOBALS['t278_duplicates']['taken.example.com|/dup/'] = 10;
-$dup = sagnis_site_creation_validate_new_site_address( 'taken.example.com', '/dup', 1 );
-$check( is_wp_error( $dup ) && 'site_address_duplicate' === $dup->get_error_code(), 'Duplicate domain/path rejected by validator' );
+$dup_res = sagnis_handle_network_add_site( array( 'domain' => 'taken.example.com', 'path' => '/dup/', 'title' => 'T', 'email' => 'a@b.test' ), '' );
+$check( ! empty( $dup_res['errors'] ) && false !== strpos( implode( ' ', $dup_res['errors'] ), 'already exists in this network' ), 'Duplicate domain/path rejected by Add Site handler' );
 
 // Handler must reject invalid values before ANY user/blog writes.
 $before_calls = $GLOBALS['t278_wpmu_calls'];

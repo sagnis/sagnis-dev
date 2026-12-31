@@ -87,7 +87,7 @@ function sagnis_update_client_pointer_mirror_url( $pointer_key ) {
  * Canonical GitHub `update-metadata` mirror URL for an immutable signed build manifest.
  */
 function sagnis_update_client_manifest_mirror_url( $artifact_version ) {
-	if ( ! function_exists( 'sagnis_update_is_artifact_string' ) || ! sagnis_update_is_artifact_string( $artifact_version ) ) {
+	if ( ! sagnis_update_is_artifact_string( $artifact_version ) ) {
 		return '';
 	}
 	return sagnis_update_client_mirror_base_url() . '/' . $artifact_version . '.json';
@@ -414,7 +414,7 @@ function sagnis_update_client_evaluate_candidate( $manifest, $pointer, $channel,
 	}
 	$installed_base  = (string) ( $installed_meta['version'] ?? '' );
 	$target_base     = is_array( $manifest ) ? (string) ( $manifest['version'] ?? '' ) : '';
-	$base_cmp       = version_compare( $target_base, $installed_base, '>' ) ? 1 : ( version_compare( $target_base, $installed_base, '<' ) ? -1 : 0 );
+	$base_cmp       = sagnis_update_compare_versions( $target_base, $installed_base );
 	$php_req        = is_array( $manifest ) ? (string) ( $manifest['requires_php'] ?? '99.0' ) : '99.0';
 	$php_version    = (string) ( $installed_meta['php_version'] ?? PHP_VERSION );
 	$php_ok         = '' !== $php_version && version_compare( $php_version, $php_req, '>=' );
@@ -463,22 +463,11 @@ function sagnis_update_client_evaluate_candidate( $manifest, $pointer, $channel,
 		$context['line'] = $line;
 	}
 	$candidate_allowed = false;
-	if ( is_array( $manifest ) && is_array( $pointer ) && function_exists( 'sagnis_update_is_candidate_allowed' ) ) {
+	if ( is_array( $manifest ) && is_array( $pointer ) ) {
 		$candidate_allowed = (bool) sagnis_update_is_candidate_allowed( $manifest, $pointer, $installed_meta, $context );
 	}
 
-	$build_id_newer = false;
-	if ( 0 === $base_cmp ) {
-		$cur_b = (string) ( $installed_meta['build_id'] ?? '' );
-		$tgt_b = (string) ( $manifest['build_id'] ?? '' );
-		if ( '' !== $tgt_b && $tgt_b !== $cur_b ) {
-			if ( ctype_digit( $cur_b ) && ctype_digit( $tgt_b ) ) {
-				$build_id_newer = sagnis_update_compare_decimal_strings( $tgt_b, $cur_b ) > 0;
-			} elseif ( ctype_digit( $tgt_b ) ) {
-				$build_id_newer = true;
-			}
-		}
-	}
+	$build_id_newer = ( 0 === $base_cmp ) && sagnis_update_is_newer_build_id( $manifest['build_id'] ?? '', $installed_meta['build_id'] ?? '' );
 
 	$reason = null;
 	if ( ! $channel_match || ! $line_match || ! $ids_match ) {
@@ -508,7 +497,7 @@ function sagnis_update_client_evaluate_candidate( $manifest, $pointer, $channel,
 		'eligible'               => $candidate_allowed && $policy_allowed && $php_ok,
 		'installed_yanked'       => $installed_yanked,
 		'installed_below_minimum_safe' => $installed_below_min,
-		'bump'                   => function_exists( 'sagnis_update_effective_bump' ) ? sagnis_update_effective_bump( is_array( $manifest ) ? ( $manifest['change'] ?? null ) : null ) : 'none',
+		'bump'                   => sagnis_update_effective_bump( is_array( $manifest ) ? ( $manifest['change'] ?? null ) : null ),
 		'change'                 => is_array( $manifest ) && is_array( $manifest['change'] ?? null ) ? $manifest['change'] : array(),
 		'reason'                 => $reason,
 	);
@@ -607,10 +596,8 @@ function sagnis_update_client_verify_cached_status( $cached, $selection ) {
 	if ( is_wp_error( $m ) ) {
 		return null;
 	}
-	foreach ( array( 'version', 'build_id', 'artifact_version' ) as $k ) {
-		if ( $p[ $k ] !== $m[ $k ] ) {
-			return null;
-		}
+	if ( ! sagnis_update_payload_ids_match( $m, $p ) ) {
+		return null;
 	}
 
 	// Sequence anti-replay re-check against persisted high-water mark (non-persisting).
@@ -640,6 +627,24 @@ function sagnis_update_client_verify_cached_status( $cached, $selection ) {
 }
 
 /**
+ * Performs a single update HTTP GET and decodes a JSON object envelope on HTTP 200 only.
+ * Fallback policy (when to try a mirror) stays with callers.
+ */
+function sagnis_update_client_http_get_json( $url, $etag = '' ) {
+	$resp            = sagnis_update_client_http_get( $url, $etag );
+	$resp['envelope'] = null;
+	if ( 200 === $resp['code'] && '' === $resp['error'] ) {
+		$env = json_decode( $resp['body'], true );
+		if ( ! is_array( $env ) || JSON_ERROR_NONE !== json_last_error() || sagnis_update_is_list( $env ) ) {
+			$resp['error'] = 'invalid_json';
+		} else {
+			$resp['envelope'] = $env;
+		}
+	}
+	return $resp;
+}
+
+/**
  * Attempts one pointer URL (canonical or mirror) with optional conditional ETag.
  *
  * @return array{ok:bool,envelope:?array,payload:?array,etag:string,url:string,reason:string,http_code:int}
@@ -651,7 +656,7 @@ function sagnis_update_client_fetch_pointer_from( $url, $selection, $etag = '', 
 	if ( '' === $url || ! sagnis_update_client_is_fetchable_url( $url ) ) {
 		return $out( false, null, null, '', 'invalid_url', 0 );
 	}
-	$resp = sagnis_update_client_http_get( $url, $etag );
+	$resp = sagnis_update_client_http_get_json( $url, $etag );
 	if ( 304 === $resp['code'] ) {
 		if ( is_array( $cached_envelope ) ) {
 			$verified = sagnis_update_client_verify_pointer_envelope( $cached_envelope, $selection );
@@ -664,15 +669,11 @@ function sagnis_update_client_fetch_pointer_from( $url, $selection, $etag = '', 
 	if ( 200 !== $resp['code'] || '' !== $resp['error'] ) {
 		return $out( false, null, null, '', $resp['error'] ?: 'http_error', (int) $resp['code'] );
 	}
-	$env = json_decode( $resp['body'], true );
-	if ( ! is_array( $env ) || JSON_ERROR_NONE !== json_last_error() || sagnis_update_is_list( $env ) ) {
-		return $out( false, null, null, '', 'invalid_json', 200 );
-	}
 	$verified = sagnis_update_client_verify_pointer_envelope( $resp['body'], $selection );
 	if ( is_wp_error( $verified ) ) {
 		return $out( false, null, null, '', $verified->get_error_code(), 200 );
 	}
-	return $out( true, $env, $verified, $resp['etag'], '', 200 );
+	return $out( true, $resp['envelope'], $verified, $resp['etag'], '', 200 );
 }
 
 /**
@@ -692,15 +693,13 @@ function sagnis_update_client_fetch_manifest_for_pointer( $pointer_payload, $cac
 			return array( 'retryable' => true, 'result' => $out( false, null, null, '', $url, 'invalid_url', 0 ) );
 		}
 		$send_etag = $allow_304 && is_string( $etag ) ? $etag : '';
-		$resp      = sagnis_update_client_http_get( $url, $send_etag );
+		$resp      = sagnis_update_client_http_get_json( $url, $send_etag );
 		if ( 304 === $resp['code'] ) {
 			if ( is_array( $cached_manifest_envelope ) ) {
 				$mv = sagnis_update_verify_release_manifest( $cached_manifest_envelope );
 				if ( ! is_wp_error( $mv ) ) {
-					foreach ( array( 'version', 'build_id', 'artifact_version' ) as $k ) {
-						if ( $mv[ $k ] !== $pointer_payload[ $k ] ) {
-							return array( 'retryable' => false, 'result' => $out( false, null, null, '', $url, 'manifest_id_mismatch', 304 ) );
-						}
+					if ( ! sagnis_update_payload_ids_match( $mv, $pointer_payload ) ) {
+						return array( 'retryable' => false, 'result' => $out( false, null, null, '', $url, 'manifest_id_mismatch', 304 ) );
 					}
 					return array( 'retryable' => false, 'result' => $out( true, $cached_manifest_envelope, $mv, '' !== $send_etag ? $send_etag : $resp['etag'], $url, '', 304 ) );
 				}
@@ -710,22 +709,16 @@ function sagnis_update_client_fetch_manifest_for_pointer( $pointer_payload, $cac
 		if ( 200 !== $resp['code'] || '' !== $resp['error'] ) {
 			return array( 'retryable' => true, 'result' => $out( false, null, null, '', $url, $resp['error'] ?: 'http_error', (int) $resp['code'] ) );
 		}
-		$env = json_decode( $resp['body'], true );
-		if ( ! is_array( $env ) || JSON_ERROR_NONE !== json_last_error() || sagnis_update_is_list( $env ) ) {
-			return array( 'retryable' => true, 'result' => $out( false, null, null, '', $url, 'invalid_json', 200 ) );
-		}
 		$mv = sagnis_update_verify_release_manifest( $resp['body'] );
 		if ( is_wp_error( $mv ) ) {
 			// Bad signature or invalid schema from a mirror endpoint: try alternate mirror source.
 			return array( 'retryable' => true, 'result' => $out( false, null, null, '', $url, $mv->get_error_code(), 200 ) );
 		}
-		foreach ( array( 'version', 'build_id', 'artifact_version' ) as $k ) {
-			if ( $mv[ $k ] !== $pointer_payload[ $k ] ) {
-				// Validly signed manifest for a DIFFERENT build: fail closed immediately.
-				return array( 'retryable' => false, 'result' => $out( false, null, null, '', $url, 'manifest_id_mismatch', 200 ) );
-			}
+		if ( ! sagnis_update_payload_ids_match( $mv, $pointer_payload ) ) {
+			// Validly signed manifest for a DIFFERENT build: fail closed immediately.
+			return array( 'retryable' => false, 'result' => $out( false, null, null, '', $url, 'manifest_id_mismatch', 200 ) );
 		}
-		return array( 'retryable' => false, 'result' => $out( true, $env, $mv, $resp['etag'], $url, '', 200 ) );
+		return array( 'retryable' => false, 'result' => $out( true, $resp['envelope'], $mv, $resp['etag'], $url, '', 200 ) );
 	};
 
 	$primary_etag = ( $cached_manifest_url === (string) $pointer_payload['manifest_url'] ) ? $cached_manifest_etag : '';
