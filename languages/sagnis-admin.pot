@@ -126,6 +126,10 @@ msgstr ""
 msgid "Automatic Sagnis updates have been disabled."
 msgstr ""
 
+#: src/wp-includes/sagnis/multilingual-routing.php:758
+msgid "Automatic footer switcher (default)"
+msgstr ""
+
 #: src/wp-includes/sagnis/core-upgrader.php:584
 msgid "Automatically install verified Sagnis updates from my selected channel"
 msgstr ""
@@ -212,6 +216,10 @@ msgstr ""
 
 #: src/wp-includes/sagnis/versioning.php:392
 msgid "Choose how quickly you want new Sagnis features."
+msgstr ""
+
+#: src/wp-includes/sagnis/multilingual-routing.php:759
+msgid "Classic navigation menu (primary location or filtered location)"
 msgstr ""
 
 #: src/wp-includes/sagnis/site-health.php:75 src/wp-includes/sagnis/site-health.php:89 src/wp-includes/sagnis/site-health.php:99
@@ -470,6 +478,10 @@ msgstr ""
 msgid "Fresh signed release information could not be verified (%s). No files were changed."
 msgstr ""
 
+#: src/wp-includes/sagnis/multilingual-routing.php:751
+msgid "Front-end language switcher and fallback"
+msgstr ""
+
 #: src/wp-admin/sagnis/about.php:36
 msgid "Full build: %s"
 msgstr ""
@@ -504,6 +516,10 @@ msgstr ""
 
 #: src/wp-includes/sagnis/core-upgrader.php:931
 msgid "HTTP transport is unavailable for package download."
+msgstr ""
+
+#: src/wp-includes/sagnis/multilingual-routing.php:767
+msgid "Hide untranslated items in switcher"
 msgstr ""
 
 #: sagnis-catalog-override
@@ -541,6 +557,10 @@ msgstr ""
 
 #: src/wp-includes/sagnis/core-upgrader.php:739
 msgid "Invalid artifact version selected for rollback. No files were changed."
+msgstr ""
+
+#: src/wp-includes/sagnis/multilingual-routing.php:794
+msgid "Invalid request method for switcher settings."
 msgstr ""
 
 #: src/wp-admin/sagnis/multilingual-admin.php:1721
@@ -616,6 +636,14 @@ msgstr ""
 msgid "Link existing post"
 msgstr ""
 
+#: src/wp-includes/sagnis/multilingual-routing.php:768
+msgid "Link untranslated items to target language posts index"
+msgstr ""
+
+#: src/wp-includes/sagnis/multilingual-routing.php:766
+msgid "Link untranslated switcher items to target language homepage (default)"
+msgstr ""
+
 #: src/wp-admin/sagnis/multilingual-admin.php:1898
 msgid "Linked translation draft created."
 msgstr ""
@@ -634,6 +662,10 @@ msgstr ""
 
 #: src/wp-includes/sagnis/core-upgrader.php:774
 msgid "Manifest version and build metadata are inconsistent."
+msgstr ""
+
+#: src/wp-includes/sagnis/multilingual-routing.php:760
+msgid "Manual placement only (block / shortcode / PHP)"
 msgstr ""
 
 #: src/wp-admin/sagnis/multilingual-admin.php:1363
@@ -983,6 +1015,10 @@ msgstr ""
 msgid "Save language order"
 msgstr ""
 
+#: src/wp-includes/sagnis/multilingual-routing.php:772
+msgid "Save switcher settings"
+msgstr ""
+
 #: src/wp-includes/sagnis/site-health.php:121 src/wp-includes/sagnis/site-health.php:131
 msgid "Security"
 msgstr ""
@@ -1108,6 +1144,10 @@ msgstr ""
 msgid "Sorry, you are not allowed to manage multilingual settings."
 msgstr ""
 
+#: src/wp-includes/sagnis/multilingual-routing.php:790
+msgid "Sorry, you are not allowed to manage network settings."
+msgstr ""
+
 #: src/wp-includes/sagnis/core-upgrader.php:314
 msgid "Sorry, you are not allowed to update this site."
 msgstr ""
@@ -1155,6 +1195,10 @@ msgstr ""
 #. translators: %s: update channel label.
 #: src/wp-includes/sagnis/release-check.php:248
 msgid "Subscribed update channel: %s"
+msgstr ""
+
+#: src/wp-includes/sagnis/multilingual-routing.php:756
+msgid "Switcher placement"
 msgstr ""
 
 #: src/wp-admin/sagnis/multilingual-admin.php:950
@@ -1365,6 +1409,10 @@ msgstr ""
 
 #: src/wp-includes/sagnis/core-upgrader.php:1076
 msgid "Unpacked package directory is invalid."
+msgstr ""
+
+#: src/wp-includes/sagnis/multilingual-routing.php:764
+msgid "Untranslated switcher fallback"
 msgstr ""
 
 #: src/wp-includes/sagnis/versioning.php:407
