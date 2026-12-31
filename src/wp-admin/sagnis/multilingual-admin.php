@@ -853,7 +853,7 @@ function sagnis_multilingual_admin_render_groups_card() {
 		</p>
 		<p>
 			<label for="sagnis-mt-new-group-slug"><?php esc_html_e( 'Slug (optional)', 'sagnis-admin' ); ?></label><br />
-			<input type="text" id="sagnis-mt-new-group-slug" name="slug" class="regular-text" pattern="[a-z0-9][a-z0-9_-]{0,31}" />
+			<input type="text" id="sagnis-mt-new-group-slug" name="slug" class="regular-text" pattern="[a-z0-9][a-z0-9_\-]{0,31}" />
 			<span class="description"><?php esc_html_e( 'Lowercase letters, digits, hyphens or underscores (1–32 chars). Derived from the label when blank; immutable after creation.', 'sagnis-admin' ); ?></span>
 		</p>
 		<p class="submit"><button type="submit" class="button button-primary"><?php esc_html_e( 'Add site group', 'sagnis-admin' ); ?></button></p>

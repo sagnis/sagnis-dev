@@ -1873,10 +1873,17 @@ function sagnis_multilingual_provision_language( array $spec, $actor_user_id = 0
 			$user_switched = true;
 		}
 
+		$installing_before = function_exists( 'wp_installing' ) ? wp_installing() : null;
 		$wp_locale_scope = sagnis_multilingual_push_wplang_locale( $locale );
 		try {
 			$blog_id = wpmu_create_blog( $domain, $path, $title, (int) $actor, $wpmu_options, $network_id );
 		} finally {
+			// Core wpmu_create_blog() enables wp_installing( true ) and never restores the prior
+			// flag. Restore it here so transients written later in the same request (such as
+			// Network Admin flash notices after redirect) use normal option storage.
+			if ( null !== $installing_before && function_exists( 'wp_installing' ) ) {
+				wp_installing( $installing_before );
+			}
 			sagnis_multilingual_pop_wplang_locale( $wp_locale_scope );
 		}
 		if ( is_wp_error( $blog_id ) ) {
