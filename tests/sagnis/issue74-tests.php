@@ -61,8 +61,8 @@ require ABSPATH . 'wp-includes/plugin.php';
 require ABSPATH . 'wp-includes/sagnis/calls-home.php';
 require ABSPATH . 'wp-includes/sagnis/installer.php';
 require ABSPATH . 'wp-includes/sagnis/core-updates.php';
-require ABSPATH . 'wp-includes/sagnis/updates-ui.php';
-require ABSPATH . 'wp-includes/sagnis/dashboard.php';
+require ABSPATH . 'wp-admin/sagnis/updates-ui.php';
+require ABSPATH . 'wp-admin/sagnis/dashboard.php';
 
 // Temp fixture directory cleanup.
 $fixtureRoot = sys_get_temp_dir() . '/sagnis-lp74-' . getmypid();
