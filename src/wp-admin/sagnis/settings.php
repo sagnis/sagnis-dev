@@ -19,16 +19,6 @@ require_once ABSPATH . 'wp-includes/sagnis/i18n.php';
 require_once ABSPATH . 'wp-includes/sagnis/brand-tokens.php';
 
 /**
- * Returns a Sagnis Docs anchor tag string with the given label.
- *
- * @param string $label Link label.
- * @return string
- */
-function sagnis_settings_docs_link( $label ) {
-	return sprintf( '<a href="%s">%s</a>', esc_url( sagnis_docs_url() ), esc_html( $label ) );
-}
-
-/**
  * Filters strings on Settings screens.
  *
  * Product labels and copy say Sagnis; WordPress.org documentation and support
