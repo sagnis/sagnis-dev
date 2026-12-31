@@ -2,6 +2,8 @@
 
 Sagnis native multilingual models every language as a standard WordPress Multisite site (blog) with its own posts table, postmeta table, taxonomy tables, options, menus, and `WPLANG` locale. Translation relationships live in a network-global link table (`translation_links`), mirrored onto linked posts by a single `_sagnis_translation_group` postmeta key for WXR portability.
 
+**Build scope and companions:** native multilingual content publishing (#49, including #338 integrations) ships starting in **Alpha 11 builds on the `1.0.0` train** — not in Alpha 10 (`1.0.0-build.20261231084507`) or earlier builds. See the companion [multilingual model, topology, `hreflang`, switcher, fallback, and 301 lifecycle runbook](multilingual.md) (`docs/multilingual.md`) and [`docs/localization.md`](localization.md) for per-site `WPLANG` core packs versus Sagnis `sagnis`/`sagnis-admin` interface catalogs.
+
 Module: `src/wp-includes/sagnis/multilingual-integrations.php` (loaded from `bootstrap.php` after `multilingual.php`/`multilingual-links.php`). Adding fields or reconciliation performs **zero** custom XML tags and **zero** core file patches.
 
 ---
