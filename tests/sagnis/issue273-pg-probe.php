@@ -286,7 +286,7 @@ try {
 		// Data-only seeding into existing empty global network tables to measure runtime site lifecycle
 		// after fresh wp_install aborted during network table creation. Does not rename or alter existing tables.
 		$domain = (string) ( $P['domain'] ?? 'localhost' );
-		if ( function_exists( 'sagnis_bind_network_tables' ) ) { sagnis_bind_network_tables(); }
+		if ( function_exists( 'sagnis_site_table_bind_network_tables' ) ) { sagnis_site_table_bind_network_tables(); }
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->blogs} WHERE blog_id = 1" ) );
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->site} WHERE id = 1" ) );
 		$wpdb->insert( $wpdb->site, array( 'id' => 1, 'domain' => $domain, 'path' => '/' ) );

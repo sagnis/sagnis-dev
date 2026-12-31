@@ -66,7 +66,7 @@ try {
 			'get_blog_prefix_2'   => $wpdb->get_blog_prefix( 2 ),
 			'get_blog_prefix_99'  => $wpdb->get_blog_prefix( 99 ),
 			'get_blog_prefix_100' => $wpdb->get_blog_prefix( 100 ),
-			'next_site_id'        => sagnis_get_next_site_id_for_preflight(),
+			'next_site_id'        => sagnis_site_table_get_next_site_id_for_preflight(),
 			'blogs_rows'          => $wpdb->get_col( "SELECT blog_id FROM {$wpdb->blogs} ORDER BY blog_id" ),
 		);
 		if ( function_exists( 'sagnis_site_health_site_table_headroom_test' ) ) {

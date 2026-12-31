@@ -102,7 +102,7 @@ s252_ok( $wpdb->get_blog_prefix( 100001 ) === 'wp_100001_', 'Site ID 100001 uses
 // Determinism and collision-freedom across boundaries.
 $all_tables = array();
 foreach ( array( 1, 2, 9, 10, 99, 100, 9999, 10000, 99999, 100000, 100001 ) as $sid ) {
-	$names = sagnis_get_expected_site_table_names( $sid );
+	$names = sagnis_site_table_get_expected_names( $sid );
 	s252_ok( count( $names ) === 10, "Expected 10 blog tables for site $sid" );
 	foreach ( $names as $n ) {
 		$all_tables[] = $n;
@@ -111,7 +111,7 @@ foreach ( array( 1, 2, 9, 10, 99, 100, 9999, 10000, 99999, 100000, 100001 ) as $
 s252_ok( count( $all_tables ) === count( array_unique( $all_tables ) ), 'Generated table names are collision-free across width boundary and beyond' );
 
 // Validate a site ID beyond minimum width but within 64-char limit is ALLOWED (not blocked).
-$res_beyond_min = sagnis_validate_site_table_identifiers_for_id( 100000 );
+$res_beyond_min = sagnis_site_table_validate_identifiers_for_id( 100000 );
 s252_ok( $res_beyond_min['exceeds_min_width'] === true && $res_beyond_min['valid'] === true, 'Site ID 100000 exceeds min width 5 but is allowed because table names fit limit' );
 s252_ok( $wpdb->get_blog_prefix( 2 ) === 'wp_00002_' && $wpdb->get_blog_prefix( 2 ) !== $wpdb->get_blog_prefix( 100000 ), 'No prefix collision between site 2 and site 100000' );
 
@@ -122,29 +122,29 @@ $wpdb->prefix      = $wpdb->base_prefix . '00001_';
 $fit_id  = 999999999999999;  // 15 digits -> longest table 30 + 15 + 1 + 18 = 64 chars.
 $fail_id = 1000000000000000; // 16 digits -> longest table 65 chars.
 
-$res_fit = sagnis_validate_site_table_identifiers_for_id( $fit_id );
+$res_fit = sagnis_site_table_validate_identifiers_for_id( $fit_id );
 s252_ok( $res_fit['longest_length'] === 64 && $res_fit['valid'] === true, 'Exact 64-character longest identifier passes preflight' );
 s252_ok( $res_fit['exceeds_min_width'] === true, '15-digit ID on min-width-5 network correctly reports exceeds_min_width while allowed' );
 
-$res_fail = sagnis_validate_site_table_identifiers_for_id( $fail_id );
+$res_fail = sagnis_site_table_validate_identifiers_for_id( $fail_id );
 s252_ok( $res_fail['longest_length'] === 65 && $res_fail['valid'] === false, '65-character longest identifier fails preflight' );
 $named_limit_table = array_filter( $res_fail['errors'], static function ( $e ) { return false !== strpos( $e, 'term_relationships' ); } );
 s252_ok( count( $named_limit_table ) >= 1, 'Preflight error names the specific over-limit term_relationships table' );
 
 // Filter pre_wp_insert_site handler before any insert calls (preflight result respects pre WP_Error).
 $wpdb->next_auto_inc = $fit_id;
-$pre_ok = sagnis_preflight_site_table_identifiers_on_insert( null, array() );
+$pre_ok = sagnis_site_table_preflight_identifiers_on_insert( null, array() );
 s252_ok( null === $pre_ok, 'Pre-insert filter allows exact boundary site ID' );
 
 $wpdb->next_auto_inc = $fail_id;
-$pre_err = sagnis_preflight_site_table_identifiers_on_insert( null, array() );
+$pre_err = sagnis_site_table_preflight_identifiers_on_insert( null, array() );
 s252_ok( is_wp_error( $pre_err ) && 'sagnis_site_table_identifier_too_long' === $pre_err->get_error_code(), 'Pre-insert filter returns WP_Error for 65-char identifier before writes' );
 $err_data = $pre_err->get_error_data();
 s252_ok( is_array( $err_data ) && ( $err_data['preflight'] ?? '' ) === 'no_writes' && $wpdb->insert_calls === 0, 'Preflight block carries no_writes marker and zero insert() calls occurred' );
 s252_ok( false !== strpos( $pre_err->get_error_message(), 'minimum' ) && false !== strpos( $pre_err->get_error_message(), 'before any database writes' ), 'WP_Error message explains minimum-width policy, no partial writes, and remediation' );
 
 $earlier_wp_error = new WP_Error( 'other_check', 'Other preflight error' );
-s252_ok( sagnis_preflight_site_table_identifiers_on_insert( $earlier_wp_error, array() ) === $earlier_wp_error, 'Earlier WP_Error passed through pre_wp_insert_site preflight unchanged' );
+s252_ok( sagnis_site_table_preflight_identifiers_on_insert( $earlier_wp_error, array() ) === $earlier_wp_error, 'Earlier WP_Error passed through pre_wp_insert_site preflight unchanged' );
 
 // --- 3. Third-party plugin table inventory & policy signal filters. ---
 $long_plugin_table = 'wp_plugin_' . str_repeat( 'x', 60 ); // >64 chars.
@@ -153,7 +153,7 @@ $cb_extra = static function ( $tables, $site_id, $prefix ) use ( $long_plugin_ta
 	return $tables;
 };
 add_filter( 'sagnis.site_table_preflight_additional_tables', $cb_extra, 10, 3 );
-$res_plugin = sagnis_validate_site_table_identifiers_for_id( 42 );
+$res_plugin = sagnis_site_table_validate_identifiers_for_id( 42 );
 s252_ok( ! $res_plugin['valid'] && isset( $res_plugin['tables'][ $long_plugin_table ] ), 'Plugin-supplied additional table over 64 chars is validated and rejected in preflight' );
 remove_filter( 'sagnis.site_table_preflight_additional_tables', $cb_extra, 10 );
 
@@ -163,7 +163,7 @@ $cb_signal = static function ( $result, $site_id, $prefix ) use ( &$seen_signal 
 	return $result;
 };
 add_filter( 'sagnis.site_table_identifier_preflight_result', $cb_signal, 10, 3 );
-sagnis_validate_site_table_identifiers_for_id( 100000 );
+sagnis_site_table_validate_identifiers_for_id( 100000 );
 remove_filter( 'sagnis.site_table_identifier_preflight_result', $cb_signal, 10 );
 s252_ok( is_array( $seen_signal ) && $seen_signal['exceeds'] === true && $seen_signal['prefix'] === $wpdb->base_prefix . '100000_', 'Third-party consumers receive policy signal with prefix and exceeds_min_width flag' );
 

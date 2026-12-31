@@ -16,7 +16,7 @@ require_once __DIR__ . '/ms-layout.php';
 /**
  * Chooses and records a layout before WordPress creates the first site.
  */
-function sagnis_prepare_site_table_layout() {
+function sagnis_site_table_prepare_layout() {
 	static $sagnis_preparing = false;
 
 	global $wpdb;
@@ -40,8 +40,8 @@ function sagnis_prepare_site_table_layout() {
 		if ( ! defined( 'SAGNIS_SITE_TABLE_WIDTH' ) ) {
 			define( 'SAGNIS_SITE_TABLE_WIDTH', $existing_width );
 		}
-		sagnis_register_site_table_prefix( $existing_width );
-		sagnis_bind_primary_site_tables();
+		sagnis_site_table_register_prefix( $existing_width );
+		sagnis_site_table_bind_primary_tables();
 		if ( function_exists( 'wp_roles' ) ) {
 			wp_roles()->for_site( 1 );
 		}
@@ -70,7 +70,7 @@ function sagnis_prepare_site_table_layout() {
 		wp_die( esc_html__( 'The Sagnis site table width is invalid for this database prefix.' ) );
 	}
 
-	sagnis_bind_network_tables();
+	sagnis_site_table_bind_network_tables();
 	dbDelta( wp_get_db_schema( 'ms_global' ) );
 
 	if ( ! $wpdb->insert(
@@ -85,8 +85,8 @@ function sagnis_prepare_site_table_layout() {
 	}
 
 	define( 'SAGNIS_SITE_TABLE_WIDTH', $width );
-	sagnis_register_site_table_prefix( $width );
-	sagnis_bind_primary_site_tables();
+	sagnis_site_table_register_prefix( $width );
+	sagnis_site_table_bind_primary_tables();
 	// $wp_roles->role_key may have been computed before the padded prefix filter
 	// was registered. Refresh it before populate_roles() writes the option.
 	if ( function_exists( 'wp_roles' ) ) {
@@ -137,7 +137,7 @@ function sagnis_prepare_layout_on_installing_bootstrap() {
 		&& 0 === sagnis_get_site_table_width()
 	) {
 		sagnis_run_before_install_schema_once();
-		sagnis_prepare_site_table_layout();
+		sagnis_site_table_prepare_layout();
 	}
 }
 add_action( 'plugins_loaded', 'sagnis_prepare_layout_on_installing_bootstrap', 1 );
@@ -173,7 +173,7 @@ function sagnis_current_script_basename() {
  *
  * @return bool
  */
-function sagnis_is_installer_request() {
+function sagnis_installer_is_request() {
 	return in_array(
 		sagnis_current_script_basename(),
 		array( 'install.php', 'setup-config.php', 'upgrade.php', 'repair.php' ),
@@ -192,7 +192,7 @@ function sagnis_is_installer_request() {
  * @return string
  */
 function sagnis_filter_installer_gettext( $translation, $text ) {
-	if ( ! sagnis_is_installer_request() || ! is_string( $text ) ) {
+	if ( ! sagnis_installer_is_request() || ! is_string( $text ) ) {
 		return $translation;
 	}
 
@@ -264,7 +264,7 @@ function sagnis_installer_language_chooser_strings( $locale ) {
  * @param string|null $locale Short-circuit locale, or null to continue Core's logic.
  * @return string|null
  */
-function sagnis_login_pre_determine_locale( $locale ) {
+function sagnis_installer_login_pre_determine_locale( $locale ) {
 	if ( ! empty( $locale ) || ! isset( $GLOBALS['pagenow'] ) || 'wp-login.php' !== $GLOBALS['pagenow'] ) {
 		return $locale;
 	}
@@ -298,7 +298,7 @@ function sagnis_login_pre_determine_locale( $locale ) {
  * @return string
  */
 function sagnis_filter_installer_style_loader_tag( $tag, $handle ) {
-	if ( 'install' !== $handle || ! sagnis_is_installer_request() ) {
+	if ( 'install' !== $handle || ! sagnis_installer_is_request() ) {
 		return $tag;
 	}
 
@@ -331,7 +331,7 @@ function sagnis_run_before_install_schema_once() {
  *
  * @param WP_User $user The newly created site owner.
  */
-function sagnis_store_install_user_locale( $user ) {
+function sagnis_installer_store_user_locale( $user ) {
 	if ( ! is_object( $user ) || ! isset( $user->ID ) || ! is_numeric( $user->ID ) ) {
 		return;
 	}
@@ -356,7 +356,7 @@ function sagnis_store_install_user_locale( $user ) {
  * @param string $redirect Optional redirect path supplied to wp_login_url().
  * @return string
  */
-function sagnis_add_install_login_lang_param( $login_url, $redirect = '' ) {
+function sagnis_installer_add_login_lang_param( $login_url, $redirect = '' ) {
 	$script = isset( $GLOBALS['pagenow'] ) && is_string( $GLOBALS['pagenow'] ) ? $GLOBALS['pagenow'] : '';
 	if ( 'install.php' !== $script && ( ! function_exists( 'sagnis_current_script_basename' ) || 'install.php' !== sagnis_current_script_basename() ) ) {
 		return $login_url;
@@ -381,7 +381,7 @@ function sagnis_add_install_login_lang_param( $login_url, $redirect = '' ) {
  *
  * @param WP_User $user The newly-created site administrator.
  */
-function sagnis_repair_install_user_capabilities( $user_id ) {
+function sagnis_installer_repair_user_capabilities( $user_id ) {
 	global $wpdb;
 
 	$site_prefix = $wpdb->get_blog_prefix( 1 );
@@ -482,7 +482,7 @@ function sagnis_initialize_multisite_on_install( $user, $allow_sqlite = false ) 
 		// Core normally assigns these table names during the multisite bootstrap.
 		// The installer is still single-site for this request, so assign them
 		// explicitly before calling the network population API.
-		sagnis_bind_network_tables();
+		sagnis_site_table_bind_network_tables();
 
 		// WordPress Multisite ignores WP_HOME/WP_SITEURL constants in get_option(),
 		// whereas single-site Playground relies on them over DB options. Sync DB
@@ -548,11 +548,11 @@ function sagnis_initialize_multisite_on_install( $user, $allow_sqlite = false ) 
 			update_site_option( 'site_admins', array_unique( $site_admins ) );
 		}
 
-		sagnis_bind_primary_site_tables();
+		sagnis_site_table_bind_primary_tables();
 		if ( function_exists( 'wp_roles' ) ) {
 			wp_roles()->for_site( 1 );
 		}
-		sagnis_repair_install_user_capabilities( $user->ID );
+		sagnis_installer_repair_user_capabilities( $user->ID );
 
 		update_option(
 			'sagnis_multisite_network',
@@ -592,7 +592,7 @@ function sagnis_initialize_multisite_on_install( $user, $allow_sqlite = false ) 
 
 	// Persistence on Playground is backed by the database marker above when
 	// wp-config.php lives only in a worker's virtual filesystem.
-	if ( ! sagnis_write_wp_config_atomic( $config_path, $config ) ) {
+	if ( ! sagnis_installer_write_wp_config_atomic( $config_path, $config ) ) {
 		error_log( 'Sagnis: unable to atomically persist multisite constants to wp-config.php.' );
 	}
 }
@@ -619,7 +619,7 @@ function sagnis_initialize_multisite_from_wp_install( $user ) {
  * @param string $contents    Full contents to write.
  * @return bool True on success, false on failure.
  */
-function sagnis_write_wp_config_atomic( $config_path, $contents ) {
+function sagnis_installer_write_wp_config_atomic( $config_path, $contents ) {
 	if ( ! is_string( $config_path ) || '' === $config_path || ! is_string( $contents ) ) {
 		return false;
 	}
@@ -679,9 +679,9 @@ function sagnis_insert_multisite_config_constants( $config, $constants ) {
 
 add_filter( 'gettext', 'sagnis_filter_installer_gettext', 10, 2 );
 add_filter( 'style_loader_tag', 'sagnis_filter_installer_style_loader_tag', 10, 2 );
-add_filter( 'pre_determine_locale', 'sagnis_login_pre_determine_locale', 1 );
+add_filter( 'pre_determine_locale', 'sagnis_installer_login_pre_determine_locale', 1 );
 add_action( 'wp_before_install_schema', 'sagnis_run_before_install_schema_once', 10 );
-add_action( 'sagnis.before_install_schema', 'sagnis_prepare_site_table_layout' );
-add_action( 'wp_install', 'sagnis_store_install_user_locale', 20 );
+add_action( 'sagnis.before_install_schema', 'sagnis_site_table_prepare_layout' );
+add_action( 'wp_install', 'sagnis_installer_store_user_locale', 20 );
 add_action( 'wp_install', 'sagnis_initialize_multisite_from_wp_install', 100 );
-add_filter( 'login_url', 'sagnis_add_install_login_lang_param', 10, 2 );
+add_filter( 'login_url', 'sagnis_installer_add_login_lang_param', 10, 2 );

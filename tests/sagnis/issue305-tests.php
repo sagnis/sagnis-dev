@@ -24,7 +24,7 @@ preg_match( '/function sagnis_insert_multisite_config_constants\(.*?\n\}/s', $sr
 if ( ! isset( $m[0] ) ) { fwrite( STDERR, "Helper not found\n" ); exit( 1 ); }
 eval( $m[0] );
 
-preg_match( '/function sagnis_write_wp_config_atomic\(.*?\n\}/s', $src, $mw );
+preg_match( '/function sagnis_installer_write_wp_config_atomic\(.*?\n\}/s', $src, $mw );
 if ( ! isset( $mw[0] ) ) { fwrite( STDERR, "Atomic write helper not found\n" ); exit( 1 ); }
 eval( $mw[0] );
 
@@ -69,28 +69,28 @@ $tmp_dir = sys_get_temp_dir() . '/sagnis-issue305-' . bin2hex( random_bytes( 4 )
 if ( ! mkdir( $tmp_dir, 0700, true ) ) { fwrite( STDERR, "Failed to create temp dir\n" ); exit( 1 ); }
 
 $lint_file = $tmp_dir . '/lint-config.php';
-check_case( true === sagnis_write_wp_config_atomic( $lint_file, $outClosing ), 'Atomic writer writes new file' );
+check_case( true === sagnis_installer_write_wp_config_atomic( $lint_file, $outClosing ), 'Atomic writer writes new file' );
 $lint_out = array();
 $lint_rc  = 1;
 exec( escapeshellarg( PHP_BINARY ) . ' -l ' . escapeshellarg( $lint_file ) . ' 2>&1', $lint_out, $lint_rc );
 check_case( 0 === $lint_rc, 'Generated config with trailing closing tag passes php -l' );
 
 $cfg_file = $tmp_dir . '/wp-config.php';
-check_case( true === sagnis_write_wp_config_atomic( $cfg_file, "<?php\n\$v = 1;\n" ), 'Atomic writer creates target' );
+check_case( true === sagnis_installer_write_wp_config_atomic( $cfg_file, "<?php\n\$v = 1;\n" ), 'Atomic writer creates target' );
 chmod( $cfg_file, 0640 );
-check_case( true === sagnis_write_wp_config_atomic( $cfg_file, "<?php\n\$v = 2;\n" ), 'Atomic writer overwrites target' );
+check_case( true === sagnis_installer_write_wp_config_atomic( $cfg_file, "<?php\n\$v = 2;\n" ), 'Atomic writer overwrites target' );
 check_case( "<?php\n\$v = 2;\n" === file_get_contents( $cfg_file ), 'Overwritten content matches expected bytes' );
 check_case( 0640 === ( fileperms( $cfg_file ) & 0777 ), 'Atomic writer preserves target file permissions' );
 
 $missing_dir_target = $tmp_dir . '/nonexistent-subdir/wp-config.php';
-check_case( false === sagnis_write_wp_config_atomic( $missing_dir_target, "<?php\nBAD\n" ), 'Atomic writer returns false for non-existent directory' );
+check_case( false === sagnis_installer_write_wp_config_atomic( $missing_dir_target, "<?php\nBAD\n" ), 'Atomic writer returns false for non-existent directory' );
 check_case( "<?php\n\$v = 2;\n" === file_get_contents( $cfg_file ), 'Existing config untouched on failed write' );
 
 // Force rename failure (target is a non-empty directory): temp file must be cleaned up.
 $dir_target = $tmp_dir . '/dir-target.php';
 mkdir( $dir_target );
 file_put_contents( $dir_target . '/keep', '1' );
-check_case( false === sagnis_write_wp_config_atomic( $dir_target, '<?php $x = 1;' ), 'Atomic writer returns false when rename target is a non-empty directory' );
+check_case( false === sagnis_installer_write_wp_config_atomic( $dir_target, '<?php $x = 1;' ), 'Atomic writer returns false when rename target is a non-empty directory' );
 $leftovers = glob( $tmp_dir . '/*.sagnis-tmp-*' );
 check_case( is_array( $leftovers ) && 0 === count( $leftovers ), 'No .sagnis-tmp-* temp files left behind after failures or success' );
 

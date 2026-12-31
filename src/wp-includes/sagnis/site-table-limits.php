@@ -26,7 +26,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * @return int
  */
-function sagnis_get_configured_site_table_min_width() {
+function sagnis_site_table_get_configured_min_width() {
 	if ( defined( 'SAGNIS_SITE_TABLE_WIDTH' ) ) {
 		return (int) SAGNIS_SITE_TABLE_WIDTH;
 	}
@@ -41,7 +41,7 @@ function sagnis_get_configured_site_table_min_width() {
  *
  * @return int
  */
-function sagnis_get_site_table_identifier_max_length() {
+function sagnis_site_table_get_identifier_max_length() {
 	$length = 64;
 	if ( function_exists( 'apply_filters' ) ) {
 		$filtered = apply_filters( 'sagnis.site_table_identifier_max_length', 64 );
@@ -59,7 +59,7 @@ function sagnis_get_site_table_identifier_max_length() {
  * @param array $additional_tables Optional plugin-supplied additional table names.
  * @return array List of expected table names (unique strings).
  */
-function sagnis_get_expected_site_table_names( $site_id, array $additional_tables = array() ) {
+function sagnis_site_table_get_expected_names( $site_id, array $additional_tables = array() ) {
 	global $wpdb;
 
 	$site_id = (int) $site_id;
@@ -96,16 +96,16 @@ function sagnis_get_expected_site_table_names( $site_id, array $additional_table
  * @param array $additional_tables Optional extra plugin table names to validate.
  * @return array Result array (also filtered by sagnis.site_table_identifier_preflight_result).
  */
-function sagnis_validate_site_table_identifiers_for_id( $site_id, array $additional_tables = array() ) {
+function sagnis_site_table_validate_identifiers_for_id( $site_id, array $additional_tables = array() ) {
 	global $wpdb;
 
 	$site_id    = (int) $site_id;
 	$prefix     = is_object( $wpdb ) && method_exists( $wpdb, 'get_blog_prefix' ) ? (string) $wpdb->get_blog_prefix( $site_id ) : '';
-	$min_width  = sagnis_get_configured_site_table_min_width();
-	$max_length = sagnis_get_site_table_identifier_max_length();
+	$min_width  = sagnis_site_table_get_configured_min_width();
+	$max_length = sagnis_site_table_get_identifier_max_length();
 	$id_digits  = strlen( (string) max( 0, $site_id ) );
 
-	$tables   = sagnis_get_expected_site_table_names( $site_id, $additional_tables );
+	$tables   = sagnis_site_table_get_expected_names( $site_id, $additional_tables );
 	$lengths  = array();
 	$errors   = array();
 	$longest  = '';
@@ -165,7 +165,7 @@ function sagnis_validate_site_table_identifiers_for_id( $site_id, array $additio
  *
  * @return int Positive next site ID.
  */
-function sagnis_get_next_site_id_for_preflight() {
+function sagnis_site_table_get_next_site_id_for_preflight() {
 	global $wpdb;
 
 	$filtered = function_exists( 'apply_filters' ) ? apply_filters( 'sagnis.site_table_preflight_next_site_id', null ) : null;
@@ -205,7 +205,7 @@ function sagnis_get_next_site_id_for_preflight() {
  * @param array $result Preflight result array.
  * @return string Human-readable actionable error message.
  */
-function sagnis_format_site_table_preflight_error_message( $result ) {
+function sagnis_site_table_format_preflight_error_message( $result ) {
 	$offending = array();
 	if ( isset( $result['tables'] ) && is_array( $result['tables'] ) ) {
 		foreach ( $result['tables'] as $name => $len ) {
@@ -235,19 +235,19 @@ function sagnis_format_site_table_preflight_error_message( $result ) {
  * @param array $site_data Prepared site data.
  * @return mixed null to proceed, or WP_Error to abort before any writes.
  */
-function sagnis_preflight_site_table_identifiers_on_insert( $pre, $site_data ) {
+function sagnis_site_table_preflight_identifiers_on_insert( $pre, $site_data ) {
 	if ( is_wp_error( $pre ) ) {
 		return $pre;
 	}
 
-	$site_id = sagnis_get_next_site_id_for_preflight();
-	$result  = sagnis_validate_site_table_identifiers_for_id( $site_id );
+	$site_id = sagnis_site_table_get_next_site_id_for_preflight();
+	$result  = sagnis_site_table_validate_identifiers_for_id( $site_id );
 	$GLOBALS['sagnis_last_site_table_preflight'] = $result;
 
 	if ( ! $result['valid'] ) {
 		return new WP_Error(
 			'sagnis_site_table_identifier_too_long',
-			sagnis_format_site_table_preflight_error_message( $result ),
+			sagnis_site_table_format_preflight_error_message( $result ),
 			array(
 				'site_id'      => $site_id,
 				'min_width'    => $result['min_width'],
@@ -270,7 +270,7 @@ function sagnis_preflight_site_table_identifiers_on_insert( $pre, $site_data ) {
  * @param int $current_max_site_id Current highest site ID in use.
  * @return array{max_digits:int,used_digits:int,remaining_ratio:float,exceeded:bool}
  */
-function sagnis_compute_site_table_headroom( $max_length, $base_prefix, array $suffixes, $current_max_site_id ) {
+function sagnis_site_table_compute_headroom( $max_length, $base_prefix, array $suffixes, $current_max_site_id ) {
 	$suffix_lengths = array_map( 'strlen', array_map( 'strval', $suffixes ) );
 	$max_suffix_len = ! empty( $suffix_lengths ) ? max( $suffix_lengths ) : 0;
 	$fixed_chars    = strlen( (string) $base_prefix ) + 1 + $max_suffix_len;
@@ -293,7 +293,7 @@ function sagnis_compute_site_table_headroom( $max_length, $base_prefix, array $s
  *
  * @return float
  */
-function sagnis_get_site_table_headroom_warning_ratio() {
+function sagnis_site_table_get_headroom_warning_ratio() {
 	$ratio = 0.05;
 	if ( function_exists( 'apply_filters' ) ) {
 		$filtered = apply_filters( 'sagnis.site_table_headroom_warning_ratio', 0.05 );
@@ -310,7 +310,7 @@ function sagnis_get_site_table_headroom_warning_ratio() {
  * @param array $tests Site Health tests array.
  * @return array
  */
-function sagnis_register_site_table_headroom_health_test( $tests ) {
+function sagnis_site_table_register_headroom_health_test( $tests ) {
 	if ( ! is_array( $tests ) ) {
 		$tests = array();
 	}
@@ -329,14 +329,14 @@ function sagnis_register_site_table_headroom_health_test( $tests ) {
 function sagnis_site_health_site_table_headroom_test() {
 	global $wpdb;
 
-	$max_length   = sagnis_get_site_table_identifier_max_length();
+	$max_length   = sagnis_site_table_get_identifier_max_length();
 	$base_prefix  = is_object( $wpdb ) && isset( $wpdb->base_prefix ) ? (string) $wpdb->base_prefix : 'wp_';
 	$suffixes     = is_object( $wpdb ) && method_exists( $wpdb, 'tables' ) ? (array) $wpdb->tables( 'blog', false ) : array( 'posts' );
-	$next_id      = sagnis_get_next_site_id_for_preflight();
+	$next_id      = sagnis_site_table_get_next_site_id_for_preflight();
 	$current_max  = max( 1, $next_id - 1 );
-	$headroom     = sagnis_compute_site_table_headroom( $max_length, $base_prefix, $suffixes, $current_max );
-	$threshold    = sagnis_get_site_table_headroom_warning_ratio();
-	$min_width    = sagnis_get_configured_site_table_min_width();
+	$headroom     = sagnis_site_table_compute_headroom( $max_length, $base_prefix, $suffixes, $current_max );
+	$threshold    = sagnis_site_table_get_headroom_warning_ratio();
+	$min_width    = sagnis_site_table_get_configured_min_width();
 	$pct          = round( $headroom['remaining_ratio'] * 100, 2 );
 
 	$warning_threshold_pct = round( $threshold * 100, 2 );
@@ -396,18 +396,18 @@ function sagnis_site_table_preflight_admin_notice() {
 		return;
 	}
 
-	$site_id = sagnis_get_next_site_id_for_preflight();
-	$result  = sagnis_validate_site_table_identifiers_for_id( $site_id );
+	$site_id = sagnis_site_table_get_next_site_id_for_preflight();
+	$result  = sagnis_site_table_validate_identifiers_for_id( $site_id );
 	if ( $result['valid'] ) {
 		return;
 	}
 
-	echo '<div class="notice notice-warning"><p><strong>' . esc_html__( 'Sagnis site creation warning:', 'sagnis-admin' ) . '</strong> ' . esc_html( sagnis_format_site_table_preflight_error_message( $result ) ) . '</p></div>';
+	echo '<div class="notice notice-warning"><p><strong>' . esc_html__( 'Sagnis site creation warning:', 'sagnis-admin' ) . '</strong> ' . esc_html( sagnis_site_table_format_preflight_error_message( $result ) ) . '</p></div>';
 }
 
 if ( function_exists( 'add_filter' ) ) {
-	add_filter( 'pre_wp_insert_site', 'sagnis_preflight_site_table_identifiers_on_insert', 10, 2 );
-	add_filter( 'site_status_tests', 'sagnis_register_site_table_headroom_health_test' );
+	add_filter( 'pre_wp_insert_site', 'sagnis_site_table_preflight_identifiers_on_insert', 10, 2 );
+	add_filter( 'site_status_tests', 'sagnis_site_table_register_headroom_health_test' );
 }
 if ( function_exists( 'add_action' ) ) {
 	add_action( 'network_admin_notices', 'sagnis_site_table_preflight_admin_notice' );
