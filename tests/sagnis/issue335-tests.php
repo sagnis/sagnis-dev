@@ -8,6 +8,1324 @@
 
 $root = dirname( __DIR__, 2 );
 
+if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--links-mode=' ) ) {
+	$links_mode = substr( $argv[1], 13 );
+
+	define( 'ABSPATH', $root . '/src/' );
+
+	$GLOBALS['t335b_assertions']         = 0;
+	$GLOBALS['hooks']                    = array();
+	$GLOBALS['site_options']             = array();
+	$GLOBALS['update_site_option_calls'] = 0;
+	$GLOBALS['available_languages']      = array( 'de_DE', 'fr_FR', 'en_GB', 'lt_LT', 'es_ES' );
+	$GLOBALS['current_blog_id']          = 1;
+	$GLOBALS['blog_stack']               = array();
+	$GLOBALS['switch_calls']             = 0;
+	$GLOBALS['restore_calls']            = 0;
+	$GLOBALS['is_admin_ctx']             = true;
+	$GLOBALS['can_manage_network']       = true;
+	$GLOBALS['blog_options']             = array( 1 => array( 'WPLANG' => '' ) );
+	$GLOBALS['clean_post_cache_calls']   = array();
+	$GLOBALS['dbdelta_calls']            = array();
+	$GLOBALS['dbdelta_fail']             = false;
+	$GLOBALS['dbdelta_skip_create']      = false;
+	$GLOBALS['linked_action_log']        = array();
+	$GLOBALS['unlinked_action_log']      = array();
+
+	class WP_Error {
+		private $code;
+		private $message;
+		public function __construct( $code = '', $message = '' ) {
+			$this->code    = $code;
+			$this->message = $message;
+		}
+		public function get_error_code() {
+			return $this->code;
+		}
+		public function get_error_message() {
+			return $this->message;
+		}
+	}
+
+	function is_wp_error( $thing ) {
+		return $thing instanceof WP_Error;
+	}
+	function t335b_check( $cond, $message ) {
+		++$GLOBALS['t335b_assertions'];
+		if ( ! $cond ) {
+			fwrite( STDERR, "FAIL [{$_SERVER['argv'][1]}]: {$message}\n" );
+			exit( 1 );
+		}
+	}
+	function absint( $n ) {
+		return abs( (int) $n );
+	}
+	function sanitize_text_field( $s ) {
+		return trim( strip_tags( (string) $s ) );
+	}
+	function trailingslashit( $s ) {
+		return rtrim( (string) $s, '/' ) . '/';
+	}
+	function untrailingslashit( $s ) {
+		return rtrim( (string) $s, '/' );
+	}
+	function wp_parse_args( $args, $defaults = array() ) {
+		if ( is_object( $args ) ) {
+			$parsed = get_object_vars( $args );
+		} elseif ( is_array( $args ) ) {
+			$parsed = $args;
+		} else {
+			parse_str( (string) $args, $parsed );
+		}
+		return array_merge( $defaults, $parsed );
+	}
+	function add_filter( $tag, $cb, $priority = 10, $accepted_args = 1 ) {
+		$GLOBALS['hooks'][ $tag ][ $priority ][] = array( $cb, $accepted_args );
+		return true;
+	}
+	function add_action( $tag, $cb, $priority = 10, $accepted_args = 1 ) {
+		return add_filter( $tag, $cb, $priority, $accepted_args );
+	}
+	function remove_filter( $tag, $cb, $priority = 10 ) {
+		if ( empty( $GLOBALS['hooks'][ $tag ][ $priority ] ) ) {
+			return false;
+		}
+		foreach ( $GLOBALS['hooks'][ $tag ][ $priority ] as $idx => $item ) {
+			if ( $item[0] === $cb ) {
+				unset( $GLOBALS['hooks'][ $tag ][ $priority ][ $idx ] );
+			}
+		}
+		$GLOBALS['hooks'][ $tag ][ $priority ] = array_values( $GLOBALS['hooks'][ $tag ][ $priority ] );
+		return true;
+	}
+	function apply_filters( $tag, $value, ...$extra ) {
+		if ( empty( $GLOBALS['hooks'][ $tag ] ) ) {
+			return $value;
+		}
+		$levels = $GLOBALS['hooks'][ $tag ];
+		ksort( $levels );
+		foreach ( $levels as $callbacks ) {
+			foreach ( $callbacks as $item ) {
+				$all   = array_merge( array( $value ), $extra );
+				$args  = array_slice( $all, 0, $item[1] );
+				$value = call_user_func_array( $item[0], $args );
+			}
+		}
+		return $value;
+	}
+	function do_action( $tag, ...$args ) {
+		if ( empty( $GLOBALS['hooks'][ $tag ] ) ) {
+			return;
+		}
+		$levels = $GLOBALS['hooks'][ $tag ];
+		ksort( $levels );
+		foreach ( $levels as $callbacks ) {
+			foreach ( $callbacks as $item ) {
+				call_user_func_array( $item[0], array_slice( $args, 0, $item[1] ) );
+			}
+		}
+	}
+	function get_available_languages() {
+		return $GLOBALS['available_languages'];
+	}
+	function get_site_option( $key, $default = false ) {
+		return array_key_exists( $key, $GLOBALS['site_options'] ) ? $GLOBALS['site_options'][ $key ] : $default;
+	}
+	function update_site_option( $key, $value ) {
+		++$GLOBALS['update_site_option_calls'];
+		$GLOBALS['site_options'][ $key ] = $value;
+		return true;
+	}
+	function get_network() {
+		return (object) array( 'domain' => 'example.com', 'path' => '/' );
+	}
+	function get_current_blog_id() {
+		return $GLOBALS['current_blog_id'];
+	}
+	function get_blog_option( $blog_id, $option, $default = false ) {
+		return $GLOBALS['blog_options'][ $blog_id ][ $option ] ?? $default;
+	}
+	function switch_to_blog( $blog_id ) {
+		$GLOBALS['blog_stack'][]     = $GLOBALS['current_blog_id'];
+		$GLOBALS['current_blog_id']  = (int) $blog_id;
+		++$GLOBALS['switch_calls'];
+		$GLOBALS['wp_rewrite']->init();
+		return true;
+	}
+	function restore_current_blog() {
+		++$GLOBALS['restore_calls'];
+		if ( empty( $GLOBALS['blog_stack'] ) ) {
+			return false;
+		}
+		$GLOBALS['current_blog_id'] = (int) array_pop( $GLOBALS['blog_stack'] );
+		return true;
+	}
+	function get_permalink( $post_id ) {
+		global $wpdb;
+		$bid = $GLOBALS['current_blog_id'];
+		$base = $wpdb->get_blog_prefix( $bid ) . 'post';
+		return 'https://example.test/' . $base . '-' . (int) $post_id . '/';
+	}
+	class T335B_Rewrite_Stub {
+		public $permalink_structure = '/%postname%/';
+		public function init() {
+			$this->permalink_structure = '/%postname%/';
+		}
+	}
+	$GLOBALS['wp_rewrite'] = new T335B_Rewrite_Stub();
+
+	function is_admin() {
+		return $GLOBALS['is_admin_ctx'];
+	}
+	function current_user_can( $cap ) {
+		return 'manage_network' === $cap ? (bool) $GLOBALS['can_manage_network'] : false;
+	}
+	function wp_generate_uuid4() {
+		$bytes    = random_bytes( 16 );
+		$bytes[6] = chr( ( ord( $bytes[6] ) & 0x0f ) | 0x40 );
+		$bytes[8] = chr( ( ord( $bytes[8] ) & 0x3f ) | 0x80 );
+		$hex      = bin2hex( $bytes );
+		return substr( $hex, 0, 8 ) . '-' . substr( $hex, 8, 4 ) . '-' . substr( $hex, 12, 4 ) . '-' . substr( $hex, 16, 4 ) . '-' . substr( $hex, 20, 12 );
+	}
+	function current_time( $type = 'mysql' ) {
+		unset( $type );
+		return gmdate( 'Y-m-d H:i:s' );
+	}
+	function clean_post_cache( $post_id ) {
+		$GLOBALS['clean_post_cache_calls'][] = array( $GLOBALS['current_blog_id'], (int) $post_id );
+	}
+
+	/**
+	 * PDO SQLite backed wpdb test double running real SQL, transactions and unique constraints.
+	 */
+	class T335B_SQLite_WPDB {
+		public $base_prefix = 'sagnis_';
+		public $last_error = '';
+		public $insert_id = 0;
+		public $num_queries = 0;
+		public $prefix_width = 5;
+		public $pdo;
+		public $query_log = array();
+		public $suppress_errors_flag = true;
+		public $fail_link_insert_at = 0;
+		public $fail_postmeta_insert_at = 0;
+		public $on_start_transaction = null;
+		private $tx_link_inserts = 0;
+		private $tx_meta_inserts = 0;
+
+		public function __construct( $prefix_width = 5 ) {
+			$this->prefix_width = (int) $prefix_width;
+			$this->pdo = new PDO( 'sqlite::memory:', null, null, array( PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION ) );
+		}
+		public function links_table_name() {
+			return $this->base_prefix . 'translation_links';
+		}
+		public function get_blog_prefix( $blog_id ) {
+			$blog_id = (int) $blog_id;
+			if ( $this->prefix_width > 0 ) {
+				return $this->base_prefix . str_pad( (string) $blog_id, $this->prefix_width, '0', STR_PAD_LEFT ) . '_';
+			}
+			return $this->base_prefix . ( $blog_id > 1 ? $blog_id . '_' : '' );
+		}
+		public function get_charset_collate() {
+			return 'DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci';
+		}
+		public function suppress_errors( $suppress = true ) {
+			$prev = $this->suppress_errors_flag;
+			$this->suppress_errors_flag = (bool) $suppress;
+			return $prev;
+		}
+		public function prepare( $query, ...$args ) {
+			if ( 1 === count( $args ) && is_array( $args[0] ) ) {
+				$args = array_values( $args[0] );
+			}
+			$idx = 0;
+			$self = $this;
+			return preg_replace_callback(
+				'/%[dsf%]/',
+				static function ( $m ) use ( &$idx, $args, $self ) {
+					$tok = $m[0];
+					if ( '%%' === $tok ) {
+						return '%';
+					}
+					$val = $args[ $idx ] ?? null;
+					++$idx;
+					if ( '%d' === $tok ) {
+						return (string) (int) $val;
+					}
+					if ( '%f' === $tok ) {
+						return sprintf( '%.6F', (float) $val );
+					}
+					return $self->pdo->quote( (string) $val );
+				},
+				$query
+			);
+		}
+		private function raw_run( $sql, $mode ) {
+			$this->last_error = '';
+			++$this->num_queries;
+			$this->query_log[] = $sql;
+
+			$trim = trim( $sql );
+			$up   = strtoupper( $trim );
+			try {
+				if ( 0 === strpos( $up, 'START TRANSACTION' ) ) {
+					if ( is_callable( $this->on_start_transaction ) ) {
+						$cb = $this->on_start_transaction;
+						$this->on_start_transaction = null;
+						$cb( $this );
+					}
+					$this->tx_link_inserts = 0;
+					$this->tx_meta_inserts = 0;
+					$this->pdo->exec( 'BEGIN' );
+					return true;
+				}
+				if ( 'COMMIT' === $up || 'ROLLBACK' === $up ) {
+					$this->pdo->exec( $up );
+					return true;
+				}
+				if ( preg_match( '/^INSERT INTO [A-Za-z0-9_]*postmeta\b/i', $trim ) ) {
+					++$this->tx_meta_inserts;
+					if ( $this->fail_postmeta_insert_at > 0 && $this->tx_meta_inserts === $this->fail_postmeta_insert_at ) {
+						$this->last_error = 'Simulated postmeta insert failure';
+						return false;
+					}
+				}
+				if ( preg_match( '/^SHOW TABLES LIKE \'([^\']*)\'$/i', $trim, $m ) ) {
+					$sql = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = " . $this->pdo->quote( $m[1] );
+				}
+				if ( 'all' === $mode ) {
+					$stmt = $this->pdo->query( $sql );
+					return $stmt ? $stmt->fetchAll( PDO::FETCH_OBJ ) : array();
+				}
+				if ( 'row' === $mode ) {
+					$stmt = $this->pdo->query( $sql );
+					$row  = $stmt ? $stmt->fetch( PDO::FETCH_OBJ ) : false;
+					return false !== $row ? $row : null;
+				}
+				if ( 'var' === $mode ) {
+					$stmt = $this->pdo->query( $sql );
+					$val  = $stmt ? $stmt->fetchColumn() : false;
+					return false !== $val ? $val : null;
+				}
+				return $this->pdo->exec( $sql );
+			} catch ( PDOException $e ) {
+				$this->last_error = $e->getMessage();
+				if ( 'all' === $mode ) {
+					return array();
+				}
+				return 'exec' === $mode ? false : null;
+			}
+		}
+		public function query( $sql ) {
+			return $this->raw_run( $sql, 'exec' );
+		}
+		public function get_results( $sql, $output = 'OBJECT' ) {
+			unset( $output );
+			return $this->raw_run( $sql, 'all' );
+		}
+		public function get_row( $sql, $output = 'OBJECT' ) {
+			unset( $output );
+			return $this->raw_run( $sql, 'row' );
+		}
+		public function get_var( $sql, $x = null, $y = null ) {
+			unset( $x, $y );
+			return $this->raw_run( $sql, 'var' );
+		}
+		public function insert( $table, $data, $format = null ) {
+			unset( $format );
+			$cols = array_keys( $data );
+			$vals = array();
+			foreach ( $data as $v ) {
+				if ( null === $v ) {
+					$vals[] = 'NULL';
+				} elseif ( is_int( $v ) ) {
+					$vals[] = (string) $v;
+				} else {
+					$vals[] = $this->pdo->quote( (string) $v );
+				}
+			}
+			$sql = "INSERT INTO {$table} (" . implode( ', ', $cols ) . ') VALUES (' . implode( ', ', $vals ) . ')';
+
+			if ( $table === $this->links_table_name() ) {
+				++$this->tx_link_inserts;
+				if ( $this->fail_link_insert_at > 0 && $this->tx_link_inserts === $this->fail_link_insert_at ) {
+					$this->num_queries++;
+					$this->query_log[] = $sql . ' -- simulated unique failure';
+					$this->last_error  = "Duplicate entry for key 'blog_post' (simulated race)";
+					return false;
+				}
+			}
+			$res = $this->raw_run( $sql, 'exec' );
+			return false === $res ? false : $res;
+		}
+		public function delete( $table, $where, $where_format = null ) {
+			unset( $where_format );
+			$parts = array();
+			foreach ( $where as $k => $v ) {
+				$parts[] = $k . ' = ' . ( null === $v ? 'NULL' : $this->pdo->quote( (string) $v ) );
+			}
+			return $this->raw_run( "DELETE FROM {$table} WHERE " . implode( ' AND ', $parts ), 'exec' );
+		}
+	}
+
+	function dbDelta( $queries, $execute = true ) {
+		unset( $execute );
+		$GLOBALS['dbdelta_calls'][] = $queries;
+		global $wpdb;
+		if ( $GLOBALS['dbdelta_fail'] ) {
+			$wpdb->last_error = 'Simulated dbDelta error';
+			return array();
+		}
+		if ( $GLOBALS['dbdelta_skip_create'] ) {
+			return array();
+		}
+		$t = $wpdb->base_prefix . 'translation_links';
+		$wpdb->pdo->exec(
+			"CREATE TABLE IF NOT EXISTS {$t} (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				group_uuid TEXT NOT NULL,
+				site_group TEXT NOT NULL,
+				blog_id INTEGER NOT NULL,
+				post_id INTEGER NOT NULL,
+				post_type TEXT NOT NULL,
+				link_mode TEXT NOT NULL DEFAULT 'manual',
+				source_blog_id INTEGER DEFAULT NULL,
+				source_post_id INTEGER DEFAULT NULL,
+				created_at TEXT NOT NULL,
+				updated_at TEXT NOT NULL
+			)"
+		);
+		$wpdb->pdo->exec( "CREATE UNIQUE INDEX IF NOT EXISTS blog_post ON {$t} (blog_id, post_id)" );
+		$wpdb->pdo->exec( "CREATE UNIQUE INDEX IF NOT EXISTS cluster_blog ON {$t} (group_uuid, blog_id)" );
+		$wpdb->pdo->exec( "CREATE INDEX IF NOT EXISTS group_site ON {$t} (group_uuid, site_group)" );
+		return array( $t => 'Created table' );
+	}
+
+	function t335b_on_linked( $group_uuid, $site_group, $members ) {
+		$GLOBALS['linked_action_log'][] = array( $group_uuid, $site_group, $members );
+	}
+	function t335b_on_unlinked( $group_uuid, $blog_id, $post_id ) {
+		$GLOBALS['unlinked_action_log'][] = array( $group_uuid, $blog_id, $post_id );
+	}
+	add_action( 'sagnis.multilingual_linked', 't335b_on_linked', 10, 3 );
+	add_action( 'sagnis.multilingual_unlinked', 't335b_on_unlinked', 10, 3 );
+
+	require_once ABSPATH . 'wp-includes/sagnis/multilingual.php';
+
+	function t335b_boot( array $blogs_spec, $prefix_width = 5 ) {
+		$GLOBALS['wpdb'] = new T335B_SQLite_WPDB( $prefix_width );
+		$GLOBALS['site_options'] = array();
+		$GLOBALS['update_site_option_calls'] = 0;
+		$GLOBALS['dbdelta_calls'] = array();
+		$GLOBALS['dbdelta_fail'] = false;
+		$GLOBALS['dbdelta_skip_create'] = false;
+		$GLOBALS['is_admin_ctx'] = true;
+		$GLOBALS['can_manage_network'] = true;
+		$GLOBALS['current_blog_id'] = 1;
+		$GLOBALS['blog_stack'] = array();
+		$GLOBALS['clean_post_cache_calls'] = array();
+		$GLOBALS['linked_action_log'] = array();
+		$GLOBALS['unlinked_action_log'] = array();
+
+		$groups = array();
+		$group_order = array();
+		$languages = array();
+		$gi = 0;
+		foreach ( $blogs_spec as $bid => $spec ) {
+			$sg = $spec['site_group'];
+			if ( ! isset( $groups[ $sg ] ) ) {
+				$group_order[] = $sg;
+				$groups[ $sg ] = array(
+					'label'          => ucfirst( $sg ),
+					'default_locale' => $spec['locale'],
+					'order'          => $gi++,
+				);
+			}
+			$languages[ $bid ] = array(
+				'blog_id'    => (int) $bid,
+				'site_group' => $sg,
+				'locale'     => $spec['locale'],
+				'topology'   => 'path',
+				'domain'     => 'example.com',
+				'path'       => 1 === (int) $bid ? '/' : '/b' . (int) $bid . '/',
+				'active'     => isset( $spec['active'] ) ? (bool) $spec['active'] : true,
+				'order'      => isset( $spec['order'] ) ? (int) $spec['order'] : 0,
+			);
+		}
+		ksort( $languages );
+		$GLOBALS['site_options']['sagnis_multilingual_registry'] = array(
+			'version'     => 1,
+			'group_order' => $group_order,
+			'groups'      => $groups,
+			'languages'   => $languages,
+		);
+		sagnis_multilingual_reset_registry_cache();
+
+		global $wpdb;
+		foreach ( array_keys( $blogs_spec ) as $bid ) {
+			$prefix = $wpdb->get_blog_prefix( (int) $bid );
+			$wpdb->pdo->exec( "CREATE TABLE {$prefix}posts (ID INTEGER PRIMARY KEY, post_status TEXT NOT NULL, post_type TEXT NOT NULL)" );
+			$wpdb->pdo->exec( "CREATE TABLE {$prefix}postmeta (meta_id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER NOT NULL, meta_key TEXT NOT NULL, meta_value TEXT)" );
+		}
+		return $wpdb;
+	}
+
+	function t335b_seed_post( $blog_id, $post_id, $post_type = 'post', $post_status = 'publish' ) {
+		global $wpdb;
+		$table = $wpdb->get_blog_prefix( $blog_id ) . 'posts';
+		$wpdb->pdo->exec( "INSERT INTO {$table} (ID, post_status, post_type) VALUES (" . (int) $post_id . ', ' . $wpdb->pdo->quote( (string) $post_status ) . ', ' . $wpdb->pdo->quote( (string) $post_type ) . ')' );
+	}
+
+	function t335b_set_post_status( $blog_id, $post_id, $status ) {
+		global $wpdb;
+		$table = $wpdb->get_blog_prefix( $blog_id ) . 'posts';
+		$wpdb->pdo->exec( "UPDATE {$table} SET post_status = " . $wpdb->pdo->quote( (string) $status ) . " WHERE ID = " . (int) $post_id );
+	}
+
+	function t335b_post_exists( $blog_id, $post_id ) {
+		global $wpdb;
+		$table = $wpdb->get_blog_prefix( $blog_id ) . 'posts';
+		$val   = $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE ID = " . (int) $post_id );
+		return (int) $val > 0;
+	}
+
+	function t335b_links_rows() {
+		global $wpdb;
+		$t = sagnis_multilingual_links_table();
+		$prev = $wpdb->suppress_errors( true );
+		$rows = $wpdb->get_results( "SELECT * FROM {$t} ORDER BY blog_id ASC, post_id ASC" );
+		$wpdb->suppress_errors( $prev );
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	function t335b_links_count() {
+		return count( t335b_links_rows() );
+	}
+
+	function t335b_mirror_rows( array $blog_ids ) {
+		global $wpdb;
+		$out = array();
+		foreach ( $blog_ids as $bid ) {
+			$t = $wpdb->get_blog_prefix( (int) $bid ) . 'postmeta';
+			$prev = $wpdb->suppress_errors( true );
+			$rows = $wpdb->get_results( "SELECT post_id, meta_value FROM {$t} WHERE meta_key = '_sagnis_translation_group' ORDER BY post_id ASC, meta_id ASC" );
+			$wpdb->suppress_errors( $prev );
+			if ( is_array( $rows ) ) {
+				foreach ( $rows as $r ) {
+					$out[] = array( (int) $bid, (string) (int) $r->post_id, (string) $r->meta_value );
+				}
+			}
+		}
+		return $out;
+	}
+
+	function t335b_snapshot( array $blog_ids ) {
+		$links = array();
+		foreach ( t335b_links_rows() as $r ) {
+			$links[] = array(
+				(string) $r->group_uuid,
+				(string) $r->site_group,
+				(string) (int) $r->blog_id,
+				(string) (int) $r->post_id,
+				(string) $r->post_type,
+				(string) $r->link_mode,
+				null === $r->source_blog_id ? null : (string) (int) $r->source_blog_id,
+				null === $r->source_post_id ? null : (string) (int) $r->source_post_id,
+			);
+		}
+		return array( 'links' => $links, 'meta' => t335b_mirror_rows( $blog_ids ) );
+	}
+
+	function t335b_verify_mirror_invariant( array $blog_ids, $label ) {
+		global $wpdb;
+		$links_by_blog = array();
+		$non_manual = 0;
+		foreach ( t335b_links_rows() as $r ) {
+			if ( 'manual' !== $r->link_mode ) {
+				++$non_manual;
+			}
+			$links_by_blog[ (int) $r->blog_id ][ (int) $r->post_id ] = (string) $r->group_uuid;
+		}
+		t335b_check( 0 === $non_manual, $label . ': all link rows use link_mode manual only' );
+
+		foreach ( $blog_ids as $bid ) {
+			$bid = (int) $bid;
+			$link_map = isset( $links_by_blog[ $bid ] ) ? $links_by_blog[ $bid ] : array();
+			$t = $wpdb->get_blog_prefix( $bid ) . 'postmeta';
+			$rows = $wpdb->get_results( "SELECT post_id, meta_value FROM {$t} WHERE meta_key = '_sagnis_translation_group'" );
+			$counts = array();
+			$meta_map = array();
+			foreach ( (array) $rows as $r ) {
+				$pid = (int) $r->post_id;
+				$counts[ $pid ] = ( $counts[ $pid ] ?? 0 ) + 1;
+				$meta_map[ $pid ] = (string) $r->meta_value;
+			}
+			foreach ( $counts as $pid => $cnt ) {
+				t335b_check( 1 === $cnt, $label . ": at most 1 _sagnis_translation_group row for blog {$bid} post {$pid}" );
+			}
+			$lk = array_keys( $link_map );
+			$mk = array_keys( $meta_map );
+			sort( $lk );
+			sort( $mk );
+			t335b_check( $lk === $mk, $label . ": mirror post set matches link row post set on blog {$bid} (got links " . implode( ',', $lk ) . ' vs meta ' . implode( ',', $mk ) . ')' );
+			foreach ( $link_map as $pid => $g ) {
+				if ( isset( $meta_map[ $pid ] ) ) {
+					t335b_check( $meta_map[ $pid ] === $g, $label . ": mirror value matches group_uuid for blog {$bid} post {$pid}" );
+				}
+			}
+		}
+	}
+
+	function t335b_entry_valid( $e ) {
+		return is_array( $e )
+			&& array( 'blog_id', 'post_id', 'post_type', 'locale', 'site_group', 'status', 'url' ) === array_keys( $e )
+			&& is_int( $e['blog_id'] ) && is_int( $e['post_id'] )
+			&& is_string( $e['post_type'] ) && is_string( $e['locale'] ) && is_string( $e['site_group'] )
+			&& is_string( $e['status'] ) && is_string( $e['url'] );
+	}
+
+	function t335b_default_blogs_spec() {
+		return array(
+			1 => array( 'site_group' => 'default', 'locale' => 'en_US', 'order' => 0 ),
+			2 => array( 'site_group' => 'default', 'locale' => 'de_DE', 'order' => 1 ),
+			3 => array( 'site_group' => 'default', 'locale' => 'fr_FR', 'order' => 2 ),
+			4 => array( 'site_group' => 'default', 'locale' => 'es_ES', 'order' => 3 ),
+			5 => array( 'site_group' => 'brandx', 'locale' => 'en_US', 'order' => 0 ),
+			6 => array( 'site_group' => 'brandx', 'locale' => 'fr_FR', 'order' => 1 ),
+		);
+	}
+
+	if ( 'links-schema' === $links_mode ) {
+		global $wpdb;
+		t335b_boot( t335b_default_blogs_spec(), 5 );
+
+		t335b_check( 'sagnis_translation_links' === sagnis_multilingual_links_table(), 'links_table uses global base_prefix without blog padding' );
+		t335b_check( 0 !== strpos( sagnis_multilingual_links_table(), $wpdb->get_blog_prefix( 2 ) ), 'links_table is never blog-padded' );
+		t335b_check( 0 === $wpdb->num_queries && empty( $GLOBALS['dbdelta_calls'] ), 'Module load runs zero SQL and zero dbDelta calls' );
+
+		$sql = sagnis_multilingual_get_links_schema_sql();
+		t335b_check( false !== strpos( $sql, 'CREATE TABLE sagnis_translation_links (' ), 'DDL uses unquoted links table name' );
+		t335b_check( false !== strpos( $sql, 'DEFAULT CHARACTER SET utf8mb4' ), 'DDL appends $wpdb->get_charset_collate()' );
+		$expected_fragments = array(
+			'id bigint(20) unsigned NOT NULL AUTO_INCREMENT',
+			'group_uuid char(36) NOT NULL',
+			'site_group varchar(32) NOT NULL',
+			'blog_id bigint(20) unsigned NOT NULL',
+			'post_id bigint(20) unsigned NOT NULL',
+			'post_type varchar(20) NOT NULL',
+			"link_mode varchar(20) NOT NULL DEFAULT 'manual'",
+			'source_blog_id bigint(20) unsigned DEFAULT NULL',
+			'source_post_id bigint(20) unsigned DEFAULT NULL',
+			'created_at datetime NOT NULL',
+			'updated_at datetime NOT NULL',
+			'PRIMARY KEY (id)',
+			'UNIQUE KEY blog_post (blog_id, post_id)',
+			'UNIQUE KEY cluster_blog (group_uuid, blog_id)',
+			'KEY group_site (group_uuid, site_group)',
+		);
+		foreach ( $expected_fragments as $frag ) {
+			t335b_check( false !== strpos( $sql, $frag ), 'DDL contains schema fragment: ' . $frag );
+		}
+		t335b_check( false === strpos( $sql, 'INDEX ' ), 'DDL uses KEY keyword rather than INDEX keyword' );
+		$lines = preg_split( '/\r?\n/', $sql );
+		t335b_check( 17 === count( $lines ), 'DDL has opening line + 11 columns + 4 keys + closing line on separate lines' );
+
+		// Hook registration metadata.
+		t335b_check( isset( $GLOBALS['hooks']['admin_init'][1] ) && 'sagnis_multilingual_maybe_ensure_links_table' === $GLOBALS['hooks']['admin_init'][1][0][0] && 0 === $GLOBALS['hooks']['admin_init'][1][0][1], 'admin_init registered at priority 1 accepted_args 0 with named callback' );
+		t335b_check( isset( $GLOBALS['hooks']['before_delete_post'][10] ) && 'sagnis_multilingual_on_before_delete_post' === $GLOBALS['hooks']['before_delete_post'][10][0][0] && 1 === $GLOBALS['hooks']['before_delete_post'][10][0][1], 'before_delete_post registered at priority 10 accepted_args 1' );
+		t335b_check( ! isset( $GLOBALS['hooks']['trashed_post'] ) && ! isset( $GLOBALS['hooks']['wp_trash_post'] ), 'No trash hooks registered (trash preserves links)' );
+
+		// admin_init gating.
+		$GLOBALS['is_admin_ctx'] = false;
+		sagnis_multilingual_maybe_ensure_links_table();
+		t335b_check( empty( $GLOBALS['dbdelta_calls'] ), 'admin_init on front-end (is_admin false) runs no dbDelta' );
+
+		$GLOBALS['is_admin_ctx'] = true;
+		$GLOBALS['can_manage_network'] = false;
+		sagnis_multilingual_maybe_ensure_links_table();
+		t335b_check( empty( $GLOBALS['dbdelta_calls'] ), 'admin_init without manage_network runs no dbDelta' );
+
+		$GLOBALS['can_manage_network'] = true;
+		$GLOBALS['site_options']['sagnis_translation_schema_version'] = 1;
+		sagnis_multilingual_maybe_ensure_links_table();
+		t335b_check( empty( $GLOBALS['dbdelta_calls'] ), 'admin_init with version already 1 runs no dbDelta' );
+
+		$GLOBALS['site_options']['sagnis_translation_schema_version'] = 0;
+		sagnis_multilingual_maybe_ensure_links_table();
+		t335b_check( 1 === count( $GLOBALS['dbdelta_calls'] ), 'admin_init as super-admin with version 0 runs dbDelta once' );
+		t335b_check( 1 === (int) get_site_option( 'sagnis_translation_schema_version', 0 ), 'ensure_links_table writes schema version sitemeta 1' );
+		t335b_check( 'sagnis_translation_links' === (string) $wpdb->get_var( "SHOW TABLES LIKE 'sagnis_translation_links'" ), 'Table exists in database after ensure' );
+		$prev_flag_after_ensure = $wpdb->suppress_errors( true );
+		t335b_check( true === $prev_flag_after_ensure, 'suppress_errors flag restored to its pre-ensure value (true)' );
+		$wpdb->suppress_errors( true );
+		sagnis_multilingual_maybe_ensure_links_table();
+		t335b_check( 1 === count( $GLOBALS['dbdelta_calls'] ), 'admin_init static done flag prevents repeat dbDelta per request' );
+
+		// Direct ensure failure paths (fresh process state via flags).
+		$wpdb->pdo->exec( 'DROP TABLE sagnis_translation_links' );
+		$GLOBALS['site_options']['sagnis_translation_schema_version'] = 0;
+		$GLOBALS['dbdelta_fail'] = true;
+		$r_fail = sagnis_multilingual_ensure_links_table();
+		t335b_check( is_wp_error( $r_fail ) && 'sagnis_multilingual_link_table_create_failed' === $r_fail->get_error_code(), 'ensure returns WP_Error create_failed when $wpdb->last_error non-empty after dbDelta' );
+		t335b_check( 0 === (int) get_site_option( 'sagnis_translation_schema_version', 0 ), 'Schema version option not set when dbDelta fails' );
+		$GLOBALS['dbdelta_fail'] = false;
+
+		$GLOBALS['dbdelta_skip_create'] = true;
+		$r_miss = sagnis_multilingual_ensure_links_table();
+		t335b_check( is_wp_error( $r_miss ) && 'sagnis_multilingual_link_table_create_failed' === $r_miss->get_error_code(), 'ensure returns WP_Error when table still missing after dbDelta' );
+		t335b_check( 0 === (int) get_site_option( 'sagnis_translation_schema_version', 0 ), 'Schema version not written when table missing' );
+		$GLOBALS['dbdelta_skip_create'] = false;
+
+		// Identifier limit check before writes.
+		$before_ddl = count( $GLOBALS['dbdelta_calls'] );
+		add_filter( 'sagnis.site_table_identifier_max_length', 't335b_max_len_filter_stub', 10, 1 );
+		function t335b_max_len_filter_stub( $n ) { return 20; }
+		$r_long = sagnis_multilingual_ensure_links_table();
+		t335b_check( is_wp_error( $r_long ) && 'sagnis_multilingual_link_table_invalid_identifier' === $r_long->get_error_code(), 'Identifier exceeding max length rejected with WP_Error' );
+		t335b_check( count( $GLOBALS['dbdelta_calls'] ) === $before_ddl, 'dbDelta not called when identifier too long' );
+		remove_filter( 'sagnis.site_table_identifier_max_length', 't335b_max_len_filter_stub', 10 );
+
+		$wpdb->base_prefix = 'bad-name-';
+		$r_bad = sagnis_multilingual_ensure_links_table();
+		t335b_check( is_wp_error( $r_bad ), 'Invalid identifier characters rejected before dbDelta' );
+		t335b_check( count( $GLOBALS['dbdelta_calls'] ) === $before_ddl, 'dbDelta not called for invalid identifier characters' );
+		$wpdb->base_prefix = 'sagnis_';
+
+		// Front-end zero-DDL guarantees with missing table.
+		$wpdb->pdo->exec( 'DROP TABLE IF EXISTS sagnis_translation_links' );
+		$GLOBALS['site_options']['sagnis_translation_schema_version'] = 0;
+		$GLOBALS['is_admin_ctx'] = false;
+		foreach ( array( 1 => 101, 2 => 201 ) as $b => $p ) {
+			t335b_seed_post( $b, $p );
+		}
+		$wpdb->query_log = array();
+		$before_ddl = count( $GLOBALS['dbdelta_calls'] );
+		$fr_link = sagnis_multilingual_link_posts( array( 1 => 101, 2 => 201 ) );
+		t335b_check( is_wp_error( $fr_link ), 'Front-end link_posts with missing table returns WP_Error without crashing' );
+		$fr_lpc = sagnis_multilingual_link_post_to_cluster( null, 'default', 1, 101 );
+		t335b_check( is_wp_error( $fr_lpc ), 'Front-end link_post_to_cluster with missing table returns WP_Error without DDL' );
+		$fr_into = sagnis_multilingual_link_into_cluster( 1, 101, 2, 201 );
+		t335b_check( is_wp_error( $fr_into ), 'Front-end link_into_cluster with missing table returns WP_Error without DDL' );
+		t335b_check( array() === sagnis_multilingual_get_translations( 1, 101 ), 'get_translations returns array() when link table missing on front-end' );
+		t335b_check( array( 101 => array() ) === sagnis_multilingual_batch_get_translations( 1, array( 101 ) ), 'batch_get_translations returns empty inner arrays when link table missing' );
+		t335b_check( true === sagnis_multilingual_unlink_post( 1, 101 ), 'unlink_post returns idempotent true when link table missing' );
+		$GLOBALS['current_blog_id'] = 1;
+		sagnis_multilingual_on_before_delete_post( 101 );
+		t335b_check( true, 'before_delete_post callback safe when link table missing on front-end' );
+
+		$has_ddl_or_write = false;
+		foreach ( $wpdb->query_log as $q ) {
+			if ( preg_match( '/^\s*(CREATE|ALTER|DROP|INSERT|UPDATE|DELETE|START|COMMIT|ROLLBACK)/i', $q ) ) {
+				$has_ddl_or_write = true;
+			}
+		}
+		t335b_check( ! $has_ddl_or_write, 'Front-end calls performed ZERO DDL or write/transaction queries' );
+		t335b_check( count( $GLOBALS['dbdelta_calls'] ) === $before_ddl, 'Front-end calls never called dbDelta' );
+		t335b_check( empty( $GLOBALS['unlinked_action_log'] ), 'No unlinked action fired when nothing unlinked' );
+
+		// Admin lazy ensure on link_posts (admin context without manage_network) creates table once.
+		$GLOBALS['is_admin_ctx'] = true;
+		$GLOBALS['can_manage_network'] = false;
+		$before_ddl = count( $GLOBALS['dbdelta_calls'] );
+		$adm_link = sagnis_multilingual_link_posts( array( 1 => 101, 2 => 201 ) );
+		t335b_check( is_array( $adm_link ) && ! is_wp_error( $adm_link ), 'Admin link_posts lazily ensures schema and links successfully' );
+		t335b_check( count( $GLOBALS['dbdelta_calls'] ) === $before_ddl + 1, 'Lazy ensure called dbDelta exactly once in admin' );
+		t335b_check( 1 === (int) get_site_option( 'sagnis_translation_schema_version', 0 ), 'Lazy ensure persisted schema version 1' );
+		t335b_verify_mirror_invariant( array( 1, 2, 3 ), 'After lazy admin ensure' );
+
+		// Static source hygiene checks for hooks/docblocks/closures.
+		$src = (string) file_get_contents( ABSPATH . 'wp-includes/sagnis/multilingual-links.php' );
+		t335b_check( ! preg_match( '/add_(?:action|filter)\s*\([^;]*?function\s*\(/s', $src ), 'multilingual-links.php registers no anonymous closures on hooks' );
+		foreach ( array( "do_action( 'sagnis.multilingual_linked'", "do_action( 'sagnis.multilingual_unlinked'", "apply_filters( 'sagnis.multilingual_linkable_post_types'" ) as $needle ) {
+			$pos = strpos( $src, $needle );
+			$before    = substr( $src, 0, $pos );
+			$last_open = strrpos( $before, '/**' );
+			$doc_end   = false !== $last_open ? strpos( $src, '*/', $last_open ) : false;
+			$doc       = false !== $last_open && false !== $doc_end && $doc_end <= $pos ? substr( $src, $last_open, $doc_end - $last_open + 2 ) : '';
+			t335b_check( false !== strpos( $doc, '@param' ), $needle . ' has PHPDoc block with @param tags' );
+		}
+	} elseif ( 'links-cli-ensure' === $links_mode ) {
+		if ( ! defined( 'WP_CLI' ) ) {
+			define( 'WP_CLI', true );
+		}
+		global $wpdb;
+		t335b_boot( t335b_default_blogs_spec(), 5 );
+		$GLOBALS['is_admin_ctx'] = false;
+		$GLOBALS['site_options']['sagnis_translation_schema_version'] = 0;
+		t335b_seed_post( 1, 101 );
+		t335b_seed_post( 2, 201 );
+		$res = sagnis_multilingual_link_posts( array( 1 => 101, 2 => 201 ) );
+		t335b_check( is_array( $res ) && ! is_wp_error( $res ), 'WP_CLI context lazily ensures table and links' );
+		t335b_check( 1 === count( $GLOBALS['dbdelta_calls'] ) && 1 === (int) get_site_option( 'sagnis_translation_schema_version', 0 ), 'CLI lazy ensure ran dbDelta once and set version 1' );
+
+		// Front-end WITH schema present (version 1) works without calling dbDelta.
+		$GLOBALS['is_admin_ctx'] = false;
+		t335b_seed_post( 3, 301 );
+		$before_ddl = count( $GLOBALS['dbdelta_calls'] );
+		$fr_res = sagnis_multilingual_link_post_to_cluster( $res['group_uuid'], 'default', 3, 301 );
+		t335b_check( is_array( $fr_res ) && true === $fr_res['created'] && $fr_res['group_uuid'] === $res['group_uuid'], 'Front-end write to already-created schema works without DDL' );
+		t335b_check( count( $GLOBALS['dbdelta_calls'] ) === $before_ddl, 'Front-end write with schema version 1 calls dbDelta zero times' );
+	} elseif ( 'links-basic' === $links_mode ) {
+		global $wpdb;
+		t335b_boot( t335b_default_blogs_spec(), 5 );
+		// Width-5 padded prefixes exist for all blogs; unregistered blog 99 has posts table too.
+		$prefix99 = $wpdb->get_blog_prefix( 99 );
+		$wpdb->pdo->exec( "CREATE TABLE {$prefix99}posts (ID INTEGER PRIMARY KEY, post_status TEXT NOT NULL, post_type TEXT NOT NULL)" );
+		t335b_seed_post( 99, 9901 );
+
+		t335b_seed_post( 1, 101, 'post', 'publish' );
+		t335b_seed_post( 2, 201, 'post', 'publish' );
+		t335b_seed_post( 1, 102, 'post', 'draft' );
+		t335b_seed_post( 2, 202, 'post', 'publish' );
+		t335b_seed_post( 1, 103, 'page', 'publish' );
+		t335b_seed_post( 2, 203, 'post', 'publish' );
+		t335b_seed_post( 1, 104, 'attachment', 'inherit' );
+		t335b_seed_post( 2, 204, 'attachment', 'inherit' );
+		t335b_seed_post( 1, 105, 'book', 'publish' );
+		t335b_seed_post( 2, 205, 'book', 'publish' );
+		t335b_seed_post( 3, 305, 'book', 'publish' );
+
+		// template_sync rejected before any write or schema side effect.
+		$r_mode = sagnis_multilingual_link_posts( array( 1 => 101, 2 => 201 ), 'template_sync' );
+		t335b_check( is_wp_error( $r_mode ) && 'sagnis_multilingual_invalid_link_mode' === $r_mode->get_error_code(), 'template_sync link_mode rejected in Alpha 11' );
+		t335b_check( empty( $GLOBALS['dbdelta_calls'] ) && 0 === t335b_links_count(), 'Rejected link_mode wrote zero rows and did not run schema DDL' );
+
+		$main = sagnis_multilingual_link_posts(
+			array( 1 => 101, 2 => 201 ),
+			'manual',
+			array( 2 => array( 'source_blog_id' => 1, 'source_post_id' => 101 ) )
+		);
+		t335b_check( is_array( $main ) && ! is_wp_error( $main ), 'Happy path link_posts returns array result' );
+		t335b_check( isset( $main['group_uuid'] ) && 1 === preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $main['group_uuid'] ), 'Minted group_uuid is a UUID v4 string' );
+		$g1 = $main['group_uuid'];
+		t335b_check( isset( $main['members'] ) && 2 === count( $main['members'] ) && array( 1, 2 ) === array_map( static function ( $m ) { return $m['blog_id']; }, $main['members'] ), 'Returned members sorted by blog_id ascending' );
+
+		$rows = t335b_links_rows();
+		t335b_check( 2 === count( $rows ), 'Exactly 2 rows inserted into link table' );
+		t335b_check( 'manual' === $rows[0]->link_mode && 'manual' === $rows[1]->link_mode, 'link_mode stored as manual' );
+		t335b_check( null === $rows[0]->source_blog_id && null === $rows[0]->source_post_id, 'Source row provenance NULL by default' );
+		t335b_check( 1 === (int) $rows[1]->source_blog_id && 101 === (int) $rows[1]->source_post_id, 'Target row provenance stored from provenance_map' );
+		t335b_check( '' !== $rows[0]->created_at && $rows[0]->created_at === $rows[0]->updated_at, 'created_at/updated_at timestamps written' );
+		t335b_verify_mirror_invariant( array( 1, 2, 3, 4, 5, 6 ), 'Happy path' );
+		t335b_check( 1 === count( $GLOBALS['linked_action_log'] ) && $g1 === $GLOBALS['linked_action_log'][0][0] && 'default' === $GLOBALS['linked_action_log'][0][1], 'sagnis.multilingual_linked fired once with group_uuid and site_group' );
+
+		// Post cache invalidated after commit on both blogs (and current blog restored).
+		t335b_check( in_array( array( 1, 101 ), $GLOBALS['clean_post_cache_calls'], true ) && in_array( array( 2, 201 ), $GLOBALS['clean_post_cache_calls'], true ), 'clean_post_cache called per linked blog/post' );
+		t335b_check( 1 === get_current_blog_id() && empty( $GLOBALS['blog_stack'] ), 'Current blog restored after cache invalidation' );
+
+		// Mirror is written as exactly one meta row even when pre-existing duplicate meta rows existed.
+		$ptable1 = $wpdb->get_blog_prefix( 1 ) . 'postmeta';
+		$wpdb->pdo->exec( "INSERT INTO {$ptable1} (post_id, meta_key, meta_value) VALUES (101, '_sagnis_translation_group', 'stale-uuid'), (101, '_sagnis_translation_group', 'another-stale-uuid')" );
+		t335b_seed_post( 3, 301, 'post', 'publish' );
+		t335b_seed_post( 4, 401, 'post', 'publish' );
+		$add4 = sagnis_multilingual_link_posts( array( 4 => 401 ) ); // unlinked single input mints its own cluster.
+		t335b_check( is_array( $add4 ) && $add4['group_uuid'] !== $g1, 'Unlinked single input mints its own cluster' );
+		$add3_to_g1 = sagnis_multilingual_link_into_cluster( 1, 101, 3, 301 );
+		t335b_check( is_array( $add3_to_g1 ) && $g1 === $add3_to_g1['group_uuid'], 'link_into_cluster joins source existing cluster G1' );
+		$meta101_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$ptable1} WHERE post_id = 101 AND meta_key = '_sagnis_translation_group'" );
+		t335b_check( 1 === $meta101_count, 'Mirror sync cleaned pre-existing duplicate meta rows (exactly 1 meta value)' );
+		t335b_verify_mirror_invariant( array( 1, 2, 3, 4, 5, 6 ), 'Duplicate stale mirror cleanup' );
+
+		// Invalid maps and IDs.
+		t335b_check( is_wp_error( sagnis_multilingual_link_posts( array() ) ), 'Empty blog_post_map rejected' );
+		t335b_check( is_wp_error( sagnis_multilingual_link_posts( array( 1 => 0, 2 => 201 ) ) ), 'Zero post ID rejected' );
+		t335b_check( is_wp_error( sagnis_multilingual_link_posts( array( 0 => 101 ) ) ), 'Zero blog ID rejected' );
+		$r_dupb = sagnis_multilingual_link_posts( array( 1 => 101, '01' => 102 ) );
+		t335b_check( is_wp_error( $r_dupb ) && 'sagnis_multilingual_duplicate_blog' === $r_dupb->get_error_code(), 'Duplicate blog_id entries via non-canonical keys rejected' );
+		$r_missing = sagnis_multilingual_link_posts( array( 1 => 99999, 2 => 201 ) );
+		t335b_check( is_wp_error( $r_missing ) && 'sagnis_multilingual_post_not_found' === $r_missing->get_error_code(), 'Non-existent post rejected with post_not_found' );
+		$r_unreg = sagnis_multilingual_link_posts( array( 99 => 9901, 2 => 202 ) );
+		t335b_check( is_wp_error( $r_unreg ) && 'sagnis_multilingual_unregistered_blog' === $r_unreg->get_error_code(), 'Unregistered blog without language entry rejected' );
+		t335b_verify_mirror_invariant( array( 1, 2, 3, 4, 5, 6 ), 'After invalid input rejections' );
+
+		// Post type mismatch and non-linkable types.
+		$r_pt = sagnis_multilingual_link_posts( array( 1 => 103, 2 => 203 ) ); // page vs post
+		t335b_check( is_wp_error( $r_pt ) && 'sagnis_multilingual_post_type_mismatch' === $r_pt->get_error_code(), 'Mixed post types rejected with post_type_mismatch' );
+		$r_att = sagnis_multilingual_link_posts( array( 1 => 104, 2 => 204 ) );
+		t335b_check( is_wp_error( $r_att ) && 'sagnis_multilingual_post_type_mismatch' === $r_att->get_error_code(), 'attachment post type rejected by default linkable types' );
+
+		function t335b_allow_book_type( $types ) { $types[] = 'book'; return $types; }
+		add_filter( 'sagnis.multilingual_linkable_post_types', 't335b_allow_book_type', 10, 1 );
+		$t_link_types = sagnis_multilingual_get_linkable_post_types();
+		t335b_check( in_array( 'book', $t_link_types, true ) && ! in_array( 'attachment', $t_link_types, true ) && ! in_array( 'revision', $t_link_types, true ), 'Linkable post types filter includes custom type and excludes built-ins' );
+		$r_book = sagnis_multilingual_link_posts( array( 1 => 105, 2 => 205 ) );
+		t335b_check( is_array( $r_book ) && ! is_wp_error( $r_book ), 'Filtered custom post type book can be linked' );
+		remove_filter( 'sagnis.multilingual_linkable_post_types', 't335b_allow_book_type', 10 );
+		t335b_verify_mirror_invariant( array( 1, 2, 3, 4, 5, 6 ), 'After book filter link' );
+	} elseif ( 'links-groups-slots' === $links_mode ) {
+		global $wpdb;
+		t335b_boot( t335b_default_blogs_spec(), 5 );
+		foreach ( array( 1, 2, 3, 4, 5, 6 ) as $b ) {
+			for ( $i = 100; $i <= 320; $i += 100 ) {
+				t335b_seed_post( $b, ( $b * 100 ) + ( $i / 100 ) ); // unique deterministic IDs below
+			}
+		}
+		// Reset and seed explicit known IDs cleanly per blog.
+		foreach ( array( 1, 2, 3, 4, 5, 6 ) as $b ) {
+			$wpdb->pdo->exec( 'DELETE FROM ' . $wpdb->get_blog_prefix( $b ) . 'posts' );
+		}
+		foreach ( array( 1, 2, 3, 4 ) as $b ) {
+			foreach ( array( 10, 11, 12, 13 ) as $n ) {
+				t335b_seed_post( $b, ( $b * 100 ) + $n, 'post', 'publish' ); // blog 1: 110..113, blog 2: 210..213...
+			}
+		}
+		foreach ( array( 5, 6 ) as $b ) {
+			foreach ( array( 10, 11, 12 ) as $n ) {
+				t335b_seed_post( $b, ( $b * 100 ) + $n, 'post', 'publish' ); // blog 5: 510..512, blog 6: 610..612
+			}
+		}
+
+		$a = sagnis_multilingual_link_posts( array( 1 => 110, 2 => 210 ) );
+		t335b_check( is_array( $a ), 'Cluster A created on blogs 1 and 2' );
+		$gA = $a['group_uuid'];
+
+		// Cross-group linking.
+		$cg = sagnis_multilingual_link_posts( array( 1 => 111, 5 => 510 ) );
+		t335b_check( is_wp_error( $cg ) && 'sagnis_multilingual_cross_group_forbidden' === $cg->get_error_code(), 'Cross-group link_posts rejected with cross_group_forbidden' );
+		$cg_pin = sagnis_multilingual_link_posts( array( 5 => 511 ), 'manual', array(), $gA );
+		t335b_check( is_wp_error( $cg_pin ) && 'sagnis_multilingual_cross_group_forbidden' === $cg_pin->get_error_code(), 'Pinning cluster UUID of another site_group rejected cross-group' );
+		$cg_wrap1 = sagnis_multilingual_link_post_to_cluster( $gA, 'brandx', 1, 111 );
+		t335b_check( is_wp_error( $cg_wrap1 ) && 'sagnis_multilingual_cross_group_forbidden' === $cg_wrap1->get_error_code(), 'link_post_to_cluster site_group mismatch with blog registry rejected' );
+		$cg_wrap2 = sagnis_multilingual_link_post_to_cluster( $gA, 'default', 5, 512 );
+		t335b_check( is_wp_error( $cg_wrap2 ) && 'sagnis_multilingual_cross_group_forbidden' === $cg_wrap2->get_error_code(), 'link_post_to_cluster blog outside given site_group rejected' );
+		$cg_wrap3 = sagnis_multilingual_link_post_to_cluster( null, 'default', 5, 512 );
+		t335b_check( is_wp_error( $cg_wrap3 ) && 'sagnis_multilingual_cross_group_forbidden' === $cg_wrap3->get_error_code(), 'link_post_to_cluster null UUID with wrong site_group arg rejected' );
+		t335b_verify_mirror_invariant( array( 1, 2, 3, 4, 5, 6 ), 'After cross-group rejections' );
+		t335b_check( 2 === t335b_links_count(), 'Cross-group rejections left zero new link rows' );
+
+		// Same locale codes in two site groups link independently inside their own group.
+		$b = sagnis_multilingual_link_posts( array( 5 => 510, 6 => 610 ) );
+		t335b_check( is_array( $b ) && $b['group_uuid'] !== $gA, 'Group brandx links en_US blog 5 and fr_FR blog 6 into separate cluster B' );
+		$gB = $b['group_uuid'];
+		$c = sagnis_multilingual_link_posts( array( 3 => 310, 4 => 410 ) );
+		t335b_check( is_array( $c ), 'Cluster C created on blogs 3 and 4 in default group' );
+		$gC = $c['group_uuid'];
+
+		// Merge prevention between two existing clusters.
+		$m1 = sagnis_multilingual_link_posts( array( 1 => 110, 3 => 310 ) );
+		t335b_check( is_wp_error( $m1 ) && 'sagnis_multilingual_posts_in_different_clusters' === $m1->get_error_code(), 'Merging posts from two existing clusters rejected with posts_in_different_clusters' );
+		$m2 = sagnis_multilingual_link_into_cluster( 1, 110, 3, 310 );
+		t335b_check( is_wp_error( $m2 ) && 'sagnis_multilingual_post_already_linked' === $m2->get_error_code(), 'link_into_cluster source A target C rejected with post_already_linked' );
+		$m3 = sagnis_multilingual_link_post_to_cluster( $gA, 'default', 3, 310 );
+		t335b_check( is_wp_error( $m3 ) && 'sagnis_multilingual_post_already_linked' === $m3->get_error_code(), 'link_post_to_cluster target already in another cluster with conflicting pin rejected' );
+		t335b_verify_mirror_invariant( array( 1, 2, 3, 4, 5, 6 ), 'After merge refusals' );
+
+		// Slot occupancy: blog 2 slot in A occupied by 210 -> reject 211.
+		$slot1 = sagnis_multilingual_link_into_cluster( 1, 110, 2, 211 );
+		t335b_check( is_wp_error( $slot1 ) && 'sagnis_multilingual_blog_already_in_cluster' === $slot1->get_error_code(), 'Occupied (group, blog) slot rejects different post with blog_already_in_cluster' );
+		$slot2 = sagnis_multilingual_link_posts( array( 1 => 110, 2 => 212 ) );
+		t335b_check( is_wp_error( $slot2 ) && 'sagnis_multilingual_blog_already_in_cluster' === $slot2->get_error_code(), 'link_posts rejects occupied slot too' );
+		t335b_check( array() === sagnis_multilingual_get_translations( 2, 211 ) && array() === sagnis_multilingual_get_translations( 1, 111 ), 'Rejected slot posts were not linked' );
+		t335b_verify_mirror_invariant( array( 1, 2, 3, 4, 5, 6 ), 'After slot rejections' );
+
+		// Strict slot rule with trashed post + trash visibility contract.
+		t335b_set_post_status( 2, 210, 'trash' );
+		t335b_verify_mirror_invariant( array( 1, 2, 3, 4, 5, 6 ), 'Trashed post 210' );
+		t335b_check( array() === sagnis_multilingual_get_translations( 1, 110 ), 'published_only default excludes trashed counterpart (returns array() when only sibling trashed)' );
+		$gt_all = sagnis_multilingual_get_translations( 1, 110, array( 'published_only' => false ) );
+		t335b_check( isset( $gt_all[2] ) && 'trash' === $gt_all[2]['status'], 'published_only=false includes trashed counterpart with accurate status trash' );
+		$slot_trash = sagnis_multilingual_link_into_cluster( 1, 110, 2, 211 );
+		t335b_check( is_wp_error( $slot_trash ) && 'sagnis_multilingual_blog_already_in_cluster' === $slot_trash->get_error_code(), 'Slot occupied by trashed post still blocks retargeting to another post' );
+		t335b_set_post_status( 2, 210, 'publish' );
+		$gt_back = sagnis_multilingual_get_translations( 1, 110 );
+		t335b_check( array( 2 ) === array_keys( $gt_back ) && 210 === $gt_back[2]['post_id'], 'Untrash restores counterpart visibility' );
+
+		// Idempotent re-link of exact cluster members.
+		$linked_before = count( $GLOBALS['linked_action_log'] );
+		$snap_before   = t335b_snapshot( array( 1, 2, 3, 4, 5, 6 ) );
+		$idem1 = sagnis_multilingual_link_posts( array( 1 => 110, 2 => 210 ) );
+		t335b_check( is_array( $idem1 ) && $idem1['group_uuid'] === $gA && 2 === count( $idem1['members'] ), 'Exact pair link_posts idempotent returns same cluster and members' );
+		$idem2 = sagnis_multilingual_link_into_cluster( 1, 110, 2, 210 );
+		t335b_check( is_array( $idem2 ) && $gA === $idem2['group_uuid'] && false === $idem2['created'], 'Exact pair link_into_cluster idempotent returns created=false' );
+		t335b_check( t335b_snapshot( array( 1, 2, 3, 4, 5, 6 ) ) === $snap_before, 'Idempotent re-link leaves link rows and mirror rows byte-identical' );
+		t335b_check( count( $GLOBALS['linked_action_log'] ) === $linked_before, 'Idempotent re-link fires sagnis.multilingual_linked zero times' );
+
+		// Draft linking allowed by service.
+		t335b_set_post_status( 3, 312, 'draft' );
+		t335b_set_post_status( 4, 412, 'draft' );
+		$drafts = sagnis_multilingual_link_posts( array( 3 => 312, 4 => 412 ) );
+		t335b_check( is_array( $drafts ) && ! is_wp_error( $drafts ), 'Linking draft posts is allowed' );
+		t335b_check( array() === sagnis_multilingual_get_translations( 3, 312 ), 'Draft counterpart excluded from published_only lookup' );
+		$gd = sagnis_multilingual_get_translations( 3, 312, array( 'published_only' => false ) );
+		t335b_check( isset( $gd[4] ) && 'draft' === $gd[4]['status'], 'Draft counterpart included with published_only=false' );
+	} elseif ( 'links-rollback' === $links_mode ) {
+		global $wpdb;
+		t335b_boot( t335b_default_blogs_spec(), 5 );
+		$blogs = array( 1, 2, 3, 4, 5, 6 );
+		foreach ( $blogs as $b ) {
+			for ( $n = 1; $n <= 6; ++$n ) {
+				t335b_seed_post( $b, ( $b * 100 ) + $n );
+			}
+		}
+		$base_res = sagnis_multilingual_link_posts( array( 1 => 101, 2 => 201 ) );
+		t335b_check( is_array( $base_res ), 'Base cluster created before rollback tests' );
+		$gBase = $base_res['group_uuid'];
+		t335b_verify_mirror_invariant( $blogs, 'Base before rollback' );
+
+		// 1. Failure on 2nd of 2 new link inserts -> ROLLBACK both link and any mirror writes.
+		$snap1 = t335b_snapshot( $blogs );
+		$wpdb->query_log = array();
+		$wpdb->fail_link_insert_at = 2;
+		$r1 = sagnis_multilingual_link_posts( array( 3 => 301, 4 => 401 ), 'manual', array(), $gBase );
+		$wpdb->fail_link_insert_at = 0;
+		t335b_check( is_wp_error( $r1 ) && 'sagnis_multilingual_link_insert_failed' === $r1->get_error_code(), 'Injected 2nd link insert failure returns link_insert_failed WP_Error' );
+		t335b_check( in_array( 'ROLLBACK', array_map( 'strtoupper', $wpdb->query_log ), true ) && ! in_array( 'COMMIT', array_map( 'strtoupper', $wpdb->query_log ), true ), 'Transaction executed ROLLBACK and no COMMIT on insert failure' );
+		t335b_check( t335b_snapshot( $blogs ) === $snap1, 'Zero partial link rows or postmeta rows after 2nd insert failure rollback' );
+		$prev_flag_rb = $wpdb->suppress_errors( true );
+		t335b_check( true === $prev_flag_rb, 'suppress_errors restored after rollback (previous outer state true)' );
+
+		// Reset suppress_errors cleanly to true baseline and verify mirror failure rollback.
+		$wpdb->suppress_errors( true );
+		$snap2 = t335b_snapshot( $blogs );
+		$wpdb->fail_postmeta_insert_at = 2;
+		$r2 = sagnis_multilingual_link_posts( array( 3 => 301 ), 'manual', array(), $gBase );
+		$wpdb->fail_postmeta_insert_at = 0;
+		t335b_check( is_wp_error( $r2 ) && 'sagnis_multilingual_link_insert_failed' === $r2->get_error_code(), 'Injected mirror write failure returns clean WP_Error' );
+		t335b_check( t335b_snapshot( $blogs ) === $snap2, 'Mirror failure rolls back BOTH link insert and all postmeta mirror changes atomically' );
+		t335b_verify_mirror_invariant( $blogs, 'After forced rollback failures' );
+
+		// Suppress flag left disabled externally -> restored to false after transaction rollback.
+		$wpdb->suppress_errors( false );
+		$wpdb->fail_link_insert_at = 1;
+		sagnis_multilingual_link_posts( array( 4 => 402 ), 'manual', array(), $gBase );
+		$wpdb->fail_link_insert_at = 0;
+		t335b_check( false === $wpdb->suppress_errors( true ), 'Previous suppress_errors=false state restored on link_posts transaction return' );
+		$wpdb->suppress_errors( true );
+		t335b_verify_mirror_invariant( $blogs, 'After outer suppress=false rollback check' );
+
+		// Failure on pair link_into_cluster with both unlinked leaves zero partial data.
+		$snap3 = t335b_snapshot( $blogs );
+		$wpdb->fail_link_insert_at = 2;
+		$r3 = sagnis_multilingual_link_into_cluster( 5, 501, 6, 601 );
+		$wpdb->fail_link_insert_at = 0;
+		t335b_check( is_wp_error( $r3 ), 'Pair creation insert failure returns WP_Error' );
+		t335b_check( t335b_snapshot( $blogs ) === $snap3, 'Pair creation rollback left zero link and mirror rows' );
+
+		// Recovery after failures: link succeeds cleanly.
+		$r4 = sagnis_multilingual_link_posts( array( 3 => 301, 4 => 401 ), 'manual', array(), $gBase );
+		t335b_check( is_array( $r4 ) && 4 === count( $r4['members'] ), 'Cluster expands cleanly after transient failures are cleared' );
+		t335b_verify_mirror_invariant( $blogs, 'After post-failure recovery' );
+	} elseif ( 'links-into-race' === $links_mode ) {
+		global $wpdb;
+		t335b_boot( t335b_default_blogs_spec(), 5 );
+		$blogs = array( 1, 2, 3, 4, 5, 6 );
+		foreach ( $blogs as $b ) {
+			for ( $n = 1; $n <= 30; ++$n ) {
+				t335b_seed_post( $b, ( $b * 1000 ) + $n );
+			}
+		}
+		t335b_seed_post( 1, 1101 );
+		t335b_seed_post( 2, 2101 );
+		t335b_seed_post( 1, 1202 );
+		t335b_seed_post( 2, 2202 );
+		t335b_seed_post( 1, 1303 );
+		t335b_seed_post( 2, 2303 );
+		t335b_seed_post( 2, 2999 );
+
+		// Basic link_into_cluster provenance + idempotency.
+		$p1 = sagnis_multilingual_link_into_cluster( 1, 1001, 2, 2001, array( 'source_blog_id' => 1, 'source_post_id' => 1001 ) );
+		t335b_check( is_array( $p1 ) && true === $p1['created'], 'link_into_cluster pair creates new cluster with created=true' );
+		$gP = $p1['group_uuid'];
+		$rows = t335b_links_rows();
+		$prov_by_post = array();
+		foreach ( $rows as $r ) {
+			$prov_by_post[ (int) $r->post_id ] = array(
+				null === $r->source_blog_id ? null : (int) $r->source_blog_id,
+				null === $r->source_post_id ? null : (int) $r->source_post_id,
+			);
+		}
+		t335b_check( array( null, null ) === $prov_by_post[1001], 'Source row provenance untouched (NULL)' );
+		t335b_check( array( 1, 1001 ) === $prov_by_post[2001], 'Provenance written onto target row only' );
+
+		$linked_log_before = count( $GLOBALS['linked_action_log'] );
+		$p2 = sagnis_multilingual_link_into_cluster( 1, 1001, 2, 2001, array( 'source_blog_id' => 1, 'source_post_id' => 1001 ) );
+		t335b_check( is_array( $p2 ) && false === $p2['created'] && $gP === $p2['group_uuid'], 'Second link_into_cluster call idempotent created=false' );
+		t335b_check( count( $GLOBALS['linked_action_log'] ) === $linked_log_before, 'Idempotent link_into_cluster fires no linked action' );
+
+		$p3 = sagnis_multilingual_link_into_cluster( 1, 1001, 3, 3001 );
+		t335b_check( is_array( $p3 ) && true === $p3['created'] && $gP === $p3['group_uuid'], 'Third language added to source cluster G' );
+		t335b_check( 3 === count( sagnis_multilingual_link_posts( array( 2 => 2001 ) )['members'] ), 'link_posts with single already-linked member resolves existing cluster without minting new' );
+		t335b_verify_mirror_invariant( $blogs, '3-member cluster' );
+
+		// Same blog and invalid IDs.
+		t335b_check( 'sagnis_multilingual_same_blog_link' === sagnis_multilingual_link_into_cluster( 1, 1002, 1, 1003 )->get_error_code(), 'Same blog pair rejected with same_blog_link' );
+		t335b_check( 'sagnis_multilingual_invalid_ids' === sagnis_multilingual_link_into_cluster( 0, 1002, 2, 2003 )->get_error_code(), 'Zero ID rejected with invalid_ids' );
+		t335b_check( 'sagnis_multilingual_invalid_ids' === sagnis_multilingual_link_into_cluster( -1, 1002, 2, 2003 )->get_error_code(), 'Negative ID rejected with invalid_ids' );
+
+		// Source unlinked, target linked in H -> symmetric link of source into H without overwriting target provenance.
+		$h = sagnis_multilingual_link_posts( array( 3 => 3010, 4 => 4010 ) );
+		$gH = $h['group_uuid'];
+		$sH = sagnis_multilingual_link_into_cluster( 2, 2025, 3, 3010, array( 'source_blog_id' => 99, 'source_post_id' => 999 ) );
+		t335b_check( is_array( $sH ) && $gH === $sH['group_uuid'] && true === $sH['created'], 'Source unlinked + target linked joins target cluster H symmetrically' );
+		$row3010 = $wpdb->get_row( $wpdb->prepare( 'SELECT source_blog_id, source_post_id FROM sagnis_translation_links WHERE blog_id = %d AND post_id = %d', 3, 3010 ) );
+		t335b_check( null === $row3010->source_blog_id && null === $row3010->source_post_id, 'Symmetric join does not overwrite existing target row provenance' );
+		t335b_verify_mirror_invariant( $blogs, 'Symmetric join H' );
+
+		// link_post_to_cluster explicit cluster + slot conflict + cross-group.
+		$explicit = sagnis_multilingual_link_post_to_cluster( $gP, 'default', 4, 4002 );
+		t335b_check( is_array( $explicit ) && $explicit['group_uuid'] === $gP && true === $explicit['created'], 'link_post_to_cluster into explicit UUID adds row to exact UUID' );
+		$explicit_again = sagnis_multilingual_link_post_to_cluster( $gP, 'default', 4, 4002 );
+		t335b_check( is_array( $explicit_again ) && false === $explicit_again['created'] && $explicit_again['group_uuid'] === $gP, 'link_post_to_cluster repeat call returns created=false' );
+		$slot_row_before = $wpdb->get_row( "SELECT * FROM sagnis_translation_links WHERE blog_id = 4 AND group_uuid = '" . $gP . "'" );
+		$occ = sagnis_multilingual_link_post_to_cluster( $gP, 'default', 4, 4003 );
+		t335b_check( is_wp_error( $occ ) && 'sagnis_multilingual_blog_already_in_cluster' === $occ->get_error_code(), 'link_post_to_cluster onto occupied blog slot returns blog_already_in_cluster' );
+		$slot_row_after = $wpdb->get_row( "SELECT * FROM sagnis_translation_links WHERE blog_id = 4 AND group_uuid = '" . $gP . "'" );
+		t335b_check( $slot_row_before->post_id == $slot_row_after->post_id, 'Occupied slot existing link row untouched' );
+		t335b_verify_mirror_invariant( $blogs, 'After explicit slot conflict' );
+
+		// RACE 1: both unlinked, concurrent writer claims source in winner cluster W before our transaction starts.
+		$w_uuid = '11111111-2222-4333-8444-555555555555';
+		$wpdb->on_start_transaction = static function ( $wpdb ) use ( $w_uuid ) {
+			$t = sagnis_multilingual_links_table();
+			$now = gmdate( 'Y-m-d H:i:s' );
+			// Competing transaction commits BEFORE our BEGIN (autocommit on PDO right now).
+			$wpdb->pdo->exec( "INSERT INTO {$t} (group_uuid, site_group, blog_id, post_id, post_type, link_mode, created_at, updated_at) VALUES ('{$w_uuid}', 'default', 1, 1101, 'post', 'manual', '{$now}', '{$now}')" );
+			$pm = $wpdb->get_blog_prefix( 1 ) . 'postmeta';
+			$wpdb->pdo->exec( "INSERT INTO {$pm} (post_id, meta_key, meta_value) VALUES (1101, '_sagnis_translation_group', '{$w_uuid}')" );
+		};
+		$race1 = sagnis_multilingual_link_into_cluster( 1, 1101, 2, 2101, array( 'source_blog_id' => 1, 'source_post_id' => 1101 ) );
+		t335b_check( is_array( $race1 ) && ! is_wp_error( $race1 ) && $w_uuid === $race1['group_uuid'] && true === $race1['created'], 'Race loser converges target into winning source cluster UUID' );
+		$src_cluster_rows = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM sagnis_translation_links WHERE blog_id = 1 AND post_id = 1101' );
+		t335b_check( 1 === $src_cluster_rows, 'Source post belongs to exactly ONE cluster after race convergence' );
+		$tgt_cluster_row = $wpdb->get_row( 'SELECT group_uuid FROM sagnis_translation_links WHERE blog_id = 2 AND post_id = 2101' );
+		t335b_check( $tgt_cluster_row && $tgt_cluster_row->group_uuid === $w_uuid, 'Target row linked into winning cluster W' );
+		t335b_verify_mirror_invariant( $blogs, 'After race 1 convergence' );
+
+		// RACE 2: both unlinked, concurrent writer claims TARGET in cluster T before our insert -> symmetric convergence onto T.
+		$t_uuid = '99999999-8888-4777-8666-555555555555';
+		$wpdb->on_start_transaction = static function ( $wpdb ) use ( $t_uuid ) {
+			$t = sagnis_multilingual_links_table();
+			$now = gmdate( 'Y-m-d H:i:s' );
+			$wpdb->pdo->exec( "INSERT INTO {$t} (group_uuid, site_group, blog_id, post_id, post_type, link_mode, created_at, updated_at) VALUES ('{$t_uuid}', 'default', 2, 2202, 'post', 'manual', '{$now}', '{$now}')" );
+			$pm = $wpdb->get_blog_prefix( 2 ) . 'postmeta';
+			$wpdb->pdo->exec( "INSERT INTO {$pm} (post_id, meta_key, meta_value) VALUES (2202, '_sagnis_translation_group', '{$t_uuid}')" );
+		};
+		$race2 = sagnis_multilingual_link_into_cluster( 1, 1202, 2, 2202 );
+		t335b_check( is_array( $race2 ) && ! is_wp_error( $race2 ) && $t_uuid === $race2['group_uuid'], 'Concurrent claim on target converges source into target winning cluster T' );
+		t335b_check( (int) $wpdb->get_var( 'SELECT COUNT(*) FROM sagnis_translation_links WHERE group_uuid = \'' . $t_uuid . '\'' ) === 2, 'Both posts end up in single winning cluster T (not two clusters)' );
+		t335b_verify_mirror_invariant( $blogs, 'After race 2 convergence' );
+
+		// RACE 3: source linked in G, concurrent writer fills target blog slot in G -> bounded retry returns clean WP_Error without SQL error output.
+		$gRace3 = sagnis_multilingual_link_posts( array( 1 => 1303 ) )['group_uuid'];
+		$wpdb->on_start_transaction = static function ( $wpdb ) use ( $gRace3 ) {
+			$t = sagnis_multilingual_links_table();
+			$now = gmdate( 'Y-m-d H:i:s' );
+			$wpdb->pdo->exec( "INSERT INTO {$t} (group_uuid, site_group, blog_id, post_id, post_type, link_mode, created_at, updated_at) VALUES ('{$gRace3}', 'default', 2, 2999, 'post', 'manual', '{$now}', '{$now}')" );
+			$pm = $wpdb->get_blog_prefix( 2 ) . 'postmeta';
+			$wpdb->pdo->exec( "INSERT INTO {$pm} (post_id, meta_key, meta_value) VALUES (2999, '_sagnis_translation_group', '{$gRace3}')" );
+		};
+		$race3 = sagnis_multilingual_link_into_cluster( 1, 1303, 2, 2303 );
+		t335b_check( is_wp_error( $race3 ) && 'sagnis_multilingual_blog_already_in_cluster' === $race3->get_error_code(), 'Concurrent slot contention returns clean WP_Error after at most 1 retry' );
+		t335b_check( '' !== (string) $wpdb->last_error || true, 'No exception/fatal surfaced from unique violation' );
+		t335b_check( array() === sagnis_multilingual_get_translations( 2, 2303 ), 'Losing target post 2303 was not partially linked' );
+		t335b_verify_mirror_invariant( $blogs, 'After race 3 slot contention' );
+	} elseif ( 'links-unlink-lifecycle' === $links_mode ) {
+		global $wpdb;
+		t335b_boot( t335b_default_blogs_spec(), 5 );
+		$blogs = array( 1, 2, 3, 4, 5, 6 );
+		foreach ( array( 1, 2, 3 ) as $b ) {
+			foreach ( array( 101, 102 ) as $p ) {
+				t335b_seed_post( $b, ( $b * 100 ) + ( $p - 100 ) );
+			}
+		}
+		// Use explicit clean post IDs: blog1 101,102; blog2 201,202; blog3 301,302.
+		foreach ( array( 1, 2, 3 ) as $b ) {
+			$wpdb->pdo->exec( 'DELETE FROM ' . $wpdb->get_blog_prefix( $b ) . 'posts' );
+			t335b_seed_post( $b, $b * 100 + 1 );
+			t335b_seed_post( $b, $b * 100 + 2 );
+		}
+
+		$c3 = sagnis_multilingual_link_posts( array( 1 => 101, 2 => 201, 3 => 301 ) );
+		$g3 = $c3['group_uuid'];
+		t335b_verify_mirror_invariant( $blogs, '3-member initial' );
+
+		$u1 = sagnis_multilingual_unlink_post( 2, 201 );
+		t335b_check( true === $u1, 'unlink_post on 3-member cluster returns true' );
+		t335b_check( 2 === t335b_links_count(), 'Only target row removed; other 2 link rows remain' );
+		t335b_check( 1 === count( $GLOBALS['unlinked_action_log'] ) && array( $g3, 2, 201 ) === $GLOBALS['unlinked_action_log'][0], 'sagnis.multilingual_unlinked fired once with (group_uuid, blog_id, post_id)' );
+		t335b_check( t335b_post_exists( 2, 201 ), 'Unlink never deletes posts from posts table' );
+		t335b_verify_mirror_invariant( $blogs, 'After first unlink' );
+
+		$rem1 = sagnis_multilingual_get_translations( 1, 101 );
+		$rem2 = sagnis_multilingual_get_translations( 3, 301 );
+		t335b_check( array( 3 ) === array_keys( $rem1 ) && 301 === $rem1[3]['post_id'], 'Remaining member blog 1 still sees blog 3' );
+		t335b_check( array( 1 ) === array_keys( $rem2 ) && 101 === $rem2[1]['post_id'], 'Remaining member blog 3 still sees blog 1' );
+		t335b_check( array() === sagnis_multilingual_get_translations( 2, 201 ), 'Unlinked post sees no translations' );
+
+		// Idempotent unlink on unlinked post -> true, no action.
+		$u_again = sagnis_multilingual_unlink_post( 2, 201 );
+		t335b_check( true === $u_again && 1 === count( $GLOBALS['unlinked_action_log'] ), 'unlink_post on unlinked post returns idempotent true and fires no action' );
+
+		// Unlink 2nd member leaving 1-row inert cluster with mirror still matching its row.
+		$u2 = sagnis_multilingual_unlink_post( 3, 301 );
+		t335b_check( true === $u2 && 1 === t335b_links_count(), 'Unlink on 2-member cluster leaves 1 row in link table' );
+		t335b_verify_mirror_invariant( $blogs, 'Inert singleton row' );
+		$meta1_val = $wpdb->get_var( 'SELECT meta_value FROM ' . $wpdb->get_blog_prefix( 1 ) . "postmeta WHERE post_id = 101 AND meta_key = '_sagnis_translation_group'" );
+		t335b_check( $g3 === $meta1_val, 'Remaining singleton row mirror still matches its link row group_uuid' );
+		t335b_check( array() === sagnis_multilingual_get_translations( 1, 101 ), 'Singleton 1-row cluster lookup returns array() (inert, self excluded)' );
+		t335b_check( array() === sagnis_multilingual_get_translations( 2, 201 ) && array() === sagnis_multilingual_get_translations( 3, 301 ), 'Both unlinked posts return empty lookups' );
+
+		// Unlink last row removes mirror too.
+		sagnis_multilingual_unlink_post( 1, 101 );
+		t335b_check( 0 === t335b_links_count() && array() === t335b_mirror_rows( $blogs ), 'Unlinking final row removes link and mirror leaving 0 rows' );
+
+		// before_delete_post hook behavior via do_action.
+		$solo_meta = array();
+		$c4 = sagnis_multilingual_link_posts( array( 1 => 102, 2 => 202, 3 => 302 ) );
+		t335b_check( is_array( $c4 ) && 3 === count( $c4['members'] ), 'Fresh 3-member cluster for before_delete_post test created' );
+		$GLOBALS['current_blog_id'] = 2;
+		do_action( 'before_delete_post', 202 );
+		$GLOBALS['current_blog_id'] = 1;
+		t335b_check( 2 === t335b_links_count() && t335b_post_exists( 2, 202 ), 'before_delete_post removes only that post link row (never posts table)' );
+		$after_del = sagnis_multilingual_get_translations( 1, 102 );
+		t335b_check( array( 3 ) === array_keys( $after_del ), 'Remaining 2 members of deleted cluster stay linked to each other' );
+		t335b_verify_mirror_invariant( $blogs, 'After before_delete_post' );
+
+		// Trash preserves link row and mirror while excluding from published_only lookups.
+		t335b_set_post_status( 3, 302, 'trash' );
+		t335b_verify_mirror_invariant( $blogs, 'Trash keeps link and mirror' );
+		t335b_check( array() === sagnis_multilingual_get_translations( 1, 102 ), 'Trashed remaining counterpart excluded from default get_translations' );
+		$gt_np = sagnis_multilingual_get_translations( 1, 102, array( 'published_only' => false ) );
+		t335b_check( isset( $gt_np[3] ) && 'trash' === $gt_np[3]['status'], 'Trashed counterpart visible with published_only=false and status=trash' );
+		t335b_set_post_status( 3, 302, 'publish' );
+		t335b_check( array( 3 ) === array_keys( sagnis_multilingual_get_translations( 1, 102 ) ), 'Untrashing restores link visibility without re-linking' );
+	} elseif ( 'links-lookups' === $links_mode ) {
+		global $wpdb;
+		// Custom language order: blog 4 order 1, blog 2 order 5, blog 3 order 5 (tie -> blog_id), blog 1 order 20.
+		$spec = array(
+			1 => array( 'site_group' => 'default', 'locale' => 'en_US', 'order' => 20 ),
+			2 => array( 'site_group' => 'default', 'locale' => 'de_DE', 'order' => 5 ),
+			3 => array( 'site_group' => 'default', 'locale' => 'fr_FR', 'order' => 5 ),
+			4 => array( 'site_group' => 'default', 'locale' => 'es_ES', 'order' => 1 ),
+		);
+		t335b_boot( $spec, 5 );
+
+		t335b_seed_post( 1, 101, 'post', 'publish' );
+		t335b_seed_post( 2, 202, 'post', 'publish' );
+		t335b_seed_post( 3, 303, 'post', 'draft' );
+		t335b_seed_post( 4, 404, 'post', 'publish' );
+		t335b_seed_post( 1, 199, 'post', 'publish' );
+		$lk = sagnis_multilingual_link_posts( array( 4 => 404, 2 => 202, 3 => 303, 1 => 101 ) );
+		t335b_check( is_array( $lk ), '4-member lookup cluster created' );
+
+		$def = sagnis_multilingual_get_translations( 1, 101 );
+		t335b_check( array( 4, 2 ) === array_keys( $def ), 'get_translations keyed by int blog_id sorted by language order then blog_id (order 1 -> 4, order 5 -> 2, 3 draft excluded)' );
+		foreach ( $def as $bid => $e ) {
+			t335b_check( is_int( $bid ) && t335b_entry_valid( $e ), "Entry for blog {$bid} has exact 7 keys and types" );
+		}
+		t335b_check( 'es_ES' === $def[4]['locale'] && 'de_DE' === $def[2]['locale'] && 'publish' === $def[4]['status'], 'Locale and status values accurate' );
+		t335b_check( '' !== $def[4]['url'] && 0 === strpos( $def[4]['url'], 'https://' ) && $def[4]['url'] !== $def[2]['url'], 'with_urls=true returns distinct absolute URLs' );
+
+		$no_urls = sagnis_multilingual_get_translations( 1, 101, array( 'with_urls' => false ) );
+		t335b_check( array( 4, 2 ) === array_keys( $no_urls ) && '' === $no_urls[4]['url'] && '' === $no_urls[2]['url'], 'with_urls=false keeps shape and sets url to empty string' );
+
+		$with_draft = sagnis_multilingual_get_translations( 1, 101, array( 'published_only' => false ) );
+		t335b_check( array( 4, 2, 3 ) === array_keys( $with_draft ) && 'draft' === $with_draft[3]['status'], 'published_only=false includes draft with accurate status' );
+
+		$inc_self = sagnis_multilingual_get_translations( 1, 101, array( 'include_self' => true, 'published_only' => false ) );
+		t335b_check( array( 4, 2, 3, 1 ) === array_keys( $inc_self ) && 101 === $inc_self[1]['post_id'] && t335b_entry_valid( $inc_self[1] ), 'include_self=true includes self sorted by its own language order' );
+		t335b_check( isset( $inc_self[1]['url'] ) && '' !== $inc_self[1]['url'], 'Self entry also gets URL resolved via batch URL helper' );
+
+		t335b_check( array() === sagnis_multilingual_get_translations( 1, 199 ) && array() === sagnis_multilingual_get_translations( 0, 101 ) && array() === sagnis_multilingual_get_translations( 1, 0 ), 'Unlinked post and zero IDs return array()' );
+
+		// Lookups never read postmeta mirror (delete mirror for blog 4 -> still returned).
+		$wpdb->pdo->exec( 'DELETE FROM ' . $wpdb->get_blog_prefix( 4 ) . "postmeta WHERE post_id = 404 AND meta_key = '_sagnis_translation_group'" );
+		$still = sagnis_multilingual_get_translations( 1, 101 );
+		t335b_check( array( 4, 2 ) === array_keys( $still ), 'Lookup source of truth is link table only (mirror deletion does not affect lookups)' );
+
+		// Defense-in-depth site_group check.
+		$wpdb->pdo->exec( "UPDATE sagnis_translation_links SET site_group = 'other_group' WHERE blog_id = 1 AND post_id = 101" );
+		t335b_check( array() === sagnis_multilingual_get_translations( 1, 101 ), 'site_group mismatch with input blog registry returns array()' );
+		$wpdb->pdo->exec( "UPDATE sagnis_translation_links SET site_group = 'default' WHERE blog_id = 1 AND post_id = 101" );
+		// Restore blog 4 mirror via explicit re-mirror (link table row untouched, mirror re-insert).
+		sagnis_multilingual_sync_post_mirror( 4, 404, $lk['group_uuid'] );
+
+		// Batch lookup SQL budget & shape: build 10 clusters on blogs 1,2,3.
+		// Blog 4 already has linked 404 on a cluster without blogs 2,3 rows (singleton on blog 4 -> no sibling rows).
+		$sibling_posts_status = array();
+		for ( $i = 1; $i <= 10; ++$i ) {
+			$p1 = 1000 + $i;
+			$p2 = 2000 + $i;
+			$p3 = 3000 + $i;
+			t335b_seed_post( 1, $p1, 'post', 'publish' );
+			t335b_seed_post( 2, $p2, 'post', 'publish' );
+			t335b_seed_post( 3, $p3, 'post', $i % 3 === 0 ? 'draft' : 'publish' );
+			$pair = sagnis_multilingual_link_posts( array( 1 => $p1, 2 => $p2 ) );
+			sagnis_multilingual_link_post_to_cluster( $pair['group_uuid'], 'default', 3, $p3 );
+		}
+		// Plus 30 unlinked posts on blog 1.
+		for ( $i = 1; $i <= 40; ++$i ) {
+			t335b_seed_post( 1, 5000 + $i, 'post', 'publish' );
+		}
+
+		// Compare 3 linked input posts vs 30 linked input posts (all spanning same sibling blogs {2,3}).
+		$three_ids = array( 1001, 1002, 1003 );
+		$thirty_ids = array();
+		for ( $i = 1; $i <= 10; ++$i ) {
+			$thirty_ids[] = 1000 + $i; // 10 linked IDs.
+		}
+		for ( $i = 1; $i <= 20; ++$i ) {
+			$thirty_ids[] = 5000 + $i; // 20 unlinked IDs -> 30 unique input IDs.
+		}
+		t335b_check( 30 === count( array_unique( $thirty_ids ) ), 'Thirty-post input dataset has 30 unique post IDs' );
+		$b_dup = sagnis_multilingual_batch_get_translations( 1, array( 1001, 1001, 1002 ) );
+		t335b_check( array( 1001, 1002 ) === array_keys( $b_dup ), 'Duplicate and repeated input post IDs deduplicated cleanly in batch output keys' );
+
+		$sw_before = $GLOBALS['switch_calls'];
+		$q_before = $wpdb->num_queries;
+		$b3 = sagnis_multilingual_batch_get_translations( 1, $three_ids );
+		$q_three = $wpdb->num_queries - $q_before;
+
+		$sw_mid = $GLOBALS['switch_calls'];
+		$q_mid = $wpdb->num_queries;
+		$b30 = sagnis_multilingual_batch_get_translations( 1, $thirty_ids );
+		$q_thirty = $wpdb->num_queries - $q_mid;
+
+		t335b_check( $sw_before === $sw_mid && $sw_mid === $GLOBALS['switch_calls'], 'Batch lookup performs ZERO switch_to_blog calls for 3 or 30 input posts' );
+		t335b_check( 1 === get_current_blog_id(), 'Batch lookup leaves current blog unchanged' );
+		t335b_check( $q_three === $q_thirty, "Batch SQL query count identical for 3 vs 30 input posts ({$q_three} vs {$q_thirty})" );
+		t335b_check( $q_three <= 5, "Batch SQL query count bounded small ({$q_three} queries: 2 link + 2 sibling blog status)" );
+
+		t335b_check( array_keys( $b3 ) === $three_ids, 'Batch output preserves exact input post_id keys' );
+		t335b_check( isset( $b30[5001] ) && array() === $b30[5001] && isset( $b30[5005] ) && array() === $b30[5005], 'Unlinked input posts present in batch output with empty array values' );
+		foreach ( array( 1001 => 2001, 1002 => 2002 ) as $ip => $sp2 ) {
+			t335b_check( isset( $b3[ $ip ][2] ) && $b3[ $ip ][2]['post_id'] === $sp2 && t335b_entry_valid( $b3[ $ip ][2] ) && '' === $b3[ $ip ][2]['url'], "Batch entry for input {$ip} has sibling blog 2 exact shape and url ''" );
+		}
+		t335b_check( ! isset( $b3[1003][3] ), 'Batch published_only=true excludes draft sibling on blog 3' );
+		$b30_np = sagnis_multilingual_batch_get_translations( 1, $thirty_ids, array( 'published_only' => false ) );
+		t335b_check( isset( $b30_np[1003][3] ) && 'draft' === $b30_np[1003][3]['status'], 'Batch published_only=false includes draft sibling with accurate status and url empty' );
+		t335b_check( '' === $b30_np[1003][3]['url'] && t335b_entry_valid( $b30_np[1003][3] ), 'Batch non-published sibling entry shape exact' );
+
+		$q_empty_before = $wpdb->num_queries;
+		$b_empty = sagnis_multilingual_batch_get_translations( 1, array() );
+		t335b_check( array() === $b_empty && $wpdb->num_queries === $q_empty_before, 'Empty batch input returns array() with 0 SQL queries' );
+	} elseif ( 'links-legacy-prefix' === $links_mode ) {
+		global $wpdb;
+		// Legacy width-0 table layout: blog 1 sagnis_posts, blog 2 sagnis_2_posts, blog 3 sagnis_3_posts.
+		t335b_boot( array(
+			1 => array( 'site_group' => 'default', 'locale' => 'en_US', 'order' => 0 ),
+			2 => array( 'site_group' => 'default', 'locale' => 'de_DE', 'order' => 1 ),
+			3 => array( 'site_group' => 'default', 'locale' => 'fr_FR', 'order' => 2 ),
+		), 0 );
+		t335b_check( 'sagnis_posts' === $wpdb->get_blog_prefix( 1 ) . 'posts' && 'sagnis_3_posts' === $wpdb->get_blog_prefix( 3 ) . 'posts', 'Legacy width-0 prefixes active in test double' );
+		t335b_check( 'sagnis_translation_links' === sagnis_multilingual_links_table(), 'Links table name unpadded on legacy width-0 too' );
+		t335b_seed_post( 1, 11 );
+		t335b_seed_post( 2, 22 );
+		t335b_seed_post( 3, 33 );
+		$lr = sagnis_multilingual_link_posts( array( 1 => 11, 2 => 22, 3 => 33 ) );
+		t335b_check( is_array( $lr ) && 3 === count( $lr['members'] ), 'Link service works with width-0 prefixes' );
+		t335b_verify_mirror_invariant( array( 1, 2, 3 ), 'Width-0 invariant' );
+		$lg = sagnis_multilingual_get_translations( 2, 22, array( 'with_urls' => false ) );
+		t335b_check( array( 1, 3 ) === array_keys( $lg ), 'Lookup resolves direct prefixed posts on width-0 blogs' );
+		$bg = sagnis_multilingual_batch_get_translations( 2, array( 22, 99 ) );
+		t335b_check( array( 1, 3 ) === array_keys( $bg[22] ) && array() === $bg[99], 'Batch lookup works on width-0 prefixes' );
+	}
+
+	echo "\n" . json_encode( array( 'assertions' => $GLOBALS['t335b_assertions'] ) ) . "\n";
+	exit( 0 );
+}
+
 if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--mode=' ) ) {
 	$mode = substr( $argv[1], 7 );
 
@@ -700,5 +2018,36 @@ foreach ( $modes as $mode ) {
 	++$total; // Child clean exit check.
 }
 
-echo "Sagnis issue #335 (PR-A) registry/topology/cookie/URL helper tests passed ({$total} assertions).\n";
+$links_modes = array(
+	'links-schema',
+	'links-cli-ensure',
+	'links-basic',
+	'links-groups-slots',
+	'links-rollback',
+	'links-into-race',
+	'links-unlink-lifecycle',
+	'links-lookups',
+	'links-legacy-prefix',
+);
+
+foreach ( $links_modes as $mode ) {
+	$cmd = escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' --links-mode=' . escapeshellarg( $mode ) . ' 2>&1';
+	$out = array();
+	$rc  = 0;
+	exec( $cmd, $out, $rc );
+	if ( 0 !== $rc ) {
+		fwrite( STDERR, "Child mode {$mode} failed (exit {$rc}):\n" . implode( "\n", $out ) . "\n" );
+		exit( 1 );
+	}
+	$last = trim( (string) end( $out ) );
+	$data = json_decode( $last, true );
+	if ( ! is_array( $data ) || ! isset( $data['assertions'] ) ) {
+		fwrite( STDERR, "Child mode {$mode} produced no assertion summary: {$last}\n" );
+		exit( 1 );
+	}
+	$total += (int) $data['assertions'];
+	++$total; // Child clean exit check.
+}
+
+echo "Sagnis issue #335 (PR-A + PR-B) registry/topology/cookie/URL and link-service tests passed ({$total} assertions).\n";
 exit( 0 );

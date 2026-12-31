@@ -10,7 +10,8 @@
  * - Subdomain cookie SSO domain computation/preparation and legacy host-only cookie cleanup.
  * - Core `allowed_redirect_hosts` integration for active language domains.
  *
- * Link table/CRUD (#335-B) and site provisioning/group CRUD (#335-C) are intentionally not here.
+ * Link table/CRUD (#335-B) lives in sibling `multilingual-links.php` (required below).
+ * Site provisioning/group CRUD (#335-C) is intentionally not in this module.
  * Including this file performs hook registration only — zero SQL or option queries at load time.
  *
  * @package Sagnis
@@ -19,6 +20,8 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+
+require_once __DIR__ . '/multilingual-links.php';
 
 /**
  * Normalizes a WordPress locale to its canonical registry identifier and checks allowlist.
