@@ -276,10 +276,10 @@ __test_assert( false === $plugin_pkg, 'Plugin package downloads remain enabled.'
 $theme_pkg = sagnis_block_upstream_core_packages( false, 'https://downloads.wordpress.org/theme/twentynineteen.3.0.zip', null, array() );
 __test_assert( false === $theme_pkg, 'Theme package downloads remain enabled.' );
 
-__test_assert( false === sagnis_disable_core_auto_update( true ), 'Core auto-update filter returns false.' );
-__test_assert( 'disabled' === sagnis_default_disabled_auto_update_option( 'enabled' ), 'Default core auto-update option value is disabled.' );
+__test_assert( false === sagnis_core_update_disable_auto_update( true ), 'Core auto-update filter returns false.' );
+__test_assert( 'disabled' === sagnis_core_update_default_disabled_auto_update_option( 'enabled' ), 'Default core auto-update option value is disabled.' );
 
-sagnis_disable_auto_updates_by_default_on_install();
+sagnis_core_update_disable_auto_updates_on_install();
 __test_assert( 'disabled' === $GLOBALS['site_options']['auto_update_core_minor'], 'New installs store auto_update_core_minor as disabled.' );
 __test_assert( 'disabled' === $GLOBALS['site_options']['auto_update_core_major'], 'New installs store auto_update_core_major as disabled.' );
 __test_assert( array() === $GLOBALS['site_options']['auto_update_plugins'] && array() === $GLOBALS['site_options']['auto_update_themes'], 'New installs start with empty plugin/theme auto-update opt-in lists.' );
