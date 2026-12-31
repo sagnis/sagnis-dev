@@ -179,6 +179,19 @@ function sagnis_minimize_theme_update_body( $body ) {
 }
 
 /**
+ * Extracts lowercase host and raw path parts from a URL (false-safe on parse failure).
+ *
+ * @param mixed $url URL to parse.
+ * @return array{0:string,1:string} [ host, path ]
+ */
+function sagnis_calls_home_url_host_path( $url ) {
+	$parts = wp_parse_url( (string) $url );
+	$host  = strtolower( isset( $parts['host'] ) ? (string) $parts['host'] : '' );
+	$path  = isset( $parts['path'] ) ? (string) $parts['path'] : '';
+	return array( $host, $path );
+}
+
+/**
  * Sanitizes HTTP args for WordPress.org requests at priority 20 (after identity.php at 10).
  *
  * - Replaces User-Agent (including 'Sagnis/x; WordPress/y; home_url' from identity.php and
@@ -195,9 +208,7 @@ function sagnis_filter_wporg_http_request_args( $parsed_args, $url ) {
 		return $parsed_args;
 	}
 
-	$parts = wp_parse_url( (string) $url );
-	$host  = strtolower( isset( $parts['host'] ) ? (string) $parts['host'] : '' );
-	$path  = isset( $parts['path'] ) ? (string) $parts['path'] : '';
+	list( $host, $path ) = sagnis_calls_home_url_host_path( $url );
 
 	if ( ! sagnis_calls_home_is_wporg_host( $host ) ) {
 		return $parsed_args;
@@ -301,9 +312,7 @@ function sagnis_block_unnecessary_wporg_http_requests( $pre, $parsed_args, $url 
 		return $pre;
 	}
 
-	$parts = wp_parse_url( $url );
-	$host  = strtolower( isset( $parts['host'] ) ? (string) $parts['host'] : '' );
-	$path  = isset( $parts['path'] ) ? (string) $parts['path'] : '';
+	list( $host, $path ) = sagnis_calls_home_url_host_path( $url );
 
 	if ( ! sagnis_calls_home_is_wporg_host( $host ) ) {
 		return $pre;
@@ -509,9 +518,7 @@ function sagnis_normalize_update_check_response( $response, $parsed_args = array
 		return $response;
 	}
 
-	$parts = wp_parse_url( $url );
-	$host  = strtolower( isset( $parts['host'] ) ? (string) $parts['host'] : '' );
-	$path  = isset( $parts['path'] ) ? (string) $parts['path'] : '';
+	list( $host, $path ) = sagnis_calls_home_url_host_path( $url );
 
 	if ( 'api.wordpress.org' !== $host ) {
 		return $response;
@@ -552,12 +559,7 @@ function sagnis_normalize_update_check_response( $response, $parsed_args = array
  * @return mixed
  */
 function sagnis_sanitize_plugins_update_transient( $value ) {
-	if ( is_object( $value ) && ( property_exists( $value, 'response' ) || property_exists( $value, 'no_update' ) ) ) {
-		$value->response     = is_array( $value->response ?? null ) ? $value->response : array();
-		$value->no_update    = is_array( $value->no_update ?? null ) ? $value->no_update : array();
-		$value->translations = is_array( $value->translations ?? null ) ? $value->translations : array();
-	}
-	return $value;
+	return sagnis_calls_home_sanitize_update_transient( $value );
 }
 
 /**
@@ -567,6 +569,16 @@ function sagnis_sanitize_plugins_update_transient( $value ) {
  * @return mixed
  */
 function sagnis_sanitize_themes_update_transient( $value ) {
+	return sagnis_calls_home_sanitize_update_transient( $value );
+}
+
+/**
+ * Shared array-coercion body for preemptive update transient filters.
+ *
+ * @param mixed $value Preemptive site transient value.
+ * @return mixed
+ */
+function sagnis_calls_home_sanitize_update_transient( $value ) {
 	if ( is_object( $value ) && ( property_exists( $value, 'response' ) || property_exists( $value, 'no_update' ) ) ) {
 		$value->response     = is_array( $value->response ?? null ) ? $value->response : array();
 		$value->no_update    = is_array( $value->no_update ?? null ) ? $value->no_update : array();

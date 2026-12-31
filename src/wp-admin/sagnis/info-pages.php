@@ -32,16 +32,21 @@ function sagnis_should_replace_about_contribute_body() {
 /**
  * Shared About-nav tabs markup matching Sagnis labels.
  *
- * @param string $active_tab One of about, credits, freedoms, privacy, contribute.
+ * @param string $active_tab         One of about, credits, freedoms, privacy, contribute.
+ * @param bool   $include_contribute Whether to include the Get Involved tab.
+ * @param bool   $short_about_label  Whether to label the About tab "About" instead of "About Sagnis".
  */
-function sagnis_info_page_tabs( $active_tab ) {
+function sagnis_info_page_tabs( $active_tab, $include_contribute = true, $short_about_label = false ) {
 	$tabs = array(
-		'about'      => array( admin_url( 'about.php' ), __( 'About Sagnis' ) ),
+		'about'      => array( admin_url( 'about.php' ), $short_about_label ? __( 'About' ) : __( 'About Sagnis' ) ),
 		'credits'    => array( admin_url( 'credits.php' ), __( 'Credits' ) ),
 		'freedoms'   => array( admin_url( 'freedoms.php' ), __( 'Freedoms' ) ),
 		'privacy'    => array( admin_url( 'privacy.php' ), __( 'Privacy' ) ),
 		'contribute' => array( admin_url( 'contribute.php' ), __( 'Get Involved' ) ),
 	);
+	if ( ! $include_contribute ) {
+		unset( $tabs['contribute'] );
+	}
 	?>
 	<nav class="about__header-navigation nav-tab-wrapper wp-clearfix" aria-label="<?php esc_attr_e( 'Secondary menu' ); ?>">
 		<?php foreach ( $tabs as $key => $tab ) : ?>

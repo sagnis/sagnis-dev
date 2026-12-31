@@ -32,15 +32,6 @@ function sagnis_avatar_default_is_remote_url( $default ) {
 }
 
 /**
- * Returns the local neutral avatar URL.
- *
- * @return string
- */
-function sagnis_local_avatar_url() {
-	return sagnis_asset_url( 'avatar-mystery.svg' );
-}
-
-/**
  * Forces the privacy-preserving default when Gravatar is disabled.
  *
  * @param mixed $value Existing option value.
@@ -102,7 +93,7 @@ function sagnis_filter_avatar_data( $args, $id_or_email ) {
 		return $args;
 	}
 
-	$args['url']          = sagnis_local_avatar_url();
+	$args['url']          = sagnis_asset_url( 'avatar-mystery.svg' );
 	$args['found_avatar'] = false;
 
 	return $args;

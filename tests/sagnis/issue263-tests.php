@@ -155,37 +155,37 @@ function reset_t263( $multisite = true ) {
 // 1. Default-enabled network activation: marker, hiding, schedule, cleanup.
 reset_t263();
 do_action( 'activated_plugin', 'demo/demo.php', true );
-$s = sagnis_plugin_activation_policy_status();
+$s = sagnis_plugin_activation_policy_cached_state();
 $check( isset( $s['demo/demo.php']['token'] ) && 1 === count( $GLOBALS['t263_scheduled'] ), '1a. Default network activation creates marker and schedules cleanup' );
 $check( ! in_array( 'demo/demo.php', get_option( 'active_plugins' ), true ) && in_array( 'keep/keep.php', get_option( 'active_plugins' ), true ), '1b. Default policy hides stale plugin from active_plugins on site 1' );
 $tok1 = $s['demo/demo.php']['token'];
 sagnis_plugin_activation_policy_cleanup( 'demo/demo.php', $tok1 );
 sagnis_plugin_activation_policy_cleanup( 'demo/demo.php', $tok1 );
-$check( ! in_array( 'demo/demo.php', $GLOBALS['t263_blog_options'][1]['active_plugins'], true ) && ! in_array( 'demo/demo.php', $GLOBALS['t263_blog_options'][2]['active_plugins'], true ) && array() === sagnis_plugin_activation_policy_status(), '1c. Default cleanup removes plugin from every site and clears state' );
+$check( ! in_array( 'demo/demo.php', $GLOBALS['t263_blog_options'][1]['active_plugins'], true ) && ! in_array( 'demo/demo.php', $GLOBALS['t263_blog_options'][2]['active_plugins'], true ) && array() === sagnis_plugin_activation_policy_cached_state(), '1c. Default cleanup removes plugin from every site and clears state' );
 
 // 2. Filter false before network activation: no marker, no schedule, visible.
 reset_t263();
 $GLOBALS['t263_filter_mode'] = 'false_for_demo';
 do_action( 'activated_plugin', 'demo/demo.php', true );
-$check( array() === sagnis_plugin_activation_policy_status() && 0 === count( $GLOBALS['t263_scheduled'] ), '2a. Opt-out prevents marker and cleanup scheduling' );
+$check( array() === sagnis_plugin_activation_policy_cached_state() && 0 === count( $GLOBALS['t263_scheduled'] ), '2a. Opt-out prevents marker and cleanup scheduling' );
 $check( in_array( 'demo/demo.php', get_option( 'active_plugins' ), true ), '2b. Opt-out keeps site-level activation visible in active_plugins' );
 $check( isset( $GLOBALS['t263_last_filter_args'] ) && true === $GLOBALS['t263_last_filter_args'][0] && 'demo/demo.php' === $GLOBALS['t263_last_filter_args'][1] && true === $GLOBALS['t263_last_filter_args'][2], '2c. Filter receives (true default, normalized plugin basename, network_wide true)' );
 // Filter args with relative path input also normalize to basename:
 reset_t263();
 $GLOBALS['t263_filter_mode'] = 'false_for_demo';
 do_action( 'activated_plugin', WP_PLUGIN_DIR . '/demo/demo.php', true );
-$check( 'demo/demo.php' === $GLOBALS['t263_last_filter_args'][1] && array() === sagnis_plugin_activation_policy_status(), '2d. Plugin basename is normalized before passing to filter' );
+$check( 'demo/demo.php' === $GLOBALS['t263_last_filter_args'][1] && array() === sagnis_plugin_activation_policy_cached_state(), '2d. Plugin basename is normalized before passing to filter' );
 
 // 3. Mid-flight disablement: marker exists, then filter returns false.
 reset_t263();
 do_action( 'activated_plugin', 'demo/demo.php', true );
-$s = sagnis_plugin_activation_policy_status();
+$s = sagnis_plugin_activation_policy_cached_state();
 $old_token = $s['demo/demo.php']['token'];
 // Seed a policy lock to verify orphaned lock cleanup when no jobs remain.
 $GLOBALS['t263_site_options'][ SAGNIS_PLUGIN_ACTIVATION_POLICY_LOCK ] = array( 'expires' => time() + 100 );
 $GLOBALS['t263_filter_mode'] = 'false_for_demo';
 $visible = get_option( 'active_plugins' );
-$after_status = sagnis_plugin_activation_policy_status();
+$after_status = sagnis_plugin_activation_policy_cached_state();
 $check( in_array( 'demo/demo.php', $visible, true ), '3a. Disabling after marker exists removes runtime hiding immediately' );
 $check( array() === $after_status && ! isset( $GLOBALS['t263_site_options'][ SAGNIS_PLUGIN_ACTIVATION_POLICY_LOCK ] ), '3b. Disabling cancels pending marker and removes orphaned policy lock' );
 $check( in_array( array( 'hook' => SAGNIS_PLUGIN_ACTIVATION_POLICY_CRON, 'args' => array( 'demo/demo.php', $old_token ) ), $GLOBALS['t263_cleared'], true ) && 0 === count( $GLOBALS['t263_scheduled'] ), '3c. Disabling clears scheduled cleanup event for old token' );
@@ -195,31 +195,31 @@ $check( in_array( 'demo/demo.php', $GLOBALS['t263_blog_options'][2]['active_plug
 // Direct cleanup when disabled (even if marker manually re-seeded) must not touch per-site options:
 $GLOBALS['t263_site_options'][ SAGNIS_PLUGIN_ACTIVATION_POLICY_OPTION ] = array( 'demo/demo.php' => array( 'token' => 'manual-tok', 'offset' => 0, 'status' => 'pending', 'processed' => 0 ) );
 sagnis_plugin_activation_policy_cleanup( 'demo/demo.php', 'manual-tok' );
-$check( array() === sagnis_plugin_activation_policy_status() && in_array( 'demo/demo.php', $GLOBALS['t263_blog_options'][2]['active_plugins'], true ), '3e. Cleanup called while filter disabled cancels state without modifying site options' );
+$check( array() === sagnis_plugin_activation_policy_cached_state() && in_array( 'demo/demo.php', $GLOBALS['t263_blog_options'][2]['active_plugins'], true ), '3e. Cleanup called while filter disabled cancels state without modifying site options' );
 
 // 4. Single-site activation untouched.
 reset_t263( false );
 $GLOBALS['t263_filter_mode'] = 'false_all';
 do_action( 'activated_plugin', 'demo/demo.php', true );
-$check( array() === sagnis_plugin_activation_policy_status() && 0 === count( $GLOBALS['t263_scheduled'] ), '4. Single-site activation never creates policy state regardless of filter' );
+$check( array() === sagnis_plugin_activation_policy_cached_state() && 0 === count( $GLOBALS['t263_scheduled'] ), '4. Single-site activation never creates policy state regardless of filter' );
 
 // 5. Non-network Multisite activation untouched.
 reset_t263( true );
 do_action( 'activated_plugin', 'demo/demo.php', false );
-$check( array() === sagnis_plugin_activation_policy_status() && 0 === count( $GLOBALS['t263_scheduled'] ) && in_array( 'demo/demo.php', $GLOBALS['t263_blog_options'][1]['active_plugins'], true ), '5. Non-network Multisite activation creates no policy state and preserves native site activation' );
+$check( array() === sagnis_plugin_activation_policy_cached_state() && 0 === count( $GLOBALS['t263_scheduled'] ) && in_array( 'demo/demo.php', $GLOBALS['t263_blog_options'][1]['active_plugins'], true ), '5. Non-network Multisite activation creates no policy state and preserves native site activation' );
 
 // 6. Re-enable after cancel does not recreate generation; new activation creates new generation token.
 reset_t263();
 do_action( 'activated_plugin', 'demo/demo.php', true );
-$old_gen_token = sagnis_plugin_activation_policy_status()['demo/demo.php']['token'];
+$old_gen_token = sagnis_plugin_activation_policy_cached_state()['demo/demo.php']['token'];
 $GLOBALS['t263_filter_mode'] = 'false_for_demo';
 get_option( 'active_plugins' ); // triggers cancel
 $GLOBALS['t263_filter_mode'] = 'default';
-$check( array() === sagnis_plugin_activation_policy_status() && in_array( 'demo/demo.php', get_option( 'active_plugins' ), true ), '6a. Re-enabling after cancel does not recreate generation state or hiding' );
+$check( array() === sagnis_plugin_activation_policy_cached_state() && in_array( 'demo/demo.php', get_option( 'active_plugins' ), true ), '6a. Re-enabling after cancel does not recreate generation state or hiding' );
 $check( 0 === count( $GLOBALS['t263_scheduled'] ), '6b. Re-enabling after cancel schedules no cleanup job' );
 $GLOBALS['t263_filter_mode'] = 'default';
 do_action( 'activated_plugin', 'demo/demo.php', true );
-$new_state = sagnis_plugin_activation_policy_status();
+$new_state = sagnis_plugin_activation_policy_cached_state();
 $new_token = $new_state['demo/demo.php']['token'] ?? '';
 $check( '' !== $new_token && $new_token !== $old_gen_token && 1 === count( $GLOBALS['t263_scheduled'] ), '6c. New network activation after cancel creates a fresh generation token and schedule' );
 
@@ -229,6 +229,6 @@ do_action( 'activated_plugin', 'demo/demo.php', true );
 $GLOBALS['t263_scheduled'] = array();
 $GLOBALS['t263_filter_mode'] = 'false_for_demo';
 $repair_n = sagnis_plugin_activation_policy_repair();
-$check( 0 === $repair_n && array() === sagnis_plugin_activation_policy_status() && 0 === count( $GLOBALS['t263_scheduled'] ), '7. repair() cancels disabled pending jobs without scheduling them' );
+$check( 0 === $repair_n && array() === sagnis_plugin_activation_policy_cached_state() && 0 === count( $GLOBALS['t263_scheduled'] ), '7. repair() cancels disabled pending jobs without scheduling them' );
 
 printf( "Sagnis issue #263 activation policy filter tests passed (%d assertions).\n", $assertions );

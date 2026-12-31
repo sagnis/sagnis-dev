@@ -272,22 +272,13 @@ function sagnis_plugin_activation_policy_cleanup( $plugin, $token ) {
 }
 
 /**
- * Return the pending activation-policy cleanup state.
- *
- * @return array
- */
-function sagnis_plugin_activation_policy_status() {
-	return sagnis_plugin_activation_policy_cached_state();
-}
-
-/**
  * Reset and reschedule pending cleanup.
  *
  * @param string $plugin Optional plugin basename. Empty means all pending plugins.
  * @return int Number of cleanup jobs scheduled.
  */
 function sagnis_plugin_activation_policy_repair( $plugin = '' ) {
-	$state = sagnis_plugin_activation_policy_status();
+	$state = sagnis_plugin_activation_policy_cached_state();
 	$count = 0;
 
 	foreach ( $state as $basename => $entry ) {
@@ -324,7 +315,7 @@ if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) ) {
 		 * @return void
 		 */
 		public function status() {
-			WP_CLI::line( wp_json_encode( sagnis_plugin_activation_policy_status() ) );
+			WP_CLI::line( wp_json_encode( sagnis_plugin_activation_policy_cached_state() ) );
 		}
 
 		/**

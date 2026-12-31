@@ -44,6 +44,7 @@ $build_id_for_stub = '';
 function sagnis_build_id() { global $build_id_for_stub; return $build_id_for_stub; }
 
 require_once __DIR__ . '/../../src/wp-includes/sagnis/release-check.php';
+require_once __DIR__ . '/manual-discovery-fixtures.php';
 
 $expected_tag  = 'v' . $artifact;
 $expected_zip  = "https://github.com/{$repo_slug}/releases/download/{$expected_tag}/sagnis-{$artifact}.zip";
