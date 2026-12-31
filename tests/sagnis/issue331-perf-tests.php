@@ -70,7 +70,7 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--ctx=' ) ) {
 		'policy_transient'           => has_filter( 'pre_site_transient_update_core', 'sagnis_pre_site_transient_update_core' ) !== false,
 		'policy_pkg_hook'            => has_filter( 'upgrader_pre_download', 'sagnis_block_upstream_core_packages' ) !== false,
 		'upgrader_loaded'            => function_exists( 'sagnis_run_signed_core_upgrade' ),
-		'cron_hook'                  => has_action( 'sagnis_signed_core_update', 'sagnis_handle_signed_core_update_cron' ) !== false,
+		'cron_hook'                  => has_action( 'sagnis_signed_core_update', 'sagnis_core_upgrade_handle_signed_update_cron' ) !== false,
 		'release_check_loaded'       => function_exists( 'sagnis_get_release_status' ),
 		'add_site_loaded'            => function_exists( 'sagnis_handle_network_add_site' ),
 		'gettext_admin_loaded'       => function_exists( 'sagnis_filter_updates_screen_gettext' ),

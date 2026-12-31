@@ -68,7 +68,7 @@ function sagnis_auto_core_updates_enabled() {
  *
  * @return bool True when schedule matches setting after sync.
  */
-function sagnis_sync_auto_core_updates_schedule() {
+function sagnis_core_update_sync_auto_updates_schedule() {
 	if ( ! function_exists( 'wp_next_scheduled' ) ) {
 		return false;
 	}
@@ -94,16 +94,16 @@ function sagnis_set_auto_core_updates( $enabled ) {
 	if ( function_exists( 'update_option' ) ) {
 		update_option( 'sagnis_auto_core_updates', (bool) $enabled, false );
 	}
-	sagnis_sync_auto_core_updates_schedule();
+	sagnis_core_update_sync_auto_updates_schedule();
 	return true;
 }
 
 /**
  * Keeps schedule state aligned when controlled by the SAGNIS_AUTO_CORE_UPDATES constant.
  */
-function sagnis_auto_core_updates_admin_init_sync() {
+function sagnis_core_update_auto_updates_admin_init_sync() {
 	if ( defined( 'SAGNIS_AUTO_CORE_UPDATES' ) || sagnis_auto_core_updates_enabled() ) {
-		sagnis_sync_auto_core_updates_schedule();
+		sagnis_core_update_sync_auto_updates_schedule();
 	}
 }
 
@@ -221,7 +221,7 @@ function sagnis_evaluate_auto_update_policy( $manifest, $pointer, $channel, $ins
 /**
  * Boolean convenience wrapper for Sagnis auto-update policy.
  */
-function sagnis_is_auto_update_target_eligible( $manifest, $pointer, $channel = '', $installed_meta = null ) {
+function sagnis_core_update_is_auto_update_target_eligible( $manifest, $pointer, $channel = '', $installed_meta = null ) {
 	if ( '' === $channel ) {
 		$channel = function_exists( 'sagnis_get_update_channel' ) ? (string) sagnis_get_update_channel() : '';
 	}
@@ -234,7 +234,7 @@ function sagnis_is_auto_update_target_eligible( $manifest, $pointer, $channel = 
  *
  * @param array $result Runner or status result summary.
  */
-function sagnis_record_auto_core_update_result( $result ) {
+function sagnis_core_update_record_auto_update_result( $result ) {
 	if ( ! function_exists( 'update_option' ) ) {
 		return;
 	}
@@ -254,19 +254,19 @@ function sagnis_record_auto_core_update_result( $result ) {
  *
  * @return array Summary of action taken (never installs when disabled or ineligible).
  */
-function sagnis_handle_signed_core_update_cron() {
+function sagnis_core_upgrade_handle_signed_update_cron() {
 	if ( ! sagnis_auto_core_updates_enabled() ) {
 		return array( 'skipped' => true, 'reason' => 'disabled', 'success' => false );
 	}
 	if ( ! sagnis_core_upgrade_has_sodium() ) {
 		$fail = array( 'success' => false, 'code' => 'sagnis_update_sodium_missing' );
-		sagnis_record_auto_core_update_result( $fail );
+		sagnis_core_update_record_auto_update_result( $fail );
 		return $fail;
 	}
 	$channel = function_exists( 'sagnis_get_update_channel' ) ? (string) sagnis_get_update_channel() : '';
 	if ( ! in_array( $channel, array( 'alpha', 'beta', 'stable' ), true ) || ! function_exists( 'sagnis_get_release_status' ) ) {
 		$fail = array( 'success' => false, 'code' => 'sagnis_update_channel_unset' );
-		sagnis_record_auto_core_update_result( $fail );
+		sagnis_core_update_record_auto_update_result( $fail );
 		return $fail;
 	}
 
@@ -277,7 +277,7 @@ function sagnis_handle_signed_core_update_cron() {
 			'code'    => 'sagnis_auto_status_unavailable',
 			'reason'  => is_array( $status ) ? (string) ( $status['reason'] ?? '' ) : '',
 		);
-		sagnis_record_auto_core_update_result( $fail );
+		sagnis_core_update_record_auto_update_result( $fail );
 		return $fail;
 	}
 
@@ -292,7 +292,7 @@ function sagnis_handle_signed_core_update_cron() {
 			'build_id' => (string) ( $status['manifest']['build_id'] ?? '' ),
 			'version'  => (string) ( $status['manifest']['version'] ?? '' ),
 		);
-		sagnis_record_auto_core_update_result( $skip );
+		sagnis_core_update_record_auto_update_result( $skip );
 		return $skip;
 	}
 
@@ -307,7 +307,7 @@ function sagnis_handle_signed_core_update_cron() {
 			'channel' => $channel,
 		)
 	);
-	sagnis_record_auto_core_update_result( $result );
+	sagnis_core_update_record_auto_update_result( $result );
 	return $result;
 }
 
@@ -398,7 +398,7 @@ function sagnis_core_upgrade_finish_admin_request( $result, $perform_redirect, $
  * @param bool $perform_redirect Whether to store notice, redirect, and exit on handled requests.
  * @return array|null Result array (when $perform_redirect=false), null when action not matched.
  */
-function sagnis_maybe_handle_core_upgrade_request( $perform_redirect = true ) {
+function sagnis_core_upgrade_maybe_handle_request( $perform_redirect = true ) {
 	if ( ! isset( $_GET['action'] ) || 'do-sagnis-core-upgrade' !== $_GET['action'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce checked immediately below.
 		return null;
 	}
@@ -434,7 +434,7 @@ function sagnis_maybe_handle_core_upgrade_request( $perform_redirect = true ) {
  * @param bool $perform_redirect Whether to store notice, redirect, and exit.
  * @return array|null Result array when $perform_redirect=false.
  */
-function sagnis_handle_rollback_post( $perform_redirect = true ) {
+function sagnis_core_upgrade_handle_rollback_post( $perform_redirect = true ) {
 	$method = $_SERVER['REQUEST_METHOD'] ?? '';
 	$nonce  = isset( $_POST['sagnis_rollback_nonce'] ) ? ( function_exists( 'wp_unslash' ) ? wp_unslash( $_POST['sagnis_rollback_nonce'] ) : (string) $_POST['sagnis_rollback_nonce'] ) : '';
 	if ( '' === $nonce && isset( $_POST['_wpnonce'] ) ) {
@@ -467,7 +467,7 @@ function sagnis_handle_rollback_post( $perform_redirect = true ) {
  * @param bool $perform_redirect Whether to store notice, redirect, and exit.
  * @return array|null Result array when $perform_redirect=false.
  */
-function sagnis_handle_auto_updates_post( $perform_redirect = true ) {
+function sagnis_core_update_handle_auto_updates_post( $perform_redirect = true ) {
 	$method = $_SERVER['REQUEST_METHOD'] ?? '';
 	$nonce  = isset( $_POST['sagnis_auto_updates_nonce'] ) ? ( function_exists( 'wp_unslash' ) ? wp_unslash( $_POST['sagnis_auto_updates_nonce'] ) : (string) $_POST['sagnis_auto_updates_nonce'] ) : '';
 	if ( '' === $nonce && isset( $_POST['_wpnonce'] ) ) {
@@ -557,7 +557,7 @@ function sagnis_get_rollback_candidate_artifacts() {
  * Renders one-shot upgrade result notice and rollback + opt-in auto-update controls
  * on the Updates screen, below the existing signed update offer card.
  */
-function sagnis_render_core_upgrade_admin_notices() {
+function sagnis_core_upgrade_render_admin_notices() {
 	$script = function_exists( 'sagnis_release_current_script' ) ? sagnis_release_current_script() : ( $GLOBALS['pagenow'] ?? '' );
 	if ( 'update-core.php' !== $script ) {
 		return;
@@ -1021,7 +1021,7 @@ function sagnis_stage_verified_package( $manifest ) {
 /**
  * Reads build-info.php in an isolated closure without polluting global scope.
  */
-function sagnis_read_build_info_from_path( $file ) {
+function sagnis_core_upgrade_read_build_info_from_path( $file ) {
 	if ( ! is_string( $file ) || ! is_file( $file ) || ! is_readable( $file ) ) {
 		return null;
 	}
@@ -1041,7 +1041,7 @@ function sagnis_read_build_info_from_path( $file ) {
  *
  * @return int|null
  */
-function sagnis_read_db_version_from_version_php( $file ) {
+function sagnis_core_upgrade_read_db_version_from_version_php( $file ) {
 	if ( ! is_string( $file ) || ! is_file( $file ) || ! is_readable( $file ) ) {
 		return null;
 	}
@@ -1104,7 +1104,7 @@ function sagnis_validate_core_package_tree( $source_dir, $manifest ) {
 		}
 	}
 
-	$bi = sagnis_read_build_info_from_path( $root . '/wp-includes/sagnis/build-info.php' );
+	$bi = sagnis_core_upgrade_read_build_info_from_path( $root . '/wp-includes/sagnis/build-info.php' );
 	if ( ! is_array( $bi ) ) {
 		return sagnis_update_error( 'sagnis_package_build_info_mismatch', __( 'Package build-info.php is invalid.', 'sagnis-admin' ) );
 	}
@@ -1113,7 +1113,7 @@ function sagnis_validate_core_package_tree( $source_dir, $manifest ) {
 			return sagnis_update_error( 'sagnis_package_build_info_mismatch', __( 'Package build metadata does not match the verified signed manifest. Installation refused.', 'sagnis-admin' ) );
 		}
 	}
-	$db_from_version = sagnis_read_db_version_from_version_php( $root . '/wp-includes/version.php' );
+	$db_from_version = sagnis_core_upgrade_read_db_version_from_version_php( $root . '/wp-includes/version.php' );
 	if ( null === $db_from_version || $db_from_version <= 0 ) {
 		return sagnis_update_error( 'sagnis_invalid_package_structure', __( 'Package version.php database schema metadata is invalid.', 'sagnis-admin' ) );
 	}
@@ -1179,7 +1179,7 @@ function sagnis_core_upgrade_source_selection_filter( $source, $remote_source = 
 /**
  * Installs Core_Upgrader subclass (after Core_Upgrader class is available).
  */
-function sagnis_ensure_core_upgrader_subclass() {
+function sagnis_core_upgrade_ensure_upgrader_subclass() {
 	if ( ! class_exists( 'Core_Upgrader' ) ) {
 		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 		require_once ABSPATH . 'wp-admin/includes/class-core-upgrader.php';
@@ -1338,7 +1338,7 @@ function sagnis_run_signed_core_upgrade( $target_spec, $skin_or_context = array(
 					require_once $inc_path;
 				}
 			}
-			sagnis_ensure_core_upgrader_subclass();
+			sagnis_core_upgrade_ensure_upgrader_subclass();
 			$upgrader_class = class_exists( 'Sagnis_Core_Upgrader' ) ? 'Sagnis_Core_Upgrader' : 'Core_Upgrader';
 		}
 		if ( ! class_exists( $upgrader_class ) ) {
@@ -1417,7 +1417,7 @@ function sagnis_run_signed_core_upgrade( $target_spec, $skin_or_context = array(
 		$wpinc           = defined( 'WPINC' ) ? WPINC : 'wp-includes';
 		$build_info_file = rtrim( ABSPATH, '/' ) . '/' . $wpinc . '/sagnis/build-info.php';
 		$version_file    = rtrim( ABSPATH, '/' ) . '/' . $wpinc . '/version.php';
-		$installed_bi   = sagnis_read_build_info_from_path( $build_info_file );
+		$installed_bi   = sagnis_core_upgrade_read_build_info_from_path( $build_info_file );
 		if ( ! is_array( $installed_bi ) ||
 			(string) ( $installed_bi['version'] ?? '' ) !== (string) $manifest['version'] ||
 			(string) ( $installed_bi['build_id'] ?? '' ) !== (string) $manifest['build_id'] ||
@@ -1428,7 +1428,7 @@ function sagnis_run_signed_core_upgrade( $target_spec, $skin_or_context = array(
 			sagnis_reset_build_info_cache();
 		}
 
-		$t_db = sagnis_read_db_version_from_version_php( $version_file );
+		$t_db = sagnis_core_upgrade_read_db_version_from_version_php( $version_file );
 		if ( null === $t_db || $t_db <= 0 ) {
 			$t_db = (int) $manifest['wp_db_version'];
 		}
@@ -1562,7 +1562,7 @@ function sagnis_run_signed_core_upgrade( $target_spec, $skin_or_context = array(
  * Late `wp_install` hook: records installed build metadata on fresh Sagnis installs
  * without ever writing an explicit `sagnis_update_channel` subscription.
  */
-function sagnis_record_build_metadata_on_wp_install() {
+function sagnis_core_upgrade_record_build_metadata_on_wp_install() {
 	if ( ! function_exists( 'update_option' ) || ! function_exists( 'sagnis_build_info' ) ) {
 		return;
 	}
@@ -1594,7 +1594,7 @@ function sagnis_record_build_metadata_on_wp_install() {
 /**
  * Lightweight WP-CLI commands sharing the exact verified programmatic runner.
  */
-function sagnis_register_wp_cli_commands() {
+function sagnis_core_upgrade_register_wp_cli_commands() {
 	if ( ! defined( 'WP_CLI' ) || ! WP_CLI || ! class_exists( 'WP_CLI' ) ) {
 		return;
 	}
@@ -1652,15 +1652,15 @@ function sagnis_register_wp_cli_commands() {
 if ( function_exists( 'add_action' ) ) {
 	// accepted_args = 0 ensures zero-arg do_action() hooks never pass an empty string
 	// into optional $perform_redirect boolean parameters.
-	add_action( 'load-update-core.php', 'sagnis_maybe_handle_core_upgrade_request', 5, 0 );
-	add_action( 'admin_post_sagnis_rollback_core', 'sagnis_handle_rollback_post', 10, 0 );
-	add_action( 'admin_post_sagnis_auto_core_updates', 'sagnis_handle_auto_updates_post', 10, 0 );
-	add_action( 'admin_notices', 'sagnis_render_core_upgrade_admin_notices', 12, 0 );
-	add_action( 'admin_init', 'sagnis_auto_core_updates_admin_init_sync', 10, 0 );
-	add_action( SAGNIS_AUTO_CORE_UPDATES_CRON_HOOK, 'sagnis_handle_signed_core_update_cron', 10, 0 );
-	add_action( 'wp_install', 'sagnis_record_build_metadata_on_wp_install', 99, 0 );
-	add_action( 'plugins_loaded', 'sagnis_register_wp_cli_commands', 20, 0 );
+	add_action( 'load-update-core.php', 'sagnis_core_upgrade_maybe_handle_request', 5, 0 );
+	add_action( 'admin_post_sagnis_rollback_core', 'sagnis_core_upgrade_handle_rollback_post', 10, 0 );
+	add_action( 'admin_post_sagnis_auto_core_updates', 'sagnis_core_update_handle_auto_updates_post', 10, 0 );
+	add_action( 'admin_notices', 'sagnis_core_upgrade_render_admin_notices', 12, 0 );
+	add_action( 'admin_init', 'sagnis_core_update_auto_updates_admin_init_sync', 10, 0 );
+	add_action( SAGNIS_AUTO_CORE_UPDATES_CRON_HOOK, 'sagnis_core_upgrade_handle_signed_update_cron', 10, 0 );
+	add_action( 'wp_install', 'sagnis_core_upgrade_record_build_metadata_on_wp_install', 99, 0 );
+	add_action( 'plugins_loaded', 'sagnis_core_upgrade_register_wp_cli_commands', 20, 0 );
 }
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
-	sagnis_register_wp_cli_commands();
+	sagnis_core_upgrade_register_wp_cli_commands();
 }
