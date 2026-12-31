@@ -256,6 +256,61 @@ function sagnis_update_compare_decimal_strings( $left, $right ) {
 	return 0 !== $cmp ? $cmp : strcmp( $left, $right );
 }
 
+/**
+ * Whether a value is a 14-digit UTC build ID string.
+ */
+function sagnis_update_is_build_id( $value ) {
+	return is_string( $value ) && 1 === preg_match( '/^\d{14}$/D', $value );
+}
+
+/**
+ * Whether an artifact version matches a base version directly or as base-build.<build_id>.
+ */
+function sagnis_update_artifact_matches_build( $artifact, $base, $build_id ) {
+	return is_string( $artifact ) && is_string( $base ) && sagnis_update_is_build_id( $build_id )
+		&& ( $artifact === $base || $artifact === $base . '-build.' . $build_id );
+}
+
+/**
+ * Strict three-key identity match (version, build_id, artifact_version) between verified payloads.
+ */
+function sagnis_update_payload_ids_match( $manifest, $pointer ) {
+	if ( ! is_array( $manifest ) || ! is_array( $pointer ) ) {
+		return false;
+	}
+	foreach ( array( 'version', 'build_id', 'artifact_version' ) as $key ) {
+		if ( ! isset( $manifest[ $key ], $pointer[ $key ] ) || $manifest[ $key ] !== $pointer[ $key ] ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/**
+ * Whether a target build ID is newer than the installed build ID on the same base version.
+ * Numeric digit strings compare by decimal value; non-digit current builds are older than digit targets.
+ */
+function sagnis_update_is_newer_build_id( $target_build, $current_build ) {
+	$target_build  = (string) $target_build;
+	$current_build = (string) $current_build;
+	if ( '' === $target_build || $target_build === $current_build ) {
+		return false;
+	}
+	if ( ctype_digit( $target_build ) && ctype_digit( $current_build ) ) {
+		return sagnis_update_compare_decimal_strings( $target_build, $current_build ) > 0;
+	}
+	return ctype_digit( $target_build );
+}
+
+/**
+ * Three-way version_compare returning integer -1, 0, or 1.
+ */
+function sagnis_update_compare_versions( $left, $right ) {
+	$left  = (string) $left;
+	$right = (string) $right;
+	return version_compare( $left, $right, '>' ) ? 1 : ( version_compare( $left, $right, '<' ) ? -1 : 0 );
+}
+
 function sagnis_update_allowed_package_hosts() {
 	$hosts = array( 'github.com' );
 	$filtered = apply_filters( 'sagnis.update_allowed_package_hosts', $hosts );
@@ -335,14 +390,7 @@ function sagnis_update_validate_release_manifest_payload( $p, $now_ts ) {
 	}
 	$artifact = $p['artifact_version'] ?? null;
 	$build_id = $p['build_id'] ?? null;
-	if ( ! is_string( $artifact ) || ! is_string( $build_id ) || ! preg_match( '/^\d{14}$/D', $build_id ) ) {
-		return $bad();
-	}
-	if ( $artifact === $base ) {
-		// Stable artifacts may still carry build metadata timestamp as build_id.
-	} elseif ( $artifact === $base . '-build.' . $build_id ) {
-		// Pre-stable full artifact version.
-	} else {
+	if ( ! sagnis_update_artifact_matches_build( $artifact, $base, $build_id ) ) {
 		return $bad();
 	}
 	if ( ! is_int( $p['sequence'] ?? null ) || $p['sequence'] <= 0 ) {
@@ -423,7 +471,7 @@ function sagnis_update_validate_channel_pointer_payload( $p, $now_ts ) {
 	}
 	$artifact = $p['artifact_version'] ?? null;
 	$build_id = $p['build_id'] ?? null;
-	if ( ! is_string( $build_id ) || ! preg_match( '/^\d{14}$/D', $build_id ) || ! is_string( $artifact ) || ( $artifact !== $p['version'] && $artifact !== $p['version'] . '-build.' . $build_id ) ) {
+	if ( ! sagnis_update_artifact_matches_build( $artifact, $p['version'], $build_id ) ) {
 		return $bad();
 	}
 	if ( ! is_int( $p['sequence'] ?? null ) || $p['sequence'] <= 0 || ! is_int( $p['minimum_safe_sequence'] ?? null ) || $p['minimum_safe_sequence'] < 0 ) {
@@ -593,10 +641,8 @@ function sagnis_update_is_candidate_allowed( $manifest, $pointer, $installed_met
 	if ( ! is_array( $manifest ) || ! is_array( $pointer ) || ! is_array( $installed_meta ) ) {
 		return false;
 	}
-	foreach ( array( 'version', 'build_id', 'artifact_version' ) as $key ) {
-		if ( ! isset( $manifest[ $key ], $pointer[ $key ] ) || $manifest[ $key ] !== $pointer[ $key ] ) {
-			return false;
-		}
+	if ( ! sagnis_update_payload_ids_match( $manifest, $pointer ) ) {
+		return false;
 	}
 	$selected_channel = (string) ( $context['selected_channel'] ?? ( $installed_meta['update_channel'] ?? '' ) );
 	if ( ! in_array( $selected_channel, array( 'alpha', 'beta', 'stable' ), true ) || ( $pointer['channel'] ?? '' ) !== $selected_channel || ( $manifest['channel'] ?? $selected_channel ) !== $selected_channel ) {
@@ -629,7 +675,7 @@ function sagnis_update_is_candidate_allowed( $manifest, $pointer, $installed_met
 
 	$rollback = ! empty( $context['rollback'] );
 	if ( ! $rollback ) {
-		$cmp = version_compare( (string) $manifest['version'], $installed_base, '>' ) ? 1 : ( version_compare( (string) $manifest['version'], $installed_base, '<' ) ? -1 : 0 );
+		$cmp = sagnis_update_compare_versions( $manifest['version'], $installed_base );
 		if ( $cmp < 0 ) {
 			return false;
 		}
@@ -646,23 +692,3 @@ function sagnis_update_is_candidate_allowed( $manifest, $pointer, $installed_met
 	return version_compare( $php, (string) $manifest['requires_php'], '>=' );
 }
 
-/**
- * Backwards-compatible pure version-only offer helper. Release payloads are channel-independent.
- */
-function sagnis_update_is_version_offered( $payload, $current_version, $channel = null, $installed_channel = null ) {
-	unset( $installed_channel );
-	if ( ! is_array( $payload ) || ! isset( $payload['version'] ) || ! version_compare( (string) $payload['version'], (string) $current_version, '>' ) ) {
-		return false;
-	}
-	if ( null !== $channel && ! in_array( $channel, array( 'alpha', 'beta', 'stable' ), true ) ) {
-		return false;
-	}
-	return true;
-}
-
-/**
- * Strict monotonic pointer sequence freshness (higher only).
- */
-function sagnis_update_manifest_sequence_is_fresh( $sequence, $last_seen_sequence ) {
-	return is_int( $sequence ) && is_int( $last_seen_sequence ) && $sequence > 0 && $sequence > $last_seen_sequence;
-}
