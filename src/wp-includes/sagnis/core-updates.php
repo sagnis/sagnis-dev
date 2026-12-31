@@ -199,4 +199,12 @@ add_action( 'wp_install', 'sagnis_disable_auto_updates_by_default_on_install' );
 add_action( 'admin_init', 'sagnis_unschedule_core_version_checks' );
 add_action( 'admin_notices', 'sagnis_core_update_policy_notice' );
 
-require_once __DIR__ . '/core-upgrader.php';
+// Load native upgrader/apply code where its hooks can run (wp-admin, cron, WP-CLI, installer),
+// but not on normal front-end page views. Policy filters above remain eager everywhere (#331).
+$sagnis_is_cron_context = function_exists( 'wp_doing_cron' ) ? wp_doing_cron() : ( defined( 'DOING_CRON' ) && DOING_CRON );
+$sagnis_is_cli_context  = defined( 'WP_CLI' ) && WP_CLI;
+$sagnis_is_install_ctx  = function_exists( 'wp_installing' ) && wp_installing();
+if ( ( function_exists( 'is_admin' ) && is_admin() ) || $sagnis_is_cron_context || $sagnis_is_cli_context || $sagnis_is_install_ctx ) {
+	require_once __DIR__ . '/core-upgrader.php';
+}
+unset( $sagnis_is_cron_context, $sagnis_is_cli_context, $sagnis_is_install_ctx );
