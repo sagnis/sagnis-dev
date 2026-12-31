@@ -10,6 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 require_once ABSPATH . 'wp-includes/sagnis/i18n.php';
+require_once __DIR__ . '/info-pages.php';
 
 /**
  * Replaces the default WordPress release page body on about.php.
@@ -62,13 +63,7 @@ function sagnis_render_about_body() {
 			<?php echo sagnis_about_full_build_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 		</div>
 
-		<nav class="about__header-navigation nav-tab-wrapper wp-clearfix" aria-label="<?php esc_attr_e( 'Secondary menu' ); ?>">
-			<a href="<?php echo esc_url( admin_url( 'about.php' ) ); ?>" class="nav-tab nav-tab-active" aria-current="page"><?php esc_html_e( 'About Sagnis' ); ?></a>
-			<a href="<?php echo esc_url( admin_url( 'credits.php' ) ); ?>" class="nav-tab"><?php esc_html_e( 'Credits' ); ?></a>
-			<a href="<?php echo esc_url( admin_url( 'freedoms.php' ) ); ?>" class="nav-tab"><?php esc_html_e( 'Freedoms' ); ?></a>
-			<a href="<?php echo esc_url( admin_url( 'privacy.php' ) ); ?>" class="nav-tab"><?php esc_html_e( 'Privacy' ); ?></a>
-			<a href="<?php echo esc_url( admin_url( 'contribute.php' ) ); ?>" class="nav-tab"><?php esc_html_e( 'Get Involved' ); ?></a>
-		</nav>
+		<?php sagnis_info_page_tabs( 'about' ); ?>
 
 		<div class="about__section sagnis-about-hero has-2-columns">
 			<div class="column is-vertically-aligned-center is-left-padding-zero">
@@ -273,13 +268,7 @@ function sagnis_render_stock_about_body( $release_version, $wp_compat ) {
 			<?php echo sagnis_about_full_build_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 		</div>
 
-		<nav class="about__header-navigation nav-tab-wrapper wp-clearfix" aria-label="<?php esc_attr_e( 'Secondary menu' ); ?>">
-			<a href="<?php echo esc_url( admin_url( 'about.php' ) ); ?>" class="nav-tab nav-tab-active" aria-current="page"><?php esc_html_e( 'About' ); ?></a>
-			<a href="<?php echo esc_url( admin_url( 'credits.php' ) ); ?>" class="nav-tab"><?php esc_html_e( 'Credits' ); ?></a>
-			<a href="<?php echo esc_url( admin_url( 'freedoms.php' ) ); ?>" class="nav-tab"><?php esc_html_e( 'Freedoms' ); ?></a>
-			<a href="<?php echo esc_url( admin_url( 'privacy.php' ) ); ?>" class="nav-tab"><?php esc_html_e( 'Privacy' ); ?></a>
-			<a href="<?php echo esc_url( admin_url( 'contribute.php' ) ); ?>" class="nav-tab"><?php esc_html_e( 'Get Involved' ); ?></a>
-		</nav>
+		<?php sagnis_info_page_tabs( 'about', true, true ); ?>
 
 		<div class="about__section has-2-columns">
 			<div class="column has-subtle-background-color">
@@ -366,11 +355,7 @@ function sagnis_render_custom_about_body( $theme, $release_version, $wp_compat )
 			<?php echo sagnis_about_full_build_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 		</div>
 
-		<nav class="about__header-navigation nav-tab-wrapper wp-clearfix" aria-label="<?php esc_attr_e( 'Secondary menu' ); ?>">
-			<a href="<?php echo esc_url( admin_url( 'about.php' ) ); ?>" class="nav-tab nav-tab-active" aria-current="page"><?php esc_html_e( 'About' ); ?></a>
-			<a href="<?php echo esc_url( admin_url( 'credits.php' ) ); ?>" class="nav-tab"><?php esc_html_e( 'Credits' ); ?></a>
-			<a href="<?php echo esc_url( admin_url( 'freedoms.php' ) ); ?>" class="nav-tab"><?php esc_html_e( 'Freedoms' ); ?></a>
-		</nav>
+		<?php sagnis_info_page_tabs( 'about', false, true ); ?>
 
 		<div class="about__section has-2-columns">
 			<div class="column has-subtle-background-color">

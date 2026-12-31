@@ -37,24 +37,19 @@ msgid "A Sagnis core update may be available on your subscribed channel."
 msgstr ""
 
 #. translators: 1: domain, 2: path.
-#: src/wp-admin/sagnis/site-creation.php:261
+#: src/wp-admin/sagnis/site-creation.php:230
 msgid "A site with domain %1$s and path %2$s already exists in this network."
-msgstr ""
-
-#. translators: 1: domain, 2: path.
-#: src/wp-admin/sagnis/site-creation.php:141
-msgid "A site with domain %1$s and path %2$s already exists in this network. Choose a different domain or path."
 msgstr ""
 
 #: sagnis-catalog-override
 msgid "About Sagnis"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:75
+#: src/wp-includes/sagnis/site-health.php:101
 msgid "All-in-One WP Migration uses an unpadded secondary-site table prefix, which does not match this fresh Sagnis network. Do not export or restore a Multisite network until the plugin edition is verified or its prefix helper is updated."
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:47
+#: src/wp-includes/sagnis/site-health.php:77
 msgid "All-in-One WP Migration was not detected on a padded Sagnis Multisite network."
 msgstr ""
 
@@ -91,7 +86,7 @@ msgid "Base product version"
 msgstr ""
 
 #. translators: 1: base prefix, 2: minimum leading-zero width, 3: current max site ID, 4: max site ID decimal digits that fit, 5: remaining percentage, 6: warning threshold percentage, 7: max identifier length.
-#: src/wp-includes/sagnis/site-table-limits.php:360
+#: src/wp-includes/sagnis/site-table-limits.php:362
 msgid "Base table prefix <code>%1$s</code>, configured minimum site-ID width %2$d, current maximum site ID %3$d. Site IDs can grow to %4$d decimal digits before reaching the %7$d-character database identifier limit (%5$s%% identifier digit headroom remaining; warning threshold %6$s%%). Sagnis never truncates site IDs beyond the minimum width and blocks creation before any writes only when generated table names would exceed the identifier limit. Plan future layout/prefix changes with a supported width-migration plan."
 msgstr ""
 
@@ -120,7 +115,7 @@ msgstr ""
 msgid "Build time (UTC)"
 msgstr ""
 
-#: src/wp-admin/sagnis/site-creation.php:223
+#: src/wp-admin/sagnis/site-creation.php:192
 msgid "Cannot create an empty site."
 msgstr ""
 
@@ -154,7 +149,7 @@ msgstr ""
 msgid "Choose how quickly you want new Sagnis features."
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:44 src/wp-includes/sagnis/site-health.php:60 src/wp-includes/sagnis/site-health.php:72
+#: src/wp-includes/sagnis/site-health.php:75 src/wp-includes/sagnis/site-health.php:89 src/wp-includes/sagnis/site-health.php:99
 msgid "Compatibility"
 msgstr ""
 
@@ -228,11 +223,11 @@ msgstr ""
 msgid "Downloaded package size does not match the signed manifest. Installation aborted before unpacking."
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:111
+#: src/wp-includes/sagnis/site-health.php:133
 msgid "Ed25519 verification is not working because PHP Sodium and the bundled sodium_compat library are unavailable or failing. Sagnis will not download or install a build without successful signature verification."
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:99
+#: src/wp-includes/sagnis/site-health.php:123
 msgid "Ed25519 verification is working through PHP Sodium or the bundled sodium_compat library. Signed Sagnis builds can be verified before installation."
 msgstr ""
 
@@ -240,7 +235,7 @@ msgstr ""
 msgid "Enter a site domain."
 msgstr ""
 
-#: src/wp-admin/sagnis/site-creation.php:248
+#: src/wp-admin/sagnis/site-creation.php:217
 msgid "Enter a site title."
 msgstr ""
 
@@ -252,7 +247,7 @@ msgstr ""
 msgid "Enter a valid domain such as blog.example.com or 127.0.0.1:8080, without http://."
 msgstr ""
 
-#: src/wp-admin/sagnis/site-creation.php:254
+#: src/wp-admin/sagnis/site-creation.php:223
 msgid "Enter a valid email address."
 msgstr ""
 
@@ -260,7 +255,7 @@ msgstr ""
 msgid "Enter a valid site path such as / or /site/."
 msgstr ""
 
-#: src/wp-admin/sagnis/site-creation.php:252
+#: src/wp-admin/sagnis/site-creation.php:221
 msgid "Enter an administrator email address."
 msgstr ""
 
@@ -277,7 +272,7 @@ msgstr ""
 msgid "Fresh signed release information could not be verified (%s). No files were changed."
 msgstr ""
 
-#: src/wp-admin/sagnis/about.php:35
+#: src/wp-admin/sagnis/about.php:36
 msgid "Full build: %s"
 msgstr ""
 
@@ -355,15 +350,15 @@ msgstr ""
 msgid "Manual update: obtain the verified release ZIP and SHA-256 checksum from your release provider before uploading."
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:41
+#: src/wp-includes/sagnis/site-health.php:73
 msgid "Migration-plugin prefix check is not applicable"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:57
+#: src/wp-includes/sagnis/site-health.php:87
 msgid "Migration-plugin table prefixes match Sagnis"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:69
+#: src/wp-includes/sagnis/site-health.php:97
 msgid "Migration-plugin table prefixes need verification"
 msgstr ""
 
@@ -560,11 +555,11 @@ msgstr ""
 msgid "Sagnis migration-plugin table prefix compatibility"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:93
+#: src/wp-includes/sagnis/site-health.php:119
 msgid "Sagnis signed updates are available"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:105
+#: src/wp-includes/sagnis/site-health.php:129
 msgid "Sagnis signed updates are unavailable"
 msgstr ""
 
@@ -576,11 +571,11 @@ msgstr ""
 msgid "Sagnis site creation warning:"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-table-limits.php:318
+#: src/wp-includes/sagnis/site-table-limits.php:320
 msgid "Sagnis site-table identifier headroom"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-table-limits.php:374
+#: src/wp-includes/sagnis/site-table-limits.php:376
 msgid "Sagnis table limits"
 msgstr ""
 
@@ -596,7 +591,7 @@ msgstr ""
 msgid "Save channel"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:108 src/wp-includes/sagnis/site-health.php:96
+#: src/wp-includes/sagnis/site-health.php:121 src/wp-includes/sagnis/site-health.php:131
 msgid "Security"
 msgstr ""
 
@@ -628,28 +623,28 @@ msgstr ""
 msgid "Signed rollback manifest could not be verified."
 msgstr ""
 
-#: src/wp-includes/sagnis/site-table-limits.php:132
+#: src/wp-includes/sagnis/site-table-limits.php:134
 msgid "Site ID must be a positive integer."
 msgstr ""
 
 #. translators: 1: site ID, 2: maximum identifier length, 3: offending table names with lengths, 4: minimum configured width.
-#: src/wp-includes/sagnis/site-table-limits.php:220
+#: src/wp-includes/sagnis/site-table-limits.php:222
 msgid "Site creation was stopped before any database writes: site ID %1$s would create table identifiers longer than the %2$d-character database limit (%3$s). Sagnis uses your configured site-table width (%4$d) as a minimum, not a maximum, so site IDs beyond that width use their full decimal digits and are never truncated. Reduce the table prefix or plan a supported site-table width migration before creating more sites."
 msgstr ""
 
-#: src/wp-includes/sagnis/site-table-limits.php:351
+#: src/wp-includes/sagnis/site-table-limits.php:353
 msgid "Site-table identifier headroom is running low"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-table-limits.php:355
+#: src/wp-includes/sagnis/site-table-limits.php:357
 msgid "Site-table identifier headroom is sufficient"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-table-limits.php:347
+#: src/wp-includes/sagnis/site-table-limits.php:349
 msgid "Site-table identifiers exceed the database length limit"
 msgstr ""
 
-#: src/wp-admin/sagnis/site-creation.php:228
+#: src/wp-admin/sagnis/site-creation.php:197
 msgid "Sorry, you are not allowed to add sites to this network."
 msgstr ""
 
@@ -671,7 +666,7 @@ msgid "Subscribed update channel: %s"
 msgstr ""
 
 #. translators: 1: table name, 2: identifier byte length, 3: maximum length.
-#: src/wp-includes/sagnis/site-table-limits.php:123
+#: src/wp-includes/sagnis/site-table-limits.php:125
 msgid "Table identifier \"%1$s\" is %2$d characters long, exceeding the %3$d-character database identifier limit."
 msgstr ""
 
@@ -693,7 +688,7 @@ msgstr ""
 msgid "The current target build is restricted by signed release policy (yanked build or minimum-safe policy) and is not offered."
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:63
+#: src/wp-includes/sagnis/site-health.php:91
 msgid "The detected migration plugin returned the padded Sagnis prefix for a secondary site."
 msgstr ""
 
@@ -735,7 +730,7 @@ msgstr ""
 msgid "The staged update package is missing."
 msgstr ""
 
-#: src/wp-admin/sagnis/site-creation.php:298
+#: src/wp-admin/sagnis/site-creation.php:267
 msgid "The suggested username %s already exists. Choose a domain or email address that does not conflict with an existing username."
 msgstr ""
 
@@ -747,7 +742,7 @@ msgstr ""
 msgid "The update channel is controlled by the SAGNIS_UPDATE_CHANNEL configuration constant."
 msgstr ""
 
-#: src/wp-admin/sagnis/site-creation.php:307
+#: src/wp-admin/sagnis/site-creation.php:276
 msgid "There was an error creating the site administrator user."
 msgstr ""
 
