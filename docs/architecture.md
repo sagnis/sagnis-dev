@@ -33,6 +33,7 @@ All runtime named functions start with `sagnis_` (0 exceptions; 402 functions au
 | Release check / release status helpers | `sagnis_release_` |
 | Release channel selection | `sagnis_channel_` |
 | Multisite constants / domain helpers | `sagnis_multisite_` |
+| Multilingual registry, site groups, topology & cross-blog links | `sagnis_multilingual_` |
 | Site table layout / width / identifiers | `sagnis_site_table_` |
 | Add Site form / validation | `sagnis_site_creation_` |
 | Branding themes/mode & brand tokens | `sagnis_branding_` and `sagnis_brand_tokens_` |
@@ -95,6 +96,7 @@ Column 1 is the exact current tracked path (parity-tested in `test:sagnis`). Col
 | `src/wp-includes/sagnis/language-packs.php` | unchanged |
 | `src/wp-includes/sagnis/legacy-ajax.php` | unchanged |
 | `src/wp-includes/sagnis/ms-layout.php` | unchanged |
+| `src/wp-includes/sagnis/multilingual.php` | added in Alpha 11 (#335-A) |
 | `src/wp-includes/sagnis/multisite-membership.php` | unchanged |
 | `src/wp-includes/sagnis/plugin-activation-policy.php` | unchanged |
 | `src/wp-includes/sagnis/release-check.php` | unchanged |
@@ -110,3 +112,5 @@ Column 1 is the exact current tracked path (parity-tested in `test:sagnis`). Col
 | `src/wp-admin/sagnis/updates-ui.php` | unchanged |
 | `src/wp-includes/sagnis/urls.php` | unchanged |
 | `src/wp-includes/sagnis/versioning.php` | unchanged |
+
+Multilingual public keep-set functions introduced in #335-A (`src/wp-includes/sagnis/multilingual.php`, shared contract with #336/#337/#338): `sagnis_multilingual_get_languages`, `sagnis_multilingual_get_site_groups`, `sagnis_multilingual_get_language_by_blog`, `sagnis_multilingual_find_language`, `sagnis_multilingual_get_group_default_locale`, `sagnis_multilingual_get_group_default_blog_id`, `sagnis_multilingual_get_blog_permalink`, `sagnis_multilingual_get_blog_home_url` (plus registry read/validation and topology/cookie helpers consumed by the later #335 slices and documented on the issue). Subdomain SSO cookie domain sharing on `SUBDOMAIN_INSTALL=false` scopes `COOKIE_DOMAIN` to `.<network-domain>` on the main host and its subdomains only (custom domains, IP literals and localhost stay host-only); this is standard WordPress subdomain-Multisite cookie scope and can be disabled with the `sagnis.multilingual_subdomain_cookie_sso` filter when untrusted sibling subdomains exist.
