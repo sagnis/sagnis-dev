@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @param mixed $raw Raw domain input.
  * @return string|WP_Error Lowercase canonical host[:port] or error.
  */
-function sagnis_validate_site_domain_input( $raw ) {
+function sagnis_site_creation_validate_domain_input( $raw ) {
 	if ( ! is_string( $raw ) ) {
 		return new WP_Error( 'domain_invalid', __( 'Enter a valid domain such as blog.example.com or 127.0.0.1:8080, without http://.', 'sagnis-admin' ) );
 	}
@@ -81,7 +81,7 @@ function sagnis_validate_site_domain_input( $raw ) {
  * @param mixed $raw Raw path input.
  * @return string|WP_Error Canonical path ('/' or '/segment/.../') or WP_Error.
  */
-function sagnis_validate_site_path_input( $raw ) {
+function sagnis_site_creation_validate_path_input( $raw ) {
 	if ( ! is_string( $raw ) ) {
 		return new WP_Error( 'path_invalid', __( 'Enter a valid site path such as / or /site/.', 'sagnis-admin' ) );
 	}
@@ -124,12 +124,12 @@ function sagnis_validate_site_path_input( $raw ) {
  * @param int   $network_id Network ID.
  * @return array|WP_Error array{domain:string,path:string} or WP_Error.
  */
-function sagnis_validate_new_site_address( $raw_domain, $raw_path, $network_id = 1 ) {
-	$domain = sagnis_validate_site_domain_input( $raw_domain );
+function sagnis_site_creation_validate_new_site_address( $raw_domain, $raw_path, $network_id = 1 ) {
+	$domain = sagnis_site_creation_validate_domain_input( $raw_domain );
 	if ( is_wp_error( $domain ) ) {
 		return $domain;
 	}
-	$path = sagnis_validate_site_path_input( $raw_path );
+	$path = sagnis_site_creation_validate_path_input( $raw_path );
 	if ( is_wp_error( $path ) ) {
 		return $path;
 	}
@@ -236,11 +236,11 @@ function sagnis_handle_network_add_site( $blog, $wplang_raw = null ) {
 	);
 
 	$errors  = array();
-	$domain  = sagnis_validate_site_domain_input( $values['domain'] );
+	$domain  = sagnis_site_creation_validate_domain_input( $values['domain'] );
 	if ( is_wp_error( $domain ) ) {
 		$errors[] = $domain->get_error_message();
 	}
-	$path = sagnis_validate_site_path_input( $values['path'] );
+	$path = sagnis_site_creation_validate_path_input( $values['path'] );
 	if ( is_wp_error( $path ) ) {
 		$errors[] = $path->get_error_message();
 	}

@@ -145,3 +145,29 @@ function sagnis_apply_brand_token_rules( $translation, $text, $rules ) {
 
 	return null;
 }
+
+/**
+ * Apply brand/URL token rules first, then fall back to a translated map lookup.
+ *
+ * Shared tail for screen-gated Sagnis gettext callbacks. Token rule results are
+ * returned directly (brand tokens already applied to $translation); map entries
+ * are resolved non-recursively via sagnis_i18n_t() in $domain.
+ *
+ * @param string $translation Current translation.
+ * @param string $text        Original msgid.
+ * @param array  $token_rules Brand/URL token rules map.
+ * @param array  $map         Override msgid map (checked only when token rules miss).
+ * @param string $domain      Sagnis catalog domain for map lookups.
+ * @return string
+ */
+function sagnis_apply_token_rules_or_map( $translation, $text, array $token_rules, array $map = array(), $domain = 'sagnis-admin' ) {
+	$token_result = sagnis_apply_brand_token_rules( $translation, $text, $token_rules );
+	if ( null !== $token_result ) {
+		return $token_result;
+	}
+	if ( ! function_exists( 'sagnis_i18n_translate_map' ) ) {
+		require_once __DIR__ . '/i18n.php';
+	}
+	return sagnis_i18n_translate_map( $translation, $text, $map, $domain );
+}
+

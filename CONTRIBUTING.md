@@ -133,3 +133,7 @@ If you want to contribute directly to WordPress Core or Gutenberg rather than Sa
 - **Gutenberg (Block Editor):** development happens on GitHub in [WordPress/gutenberg](https://github.com/WordPress/gutenberg).
 
 Sagnis regularly benefits from upstream work and aims to keep our patches small and forward-compatible with those upstream changes.
+
+## Code architecture and conventions
+
+Before adding or renaming Sagnis modules, hooks, or functions, read [`docs/architecture.md`](docs/architecture.md) — the canonical module map, directory layering, canonical domain-prefix table, and hook/i18n/escaping rules.

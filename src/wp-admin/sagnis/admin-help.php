@@ -12,9 +12,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-require_once __DIR__ . '/i18n.php';
+require_once ABSPATH . 'wp-includes/sagnis/i18n.php';
 
-require_once __DIR__ . '/brand-tokens.php';
+require_once ABSPATH . 'wp-includes/sagnis/brand-tokens.php';
 
 /**
  * Filters help strings on non-Settings admin management screens.
@@ -76,12 +76,7 @@ function sagnis_filter_admin_help_gettext( $translation, $text ) {
 		'<a href="https://wordpress.org/support/forums/">Support forums</a>' => array( 'url' => $support_url ),
 	);
 
-	$token_result = sagnis_apply_brand_token_rules( $translation, $text, $token_rules );
-	if ( null !== $token_result ) {
-		return $token_result;
-	}
-
-	return isset( $map[ $text ] ) ? sagnis_i18n_t( $map[ $text ], 'sagnis-admin' ) : $translation;
+	return sagnis_apply_token_rules_or_map( $translation, $text, $token_rules, $map, 'sagnis-admin' );
 }
 
 add_filter( 'gettext', 'sagnis_filter_admin_help_gettext', 10, 2 );

@@ -95,7 +95,7 @@ jobs:
           unzip -Z1 "${archive}" | grep '^wordpress/wp-includes/version.php$' >/dev/null
           unzip -Z1 "${archive}" | grep '^wordpress/wp-includes/sagnis/bootstrap.php$' >/dev/null
           unzip -Z1 "${archive}" | grep '^wordpress/wp-includes/sagnis/assets/sagnis-logo.svg$' >/dev/null
-          unzip -Z1 "${archive}" | grep '^wordpress/wp-admin/sagnis/bootstrap.php$' >/dev/null
+          unzip -Z1 "${archive}" | grep '^wordpress/wp-admin/sagnis/admin-bootstrap.php$' >/dev/null
           unzip -Z1 "${archive}" | grep '^wordpress/wp-includes/sagnis/assets/sagnis-icon-32.png$' >/dev/null
           unzip -Z1 "${archive}" | grep '^wordpress/wp-admin/sagnis/assets/color-scheme/colors.min.css$' >/dev/null
           unzip -Z1 "${archive}" | grep '^wordpress/wp-includes/sagnis/release-check.php$' >/dev/null

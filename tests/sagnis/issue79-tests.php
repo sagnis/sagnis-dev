@@ -50,10 +50,10 @@ require ABSPATH . 'wp-includes/sagnis/brand-tokens.php';
 require ABSPATH . 'wp-includes/sagnis/brand.php';
 require ABSPATH . 'wp-includes/sagnis/errors.php';
 require ABSPATH . 'wp-includes/sagnis/sample-data.php';
-require ABSPATH . 'wp-includes/sagnis/updates-ui.php';
-require ABSPATH . 'wp-includes/sagnis/dashboard.php';
-require ABSPATH . 'wp-includes/sagnis/settings.php';
-require ABSPATH . 'wp-includes/sagnis/admin-help.php';
+require ABSPATH . 'wp-admin/sagnis/updates-ui.php';
+require ABSPATH . 'wp-admin/sagnis/dashboard.php';
+require ABSPATH . 'wp-admin/sagnis/settings.php';
+require ABSPATH . 'wp-admin/sagnis/admin-help.php';
 require ABSPATH . 'wp-includes/sagnis/installer.php';
 require ABSPATH . 'wp-includes/sagnis/identity.php';
 

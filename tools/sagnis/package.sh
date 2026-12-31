@@ -48,7 +48,7 @@ required_files=(
 	"wp-content/sagnis/branding/stock/theme.json"
 	"wp-content/sagnis/branding/sagnis/logo.svg"
 	"wp-content/sagnis/branding/sagnis/admin-mark.svg"
-	"wp-admin/sagnis/bootstrap.php"
+	"wp-admin/sagnis/admin-bootstrap.php"
 	"wp-admin/sagnis/about.php"
 	"wp-admin/sagnis/info-pages.php"
 	"wp-includes/sagnis/color-scheme.php"

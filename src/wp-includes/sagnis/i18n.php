@@ -252,6 +252,22 @@ function sagnis_i18n_mo( $domain, $locale ) {
  * @param string $domain Sagnis text domain ('sagnis' or 'sagnis-admin').
  * @return string
  */
+/**
+ * Translate a msgid through an explicit Sagnis override map using non-recursive lookup.
+ *
+ * Safe to call inside gettext filter callbacks. Falls back to $translation when
+ * $text is not a key in $map (or maps to null).
+ *
+ * @param mixed  $translation Current translation.
+ * @param mixed  $text        Source msgid key.
+ * @param array  $map         Map of source msgid => replacement msgid.
+ * @param string $domain      Sagnis catalog domain (default 'sagnis-admin').
+ * @return mixed
+ */
+function sagnis_i18n_translate_map( $translation, $text, array $map, $domain = 'sagnis-admin' ) {
+	return isset( $map[ $text ] ) ? sagnis_i18n_t( $map[ $text ], $domain ) : $translation;
+}
+
 function sagnis_i18n_t( $msgid, $domain = 'sagnis' ) {
 	if ( ! is_string( $msgid ) || '' === $msgid ) {
 		return $msgid;

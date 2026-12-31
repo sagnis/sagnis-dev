@@ -33,7 +33,7 @@ Exact order relative to WordPress startup (`src/wp-settings.php` line numbers ap
 
 What `src/wp-includes/sagnis/bootstrap.php` does at require time:
 - `require_once` of runtime modules under `src/wp-includes/sagnis/`, each ending in hook registrations.
-- `if ( is_admin() && file_exists( ABSPATH . 'wp-admin/sagnis/bootstrap.php' ) )` — loads the admin-only Sagnis bootstrap (which requires `about.php`, `privacy.php`, `info-pages.php`, `calls-home.php`), registering admin hooks.
+- `if ( is_admin() && file_exists( ABSPATH . 'wp-admin/sagnis/admin-bootstrap.php' ) )` — loads the admin-only Sagnis bootstrap (which requires `about.php`, `privacy.php`, `info-pages.php`, `calls-home.php`), registering admin hooks.
 
 ## 2. Load-time rules (v1 guarantees and obligations)
 
