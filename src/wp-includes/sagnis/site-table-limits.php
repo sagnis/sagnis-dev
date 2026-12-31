@@ -21,6 +21,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/site-health.php';
+
 /**
  * Returns configured minimum leading-zero site ID width (0 for legacy layout).
  *
@@ -367,15 +369,13 @@ function sagnis_site_health_site_table_headroom_test() {
 		$max_length
 	);
 
-	return array(
-		'label'       => $label,
-		'status'      => $status,
-		'badge'       => array(
-			'label' => __( 'Sagnis table limits', 'sagnis-admin' ),
-			'color' => $color,
-		),
-		'description' => '<p>' . $description . '</p>',
-		'test'        => 'sagnis_site_table_identifier_headroom',
+	return sagnis_site_health_build_result(
+		'sagnis_site_table_identifier_headroom',
+		$label,
+		$status,
+		__( 'Sagnis table limits', 'sagnis-admin' ),
+		$color,
+		'<p>' . $description . '</p>'
 	);
 }
 

@@ -9,6 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once ABSPATH . 'wp-includes/sagnis/site-health.php';
+
 /**
  * Removes the Events/News and Browse Happy meta boxes from all dashboard contexts.
  *
@@ -60,16 +62,14 @@ function sagnis_disable_browse_happy_notice( $notice ) {
  * @return array Site Health test result array.
  */
 function sagnis_site_health_dotorg_test() {
-	$result = array(
-		'label'       => 'Can communicate with WordPress.org for plugins and themes',
-		'status'      => 'good',
-		'badge'       => array(
-			'label' => 'Security',
-			'color' => 'blue',
-		),
-		'description' => '<p>Checks connectivity to the WordPress.org plugin and theme directory API used by Sagnis. Core update and checksum endpoints are intentionally disabled in Sagnis and are not part of this test.</p>',
-		'actions'     => '',
-		'test'        => 'sagnis_dotorg_communication',
+	$result = sagnis_site_health_build_result(
+		'sagnis_dotorg_communication',
+		'Can communicate with WordPress.org for plugins and themes',
+		'good',
+		'Security',
+		'blue',
+		'<p>Checks connectivity to the WordPress.org plugin and theme directory API used by Sagnis. Core update and checksum endpoints are intentionally disabled in Sagnis and are not part of this test.</p>',
+		''
 	);
 
 	if ( ! function_exists( 'wp_remote_get' ) ) {
@@ -104,16 +104,14 @@ function sagnis_site_health_dotorg_test() {
  * @return array Site Health test result array.
  */
 function sagnis_site_health_background_updates_test() {
-	return array(
-		'label'       => 'Core updates use verified signed Sagnis builds',
-		'status'      => 'good',
-		'badge'       => array(
-			'label' => 'Security',
-			'color' => 'blue',
-		),
-		'description' => '<p>Sagnis disables WordPress.org core updates and verifies Ed25519-signed Sagnis channel pointers and release manifests instead, with native 1-click install and manual verified ZIP fallback. Sagnis automatic core updates are off by default unless opted in. Plugin and theme update checks remain enabled, and plugin/theme auto-updates can be enabled individually.</p>',
-		'actions'     => '',
-		'test'        => 'sagnis_background_updates',
+	return sagnis_site_health_build_result(
+		'sagnis_background_updates',
+		'Core updates use verified signed Sagnis builds',
+		'good',
+		'Security',
+		'blue',
+		'<p>Sagnis disables WordPress.org core updates and verifies Ed25519-signed Sagnis channel pointers and release manifests instead, with native 1-click install and manual verified ZIP fallback. Sagnis automatic core updates are off by default unless opted in. Plugin and theme update checks remain enabled, and plugin/theme auto-updates can be enabled individually.</p>',
+		''
 	);
 }
 
@@ -123,20 +121,18 @@ function sagnis_site_health_background_updates_test() {
  * @return array Site Health test result array.
  */
 function sagnis_site_health_version_test() {
-	return array(
-		'label'       => sprintf( 'Sagnis %s', sagnis_version() ),
-		'status'      => 'good',
-		'badge'       => array(
-			'label' => 'Security',
-			'color' => 'blue',
-		),
-		'description' => sprintf(
+	return sagnis_site_health_build_result(
+		'sagnis_version',
+		sprintf( 'Sagnis %s', sagnis_version() ),
+		'good',
+		'Security',
+		'blue',
+		sprintf(
 			'<p>Your site is running Sagnis %s (WordPress %s compatibility). Core updates install verified signed Sagnis builds from your selected channel (native or manual verified ZIP) rather than WordPress.org update offers.</p>',
 			esc_html( sagnis_version() ),
 			esc_html( sagnis_wordpress_compatibility_version() )
 		),
-		'actions'     => '',
-		'test'        => 'sagnis_version',
+		''
 	);
 }
 
