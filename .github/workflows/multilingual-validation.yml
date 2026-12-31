@@ -14,6 +14,16 @@ on:
       - 'patches/core/*'
       - 'wordpress-baseline.json'
       - '.github/workflows/multilingual-validation.yml'
+      - 'src/wp-admin/sagnis/multilingual-admin.php'
+      - 'src/wp-includes/sagnis/multilingual-routing.php'
+      - 'src/wp-includes/sagnis/multilingual-integrations.php'
+      - 'src/wp-admin/sagnis/admin-bootstrap.php'
+      - 'tests/release/multilingual-smoke.mjs'
+      - 'tests/release/multilingual-*'
+      - 'tests/sagnis/issue33*-tests.php'
+      - 'docs/multilingual.md'
+      - 'docs/multilingual-compatibility.md'
+      - 'languages/**'
       - 'tools/sagnis/package.sh'
       - 'tools/sagnis/patches.sh'
   push:
@@ -28,6 +38,16 @@ on:
       - 'patches/core/*'
       - 'wordpress-baseline.json'
       - '.github/workflows/multilingual-validation.yml'
+      - 'src/wp-admin/sagnis/multilingual-admin.php'
+      - 'src/wp-includes/sagnis/multilingual-routing.php'
+      - 'src/wp-includes/sagnis/multilingual-integrations.php'
+      - 'src/wp-admin/sagnis/admin-bootstrap.php'
+      - 'tests/release/multilingual-smoke.mjs'
+      - 'tests/release/multilingual-*'
+      - 'tests/sagnis/issue33*-tests.php'
+      - 'docs/multilingual.md'
+      - 'docs/multilingual-compatibility.md'
+      - 'languages/**'
       - 'tools/sagnis/package.sh'
       - 'tools/sagnis/patches.sh'
 
@@ -99,5 +119,78 @@ jobs:
         with:
           name: issue335-native-report-${{ github.run_id }}
           path: ${{ runner.temp }}/issue335-native-report.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  packaged-e2e:
+    name: Packaged Playwright E2E, Playground, and Alpha 10 upgrade/rollback (#339)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@bf6b4fbd49ca58e4608c9c89fba0b8d90bd2a39f # 2.35.5
+        with:
+          php-version: '8.3'
+          extensions: mysqli, pdo, pdo_mysql, zip, zlib, curl
+          coverage: none
+
+      - name: Set up Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Set up npm
+        uses: ./.github/actions/setup-npm
+
+      - name: Read Gutenberg lock
+        id: gutenberg
+        run: |
+          node -e "const fs = require('fs'); const config = require('./tools/gutenberg/utils').readGutenbergConfig(); if (config.isMutable) throw new Error('Sagnis packages require an immutable Gutenberg commit'); fs.appendFileSync(process.env.GITHUB_OUTPUT, 'digest=' + config.digest.replace(/^sha256:/, '') + '\n');"
+
+      - name: Cache verified Gutenberg artifact
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: gutenberg
+          key: gutenberg-${{ runner.os }}-${{ steps.gutenberg.outputs.digest }}
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build WordPress
+        run: npm run build
+
+      - name: Package test ZIP
+        run: bash tools/sagnis/package.sh test
+
+      - name: Verify Core patches parity
+        run: bash tools/sagnis/patches.sh verify
+
+      - name: Install Playwright Chromium for packaged E2E
+        timeout-minutes: 10
+        run: |
+          npx playwright install chromium
+          node -e "const { chromium } = require('playwright'); chromium.launch({ headless: true }).then(async (b) => { await b.close(); console.log('Chromium launch verified'); }).catch((err) => { console.error(err); process.exit(1); });"
+
+      - name: Run #339 packaged multilingual E2E (native MySQL/MariaDB, Playground, Alpha 10 upgrade/rollback)
+        timeout-minutes: 58
+        run: node tests/release/multilingual-smoke.mjs --zip=dist/sagnis-test.zip --report="${{ runner.temp }}/multilingual-smoke-report.json"
+
+      - name: Upload #339 E2E report and failure diagnostics
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: multilingual-smoke-report-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/multilingual-smoke-report.json
+            ${{ runner.temp }}/multilingual-smoke-artifacts*
           if-no-files-found: warn
           retention-days: 14
