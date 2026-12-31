@@ -679,8 +679,8 @@ function sagnis_resolve_signed_upgrade_target( $target_spec, $context = array() 
 		if ( ! sagnis_update_is_base_version( $version ) || 1 !== preg_match( '/^\d{14}$/D', $build_id ) ) {
 			return sagnis_update_error( 'sagnis_invalid_target_version', __( 'Requested version or Build ID is invalid.', 'sagnis-admin' ) );
 		}
-		$channel = isset( $context['channel'] ) && sagnis_update_channel_is_valid( $context['channel'] ) ? $context['channel'] : ( function_exists( 'sagnis_get_update_channel' ) ? sagnis_get_update_channel() : '' );
-		if ( ! sagnis_update_channel_is_valid( $channel ) || ! function_exists( 'sagnis_get_release_status' ) ) {
+		$channel = isset( $context['channel'] ) && sagnis_channel_is_valid( $context['channel'] ) ? $context['channel'] : ( function_exists( 'sagnis_get_update_channel' ) ? sagnis_get_update_channel() : '' );
+		if ( ! sagnis_channel_is_valid( $channel ) || ! function_exists( 'sagnis_get_release_status' ) ) {
 			return sagnis_update_error( 'sagnis_update_channel_unset', __( 'Select an update channel before installing a Sagnis update.', 'sagnis-admin' ) );
 		}
 
@@ -799,9 +799,9 @@ function sagnis_resolve_signed_upgrade_target( $target_spec, $context = array() 
 	}
 
 	// Current channel pointer supplies verified yank policy; refuse when policy cannot be verified unless filtered.
-	$channel = isset( $context['channel'] ) && sagnis_update_channel_is_valid( $context['channel'] ) ? $context['channel'] : ( function_exists( 'sagnis_get_update_channel' ) ? sagnis_get_update_channel() : '' );
+	$channel = isset( $context['channel'] ) && sagnis_channel_is_valid( $context['channel'] ) ? $context['channel'] : ( function_exists( 'sagnis_get_update_channel' ) ? sagnis_get_update_channel() : '' );
 	$pointer = null;
-	if ( sagnis_update_channel_is_valid( $channel ) && function_exists( 'sagnis_get_release_status' ) ) {
+	if ( sagnis_channel_is_valid( $channel ) && function_exists( 'sagnis_get_release_status' ) ) {
 		$policy_status = sagnis_get_release_status( true, $channel );
 		// `discover()` populates `pointer` only after full signature, channel, expiry, and sequence verification.
 		if ( is_array( $policy_status ) && is_array( $policy_status['pointer'] ?? null ) ) {
@@ -1468,15 +1468,15 @@ function sagnis_run_signed_core_upgrade( $target_spec, $skin_or_context = array(
 		// 6. Record verified install metadata non-autoloaded; preserve explicit sagnis_update_channel option untouched.
 		$record_origin = $channel;
 		if ( 'forward' !== $mode ) {
-			if ( isset( $installed_bi['channel_origin'] ) && sagnis_update_channel_is_valid( $installed_bi['channel_origin'] ) ) {
+			if ( isset( $installed_bi['channel_origin'] ) && sagnis_channel_is_valid( $installed_bi['channel_origin'] ) ) {
 				$record_origin = (string) $installed_bi['channel_origin'];
-			} elseif ( isset( $resolved['pointer']['channel'] ) && sagnis_update_channel_is_valid( $resolved['pointer']['channel'] ) ) {
+			} elseif ( isset( $resolved['pointer']['channel'] ) && sagnis_channel_is_valid( $resolved['pointer']['channel'] ) ) {
 				$record_origin = (string) $resolved['pointer']['channel'];
 			}
 		}
-		if ( ! sagnis_update_channel_is_valid( $record_origin ) ) {
+		if ( ! sagnis_channel_is_valid( $record_origin ) ) {
 			$prev_record = get_option( 'sagnis_installed_build', array() );
-			if ( is_array( $prev_record ) && isset( $prev_record['channel_origin'] ) && sagnis_update_channel_is_valid( $prev_record['channel_origin'] ) ) {
+			if ( is_array( $prev_record ) && isset( $prev_record['channel_origin'] ) && sagnis_channel_is_valid( $prev_record['channel_origin'] ) ) {
 				$record_origin = (string) $prev_record['channel_origin'];
 			} else {
 				$record_origin = '';
@@ -1574,9 +1574,9 @@ function sagnis_core_upgrade_record_build_metadata_on_wp_install() {
 	$artifact = isset( $info['artifact_version'] ) && sagnis_update_is_artifact_string( (string) $info['artifact_version'] )
 		? (string) $info['artifact_version']
 		: (string) $info['version'];
-	$origin = isset( $info['channel_origin'] ) && sagnis_update_channel_is_valid( $info['channel_origin'] ) ? (string) $info['channel_origin'] : '';
+	$origin = isset( $info['channel_origin'] ) && sagnis_channel_is_valid( $info['channel_origin'] ) ? (string) $info['channel_origin'] : '';
 	$existing = function_exists( 'get_option' ) ? get_option( 'sagnis_installed_build', array() ) : array();
-	if ( is_array( $existing ) && '' === $origin && isset( $existing['channel_origin'] ) && sagnis_update_channel_is_valid( $existing['channel_origin'] ) ) {
+	if ( is_array( $existing ) && '' === $origin && isset( $existing['channel_origin'] ) && sagnis_channel_is_valid( $existing['channel_origin'] ) ) {
 		$origin = (string) $existing['channel_origin'];
 	}
 	$record = array(

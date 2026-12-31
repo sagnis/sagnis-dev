@@ -480,7 +480,7 @@ t22_assert( false !== strpos( $html_avail, $rel_a['sha256'] ), 'signed SHA-256 d
 t22_assert( false === strpos( $html_avail, 'downloads.wordpress.org' ) && false === strpos( $html_avail, 'api.github.com' ), 'no wp.org core download links or GitHub API URLs on card' );
 
 // Auto-update eligibility pure helper for #95 from verified cached state.
-$elig = sagnis_get_auto_update_eligibility( 'alpha' );
+$elig = sagnis_release_get_auto_update_eligibility( 'alpha' );
 t22_assert( true === $elig['eligible'] && 'minor' === $elig['bump'] && $elig['manifest']['build_id'] === '20261223120000', 'auto-update eligibility exposes eligible verified offer with bump metadata' );
 t22_assert( false === sagnis_update_is_candidate_allowed( $rel_a, $ptr_a, array( 'version' => '1.1.0', 'build_id' => '20261223120000' ), array( 'selected_channel' => 'alpha' ) ), '#92 helper rejects equal build candidate' );
 
@@ -508,7 +508,7 @@ sagnis_reset_build_info_cache();
 $rel_eq = t22_rel( '1.1.0', '20261223140000', 61 );
 t22_serve_pair( t22_sign( t22_ptr( $rel_eq, 'alpha', 202 ) ), t22_sign( $rel_eq ) );
 $r_eq = sagnis_get_release_status( true, 'alpha' );
-t22_assert( 'up-to-date' === $r_eq['state'] && false === sagnis_get_auto_update_eligibility( 'alpha' )['eligible'], 'equal Build ID on same base is up-to-date not offered' );
+t22_assert( 'up-to-date' === $r_eq['state'] && false === sagnis_release_get_auto_update_eligibility( 'alpha' )['eligible'], 'equal Build ID on same base is up-to-date not offered' );
 $t22_uptodate_html_early = t22_render_card();
 t22_assert( false !== strpos( $t22_uptodate_html_early, 'Sagnis signed automatic updates are separate and opt-in (off by default)' ) && false === strpos( $t22_uptodate_html_early, 'version checks, and auto-updates remain disabled' ), 'up-to-date footer distinguishes disabled WordPress.org auto-updates from opt-in Sagnis auto-updates' );
 $html_uptodate = t22_render_card();

@@ -99,7 +99,7 @@ $entry = array(
 	'notes_url' => $expected_notes, 'prerelease' => $prerelease_expected,
 );
 $feed = array( 'schema' => 1, 'channel' => $channel, 'latest' => $entry, 'builds' => array( $entry ) );
-$best = sagnis_find_latest_manual_release( $feed, $channel );
+$best = sagnis_release_find_latest_manual( $feed, $channel );
 if ( ! is_array( $best ) || $best['tag'] !== $expected_tag || $best['zip_url'] !== $expected_zip || $best['checksum_url'] !== $expected_sum ) {
 	$fail( 'expected artifact not selected on its own channel feed' );
 }
@@ -110,11 +110,11 @@ if ( sagnis_release_display_state( array( 'ok' => true, 'latest' => $best ) ) !=
 $wrong_channel = array_merge( $entry, array( 'channel' => 'stable' === $channel ? 'alpha' : 'stable', 'tag' => 'v99.0.0', 'version' => '99.0.0', 'artifact_version' => '99.0.0' ) );
 $draft_decoy = array_merge( $entry, array( 'version' => '99.0.1', 'artifact_version' => '99.0.1-build.20990101000000', 'tag' => 'v99.0.1-build.20990101000000', 'draft' => true ) );
 $decoy_feed = array( 'channel' => $channel, 'builds' => array( $wrong_channel, $draft_decoy, $entry ) );
-$best_decoy = sagnis_find_latest_manual_release( $decoy_feed, $channel );
+$best_decoy = sagnis_release_find_latest_manual( $decoy_feed, $channel );
 if ( ! is_array( $best_decoy ) || $best_decoy['tag'] !== $expected_tag ) {
 	$fail( 'cross-channel or draft decoy won discovery' );
 }
-if ( null !== sagnis_find_latest_manual_release( $feed, 'stable' === $channel ? 'alpha' : 'stable' ) ) {
+if ( null !== sagnis_release_find_latest_manual( $feed, 'stable' === $channel ? 'alpha' : 'stable' ) ) {
 	$fail( 'entry leaked into a different channel subscription' );
 }
 

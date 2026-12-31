@@ -194,7 +194,7 @@ function sagnis_version_metadata() {
 /**
  * Checks whether a channel slug is allowed.
  */
-function sagnis_update_channel_is_valid( $channel ) {
+function sagnis_channel_is_valid( $channel ) {
 	return is_string( $channel ) && in_array( $channel, array( 'alpha', 'beta', 'stable' ), true );
 }
 
@@ -207,17 +207,17 @@ function sagnis_update_channel_is_valid( $channel ) {
  *
  * @return array{channel:string,source:string}
  */
-function sagnis_resolve_update_channel() {
+function sagnis_channel_resolve() {
 	if ( defined( 'SAGNIS_UPDATE_CHANNEL' ) ) {
 		$candidate = constant( 'SAGNIS_UPDATE_CHANNEL' );
-		if ( sagnis_update_channel_is_valid( $candidate ) ) {
+		if ( sagnis_channel_is_valid( $candidate ) ) {
 			return array( 'channel' => $candidate, 'source' => 'constant' );
 		}
 	}
 
 	if ( function_exists( 'get_option' ) ) {
 		$stored = get_option( 'sagnis_update_channel', '' );
-		if ( sagnis_update_channel_is_valid( $stored ) ) {
+		if ( sagnis_channel_is_valid( $stored ) ) {
 			return array( 'channel' => $stored, 'source' => 'option' );
 		}
 	}
@@ -225,10 +225,10 @@ function sagnis_resolve_update_channel() {
 	$origin = sagnis_raw_origin_channel();
 	if ( '' !== $origin ) {
 		$default = apply_filters( 'sagnis.default_update_channel', $origin );
-		if ( ! sagnis_update_channel_is_valid( $default ) ) {
+		if ( ! sagnis_channel_is_valid( $default ) ) {
 			$default = $origin;
 		}
-		if ( sagnis_update_channel_is_valid( $default ) ) {
+		if ( sagnis_channel_is_valid( $default ) ) {
 			return array( 'channel' => $default, 'source' => 'origin' );
 		}
 	}
@@ -240,17 +240,17 @@ function sagnis_resolve_update_channel() {
  * Returns effective channel preference or empty string when unset.
  */
 function sagnis_get_update_channel() {
-	$resolved = sagnis_resolve_update_channel();
+	$resolved = sagnis_channel_resolve();
 	$value    = $resolved['channel'];
 	$filtered = apply_filters( 'sagnis.update_channel', $value );
-	return sagnis_update_channel_is_valid( $filtered ) ? $filtered : $value;
+	return sagnis_channel_is_valid( $filtered ) ? $filtered : $value;
 }
 
 /**
  * Returns where the stored/derived effective channel came from: constant, option, origin, or unset.
  */
 function sagnis_update_channel_source() {
-	$resolved = sagnis_resolve_update_channel();
+	$resolved = sagnis_channel_resolve();
 	return $resolved['source'];
 }
 
@@ -263,7 +263,7 @@ function sagnis_save_update_channel( $channel ) {
 	if ( function_exists( 'current_user_can' ) && ( ! current_user_can( 'manage_options' ) || ! current_user_can( 'update_core' ) ) ) {
 		return new WP_Error( 'sagnis_update_channel_forbidden', __( 'You are not allowed to change the update channel.', 'sagnis-admin' ) );
 	}
-	if ( ! sagnis_update_channel_is_valid( $channel ) ) {
+	if ( ! sagnis_channel_is_valid( $channel ) ) {
 		return new WP_Error( 'sagnis_invalid_update_channel', __( 'Invalid update channel selected.', 'sagnis-admin' ) );
 	}
 	update_option( 'sagnis_update_channel', $channel, false );
@@ -283,12 +283,12 @@ function sagnis_raw_origin_channel() {
 	$in_progress = true;
 	$origin      = '';
 	$info        = sagnis_build_info();
-	if ( isset( $info['channel_origin'] ) && sagnis_update_channel_is_valid( $info['channel_origin'] ) ) {
+	if ( isset( $info['channel_origin'] ) && sagnis_channel_is_valid( $info['channel_origin'] ) ) {
 		$origin = $info['channel_origin'];
 	}
 	if ( function_exists( 'get_option' ) ) {
 		$installed = get_option( 'sagnis_installed_build', array() );
-		if ( is_array( $installed ) && isset( $installed['channel_origin'] ) && sagnis_update_channel_is_valid( $installed['channel_origin'] ) ) {
+		if ( is_array( $installed ) && isset( $installed['channel_origin'] ) && sagnis_channel_is_valid( $installed['channel_origin'] ) ) {
 			$origin = $installed['channel_origin'];
 		}
 	}
@@ -375,14 +375,14 @@ function sagnis_channel_selector_html() {
 	$can_edit = ! function_exists( 'current_user_can' ) || ( current_user_can( 'manage_options' ) && current_user_can( 'update_core' ) );
 	$constant = 'constant' === $source;
 	$out      = '';
-	if ( 'origin' === $source && sagnis_update_channel_is_valid( $current ) ) {
+	if ( 'origin' === $source && sagnis_channel_is_valid( $current ) ) {
 		$out .= '<p><strong>' . esc_html__( 'Channel default from your installed build', 'sagnis-admin' ) . '</strong></p>';
 		$out .= '<p>' . sprintf(
 			/* translators: %s: update channel label. */
 			esc_html__( 'Receiving update offers from the %s channel by default because this site was installed from that channel.', 'sagnis-admin' ),
 			esc_html( sagnis_channel_label( $current ) )
 		) . ' ' . esc_html__( 'Choose a channel below to override this default; saving stores an explicit preference.', 'sagnis-admin' ) . '</p>';
-	} elseif ( 'option' === $source && sagnis_update_channel_is_valid( $current ) ) {
+	} elseif ( 'option' === $source && sagnis_channel_is_valid( $current ) ) {
 		$out .= '<p>' . sprintf(
 			/* translators: %s: update channel label. */
 			esc_html__( 'Your update channel is explicitly set to %s.', 'sagnis-admin' ),
@@ -412,7 +412,7 @@ function sagnis_channel_selector_html() {
 	}
 	$out .= '</select> ';
 	$out .= '<button type="submit" class="button">' . esc_html__( 'Save channel', 'sagnis-admin' ) . '</button>';
-	if ( 'origin' === $source && sagnis_update_channel_is_valid( $current ) ) {
+	if ( 'origin' === $source && sagnis_channel_is_valid( $current ) ) {
 		$out .= ' <span class="description sagnis-channel-origin-default">' . sprintf(
 			/* translators: %s: update channel label. */
 			esc_html__( 'Current default: %s', 'sagnis-admin' ),
@@ -465,7 +465,7 @@ function sagnis_unset_channel_notice_html() {
 /**
  * Admin POST handler for explicit channel changes.
  */
-function sagnis_handle_update_channel_post() {
+function sagnis_channel_handle_update_post() {
 	if ( function_exists( 'check_admin_referer' ) ) {
 		check_admin_referer( 'sagnis-update-channel', 'sagnis_update_channel_nonce' );
 	}
@@ -483,5 +483,5 @@ function sagnis_handle_update_channel_post() {
 }
 
 if ( function_exists( 'add_action' ) ) {
-	add_action( 'admin_post_sagnis_update_channel', 'sagnis_handle_update_channel_post' );
+	add_action( 'admin_post_sagnis_update_channel', 'sagnis_channel_handle_update_post' );
 }
