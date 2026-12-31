@@ -1612,7 +1612,7 @@ if ( ! isset( $argv[1] ) || 0 !== strpos( $argv[1], '--mode=' ) ) {
 
 	$pkg = json_decode( (string) file_get_contents( $root_abs . '/package.json' ), true );
 	$check( is_array( $pkg ) && isset( $pkg['scripts']['test:sagnis'] ), 'package.json valid JSON with test:sagnis script' );
-	$check( str_ends_with( $pkg['scripts']['test:sagnis'], ' && php tests/sagnis/issue337-tests.php' ), 'package.json test:sagnis ends with issue337-tests.php entry' );
+	$check( 1 === substr_count( $pkg['scripts']['test:sagnis'], 'php tests/sagnis/issue337-tests.php' ), 'package.json test:sagnis includes issue337-tests.php exactly once' );
 	$check( str_contains( $pkg['scripts']['test:sagnis'], ' && php tests/sagnis/issue335-tests.php' ), 'package.json test:sagnis retains issue335-tests.php' );
 
 	exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $root_abs . '/tools/i18n/make-pot.php' ) . ' --check 2>&1', $pot_out, $pot_rc );

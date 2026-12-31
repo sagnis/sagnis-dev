@@ -73,6 +73,7 @@ Column 1 is the exact current tracked path (parity-tested in `test:sagnis`). Col
 | `src/wp-admin/sagnis/admin-bootstrap.php` | unchanged |
 | `src/wp-admin/sagnis/admin-calls-home.php` | unchanged |
 | `src/wp-admin/sagnis/info-pages.php` | unchanged |
+| `src/wp-admin/sagnis/multilingual-admin.php` | added in Alpha 11 (#336) |
 | `src/wp-admin/sagnis/news.php` | unchanged |
 | `src/wp-admin/sagnis/privacy.php` | unchanged |
 | `src/wp-admin/sagnis/security-visibility.php` | unchanged |
