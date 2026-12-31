@@ -23,7 +23,7 @@ require_once __DIR__ . '/brand-tokens.php';
  * @return string
  */
 function sagnis_filter_error_gettext( $translation, $text ) {
-	if ( ! is_string( $text ) ) {
+	if ( 'WordPress &rsaquo; Error' !== $text && 'Learn more about troubleshooting WordPress.' !== $text ) {
 		return $translation;
 	}
 

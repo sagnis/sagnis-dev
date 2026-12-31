@@ -228,11 +228,11 @@ msgstr ""
 msgid "Downloaded package size does not match the signed manifest. Installation aborted before unpacking."
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:108
+#: src/wp-includes/sagnis/site-health.php:111
 msgid "Ed25519 verification is not working because PHP Sodium and the bundled sodium_compat library are unavailable or failing. Sagnis will not download or install a build without successful signature verification."
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:96
+#: src/wp-includes/sagnis/site-health.php:99
 msgid "Ed25519 verification is working through PHP Sodium or the bundled sodium_compat library. Signed Sagnis builds can be verified before installation."
 msgstr ""
 
@@ -560,11 +560,11 @@ msgstr ""
 msgid "Sagnis migration-plugin table prefix compatibility"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:90
+#: src/wp-includes/sagnis/site-health.php:93
 msgid "Sagnis signed updates are available"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:102
+#: src/wp-includes/sagnis/site-health.php:105
 msgid "Sagnis signed updates are unavailable"
 msgstr ""
 
@@ -596,7 +596,7 @@ msgstr ""
 msgid "Save channel"
 msgstr ""
 
-#: src/wp-includes/sagnis/site-health.php:105 src/wp-includes/sagnis/site-health.php:93
+#: src/wp-includes/sagnis/site-health.php:108 src/wp-includes/sagnis/site-health.php:96
 msgid "Security"
 msgstr ""
 
