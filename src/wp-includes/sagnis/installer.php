@@ -217,12 +217,7 @@ function sagnis_filter_installer_gettext( $translation, $text ) {
 		'All right, sparky! You&#8217;ve made it through this part of the installation. WordPress can now communicate with your database. If you are ready, time now to&hellip;' => 'brand',
 	);
 
-	$token_result = sagnis_apply_brand_token_rules( $translation, $text, $token_rules );
-	if ( null !== $token_result ) {
-		return $token_result;
-	}
-
-	return isset( $map[ $text ] ) ? sagnis_i18n_t( $map[ $text ], 'sagnis-admin' ) : $translation;
+	return sagnis_apply_token_rules_or_map( $translation, $text, $token_rules, $map, 'sagnis-admin' );
 }
 
 /**

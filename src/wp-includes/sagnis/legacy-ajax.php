@@ -10,6 +10,10 @@
  * @package Sagnis
  */
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /**
  * Mark the request after WordPress has parsed its rewrite/query request.
  *
