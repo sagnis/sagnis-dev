@@ -89,6 +89,9 @@ function writeWpConfig(wpDir, cfg) {
 		`require_once ABSPATH . 'wp-settings.php';`,
 		'',
 	);
+	const envTmpDir = path.join(wpDir, 'wp-content', 'uploads', 'sagnis-test-tmp');
+	fs.mkdirSync(envTmpDir, { recursive: true });
+	lines.splice(lines.indexOf(`/* That's all, stop editing! Happy publishing. */`), 0, `define('WP_TEMP_DIR', ${JSON.stringify(envTmpDir)});`);
 	fs.writeFileSync(path.join(wpDir, 'wp-config.php'), lines.join('\n'));
 }
 
