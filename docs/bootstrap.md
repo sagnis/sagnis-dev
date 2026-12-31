@@ -54,6 +54,17 @@ What `src/wp-includes/sagnis/bootstrap.php` does at require time:
    - Core auto-update filters (`auto_update_core`, `allow_*_auto_core_updates`) remain `false`.
    - Plugin and theme update checks/downloads and manual updates remain enabled.
 
+### Context-gated module loading (added in #331, contract unchanged)
+`bootstrap.php` itself still loads at the exact `0001` Early Bootstrap v1 point and still eagerly
+registers distribution policy hooks (update policy in `core-updates.php`, plugin activation policy,
+table identifier preflight in `site-table-limits.php`, URLs, errors, installer/Multisite hooks).
+Pure admin-screen modules (`settings.php`, `updates-ui.php`, `dashboard.php`, `admin-help.php`,
+`site-creation.php`, `release-check.php`) load only when `is_admin()` is true; `core-upgrader.php`
+loads in `core-updates.php` only on admin, cron, WP-CLI, or `WP_INSTALLING` contexts; unused
+`language-packs.php` is not eagerly loaded (callers `require` it directly). Site Health sodium checks
+load `core-upgrader.php` on demand if needed. None of these gates moves the `ms-layout.php` or
+`bootstrap.php` `require` lines in `wp-settings.php` or weakens non-admin policy filters.
+
 ## 3. Multisite coexistence (Bootstrap v1 and future multisite foundation)
 
 Current Alpha 8 sites use a one-site Multisite foundation, with native MySQL/MariaDB activation during setup and Playground/SQLite activation after schema creation. Bootstrap v1 loads **before** `is_multisite()` initialization and `ms-default-filters.php`, so it must coexist cleanly when multisite is enabled:

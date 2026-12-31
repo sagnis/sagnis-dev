@@ -83,6 +83,9 @@ function sagnis_site_health_ai1wm_prefix_test() {
  * @return array
  */
 function sagnis_site_health_sodium_test() {
+	if ( ! function_exists( 'sagnis_core_upgrade_has_sodium' ) ) {
+		require_once __DIR__ . '/core-upgrader.php';
+	}
 	$available = function_exists( 'sagnis_core_upgrade_has_sodium' ) && sagnis_core_upgrade_has_sodium();
 
 	if ( $available ) {

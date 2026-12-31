@@ -10,12 +10,26 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 function sagnis_site_domain_mapping_for_url( $blog_id = null ) {
+	static $mapping_cache = array();
+
 	$blog_id = $blog_id ? (int) $blog_id : ( function_exists( 'get_current_blog_id' ) ? get_current_blog_id() : 0 );
 	if ( ! $blog_id || ! function_exists( 'get_site_meta' ) ) {
 		return false;
 	}
-	$mapping = get_site_meta( $blog_id, 'sagnis_domain_mapping', true );
-	return is_array( $mapping ) && 'active' === ( $mapping['status'] ?? '' ) && ! empty( $mapping['verified'] ) ? $mapping : false;
+	// Resolver already queried network-wide mappings on this request and proved none exist.
+	if ( isset( $GLOBALS['sagnis_has_domain_mappings'] ) && false === $GLOBALS['sagnis_has_domain_mappings'] ) {
+		return false;
+	}
+	if ( array_key_exists( $blog_id, $mapping_cache ) ) {
+		return $mapping_cache[ $blog_id ];
+	}
+	if ( count( $mapping_cache ) >= 512 ) {
+		$mapping_cache = array(); // Bound cache size for long switch_to_blog() loops.
+	}
+	$mapping  = get_site_meta( $blog_id, 'sagnis_domain_mapping', true );
+	$resolved = is_array( $mapping ) && 'active' === ( $mapping['status'] ?? '' ) && ! empty( $mapping['verified'] ) ? $mapping : false;
+	$mapping_cache[ $blog_id ] = $resolved;
+	return $resolved;
 }
 
 function sagnis_canonicalize_site_url( $url, $path, $scheme, $blog_id = null ) {

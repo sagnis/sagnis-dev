@@ -24,7 +24,12 @@ require_once __DIR__ . '/brand-tokens.php';
  * @return string
  */
 function sagnis_filter_sample_data_gettext( $translation, $text ) {
-	if ( ! is_string( $text ) ) {
+	if (
+		'A WordPress Commenter' !== $text
+		&& 'Welcome to WordPress. This is your first post. Edit or delete it, then start writing!' !== $text
+		&& 'As a new WordPress user, you should go to <a href="%s">your dashboard</a> to delete this page and create new pages for your content. Have fun!' !== $text
+		&& 'https://wordpress.org/' !== $text
+	) {
 		return $translation;
 	}
 

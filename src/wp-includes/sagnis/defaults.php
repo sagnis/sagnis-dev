@@ -62,17 +62,19 @@ function sagnis_maybe_flush_random_content_rules() {
 	}
 
 	$option = 'sagnis_random_content_rules_hardened_v1';
-	$done   = function_exists( 'is_multisite' ) && is_multisite() ? get_site_option( $option, false ) : get_option( $option, false );
+	// Store completion flag in an autoloaded blog option so steady-state requests cost zero SQL queries.
+	$done = get_option( $option, false );
 	if ( $done ) {
+		return;
+	}
+	if ( function_exists( 'is_multisite' ) && is_multisite() && get_site_option( $option, false ) ) {
+		// One-time migration of flag stored in network sitemeta by earlier builds (string matches core option type).
+		update_option( $option, '1', true );
 		return;
 	}
 
 	flush_rewrite_rules( false );
-	if ( function_exists( 'is_multisite' ) && is_multisite() ) {
-		update_site_option( $option, 1 );
-	} else {
-		update_option( $option, 1 );
-	}
+	update_option( $option, '1', true );
 }
 
 add_filter( 'default_option_default_comment_status', 'sagnis_filter_default_discussion_option', 10, 2 );
