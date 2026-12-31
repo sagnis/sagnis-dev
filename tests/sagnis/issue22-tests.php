@@ -479,9 +479,10 @@ t22_assert( false !== strpos( $html_avail, 'button button-primary' ) && false !=
 t22_assert( false !== strpos( $html_avail, $rel_a['sha256'] ), 'signed SHA-256 displayed on offer card' );
 t22_assert( false === strpos( $html_avail, 'downloads.wordpress.org' ) && false === strpos( $html_avail, 'api.github.com' ), 'no wp.org core download links or GitHub API URLs on card' );
 
-// Auto-update eligibility pure helper for #95 from verified cached state.
-$elig = sagnis_release_get_auto_update_eligibility( 'alpha' );
-t22_assert( true === $elig['eligible'] && 'minor' === $elig['bump'] && $elig['manifest']['build_id'] === '20261223120000', 'auto-update eligibility exposes eligible verified offer with bump metadata' );
+// Auto-update policy candidate evaluation from verified cached state.
+$elig_cached = sagnis_get_cached_release_status( 'alpha' );
+$elig = sagnis_update_client_evaluate_candidate( $elig_cached['manifest'], $elig_cached['pointer'], 'alpha', null, $elig_cached['line'] ?? null );
+t22_assert( ! empty( $elig_cached['ok'] ) && 'available' === $elig_cached['state'] && ! empty( $elig['eligible'] ) && 'minor' === $elig['bump'] && $elig_cached['manifest']['build_id'] === '20261223120000', 'verified cached offer evaluates eligible with bump metadata' );
 t22_assert( false === sagnis_update_is_candidate_allowed( $rel_a, $ptr_a, array( 'version' => '1.1.0', 'build_id' => '20261223120000' ), array( 'selected_channel' => 'alpha' ) ), '#92 helper rejects equal build candidate' );
 
 // ============================================================================
@@ -508,7 +509,7 @@ sagnis_reset_build_info_cache();
 $rel_eq = t22_rel( '1.1.0', '20261223140000', 61 );
 t22_serve_pair( t22_sign( t22_ptr( $rel_eq, 'alpha', 202 ) ), t22_sign( $rel_eq ) );
 $r_eq = sagnis_get_release_status( true, 'alpha' );
-t22_assert( 'up-to-date' === $r_eq['state'] && false === sagnis_release_get_auto_update_eligibility( 'alpha' )['eligible'], 'equal Build ID on same base is up-to-date not offered' );
+t22_assert( 'up-to-date' === $r_eq['state'] && empty( sagnis_update_client_evaluate_candidate( $r_eq['manifest'], $r_eq['pointer'], 'alpha' )['eligible'] ), 'equal Build ID on same base is up-to-date not offered' );
 $t22_uptodate_html_early = t22_render_card();
 t22_assert( false !== strpos( $t22_uptodate_html_early, 'Sagnis signed automatic updates are separate and opt-in (off by default)' ) && false === strpos( $t22_uptodate_html_early, 'version checks, and auto-updates remain disabled' ), 'up-to-date footer distinguishes disabled WordPress.org auto-updates from opt-in Sagnis auto-updates' );
 $html_uptodate = t22_render_card();
@@ -526,7 +527,7 @@ t22_serve_pair( t22_sign( t22_ptr( $rel_lower, 'alpha', 204 ) ), t22_sign( $rel_
 $r_low = sagnis_get_release_status( true, 'alpha' );
 t22_assert( 'up-to-date' === $r_low['state'] && false === strpos( t22_render_card(), 'do-sagnis-core-upgrade' ), 'lower base version never offered as update' );
 $rel_higher = t22_rel( '1.1.0', '20261223165959', 64 );
-t22_assert( sagnis_compare_decimal_strings( '100000000000000000000', '99999999999999999999' ) > 0, 'decimal build comparison avoids integer overflow' );
+t22_assert( sagnis_update_compare_decimal_strings( '100000000000000000000', '99999999999999999999' ) > 0, 'decimal build comparison avoids integer overflow' );
 unset( $rel_higher );
 
 // Dev installed build on same base gets first timestamped build offered.
