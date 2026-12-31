@@ -51,12 +51,7 @@ function sagnis_filter_dashboard_gettext( $translation, $text ) {
 		'Welcome to your WordPress Dashboard!' => 'brand',
 	);
 
-	$token_result = sagnis_apply_brand_token_rules( $translation, $text, $token_rules );
-	if ( null !== $token_result ) {
-		return $token_result;
-	}
-
-	return isset( $map[ $text ] ) ? sagnis_i18n_t( $map[ $text ], 'sagnis-admin' ) : $translation;
+	return sagnis_apply_token_rules_or_map( $translation, $text, $token_rules, $map, 'sagnis-admin' );
 }
 
 /**
