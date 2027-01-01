@@ -9,6 +9,26 @@ immutable builds on the same Sagnis version train.
 Changes intended for the next Alpha build belong here until that build is
 published. Move them into a dated build section before release.
 
+## Alpha 11 follow-up build on the 1.0.0 train (build ID assigned at release time)
+
+### Fixed
+
+- Fixed a pre-Multisite bootstrap fatal in Playground `runPHP` starter cleanup
+  (and other early bootstrap contexts) where core `ms-network.php` defines
+  `get_network()` without loading the `WP_Network` class before Multisite
+  `ms-settings.php` runs. Calling `get_network()` from the registry during
+  `before_delete_post` deleted starter posts with `Class "WP_Network" not found`;
+  all multilingual `get_network()` calls now lazy-load `class-wp-network.php`
+  safely via `sagnis_multilingual_safe_get_network()`. Supersedes `1.0.0-build.20270101145214`,
+  which was never listed on website feeds.
+
+### Changed
+
+- Added an isolated `issue339` regression scenario simulating core `get_network()`
+  with `WP_Network` initially unloaded (`issue339` now 581 assertions across 22
+  child processes). Prior published changelog section for `1.0.0-build.20270101145214` is left
+  unchanged.
+
 ## 1.0.0-build.20270101145214 — 2027-01-01
 
 ### Added
