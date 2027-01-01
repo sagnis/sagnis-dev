@@ -236,6 +236,8 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--child=' ) ) {
 			case 'edit_others_posts':
 			case 'publish_posts':
 				return $can_edit_others;
+			case 'edit_pages':
+				return (bool) array_intersect( array( 'editor', 'administrator' ), $roles );
 			case 'edit_post':
 				if ( ! $can_edit_posts ) { return false; }
 				$pid = isset( $args[0] ) ? (int) $args[0] : 0;
@@ -300,6 +302,20 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--child=' ) ) {
 	function post_type_exists( $pt ) {
 		$b = get_current_blog_id();
 		return isset( $GLOBALS['registered_post_types'][ $b ][ (string) $pt ] );
+	}
+
+	if ( ! function_exists( 'get_post_type_object' ) ) {
+		function get_post_type_object( $pt ) {
+			$is_page = ( 'page' === (string) $pt );
+			return (object) array(
+				'name' => (string) $pt,
+				'cap'  => (object) array(
+					'edit_posts'       => $is_page ? 'edit_pages' : 'edit_posts',
+					'create_posts'     => $is_page ? 'edit_pages' : 'edit_posts',
+					'edit_others_posts' => $is_page ? 'edit_others_pages' : 'edit_others_posts',
+				),
+			);
+		}
 	}
 	function get_available_languages() { return (array) $GLOBALS['available_languages']; }
 
@@ -784,6 +800,11 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--child=' ) ) {
 			case 'user9_target_author':
 				$GLOBALS['blog_roles'][3][9] = array( 'author' );
 				$GLOBALS['blog_roles'][1][9] = array( 'editor' ); // can edit source on blog 1, lacks edit_others on blog 3.
+				break;
+			case 'page_source_author_on_target_user9':
+				$GLOBALS['blog_roles'][1][9] = array( 'editor' );
+				$GLOBALS['blog_roles'][2][9] = array( 'author' ); // Has edit_posts on target but NOT edit_pages.
+				t336_put_post( 1, 41, array( 'post_title' => 'Source page title', 'post_content' => 'Page body', 'post_type' => 'page', 'post_status' => 'publish', 'post_author' => 9 ) );
 				break;
 			case 'user9_editor_blog1':
 				$GLOBALS['blog_roles'][1][9] = array( 'editor' );
@@ -1920,6 +1941,9 @@ function t336_case_table() {
 		'dup_author_fallback_when_no_edit_others' => t336_editor_spec( 'create', array( 'source_blog_id' => 1, 'source_post_id' => 20, 'target_blog_id' => 3, 'mode' => 'duplicate' ), array(
 			'redirect_to_post' => array( 3, 'NEW' ),
 		), array( 'user' => 9, 'fixture' => 'user9_target_author', 'deep' => 't336_deep_author_fallback_user9' ) ),
+		'dup_page_target_lacks_edit_pages' => t336_editor_spec( 'create', array( 'source_blog_id' => 1, 'source_post_id' => 41, 'target_blog_id' => 2, 'mode' => 'duplicate' ), array(
+			'insert_calls' => 0, 'link_count' => 0, 'has_notice' => array( array( 'error', 'permission to edit content on the target language site' ) ),
+		), array( 'user' => 9, 'fixture' => 'page_source_author_on_target_user9' ) ),
 		'dup_link_failure_cleans_only_new_draft' => t336_editor_spec( 'create', array( 'source_blog_id' => 1, 'source_post_id' => 20, 'target_blog_id' => 3, 'mode' => 'duplicate' ), array(
 			'link_count' => 0, 'has_notice' => array( array( 'error', 'Failed to insert translation link row' ) ),
 		), array( 'fixture' => 'fail_link_inserts', 'deep' => 't336_deep_link_failure_cleanup' ) ),

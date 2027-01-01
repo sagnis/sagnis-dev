@@ -299,6 +299,10 @@ function wp_redirect( $location, $status = 302, $x_redirect_by = 'WordPress' ) {
 	return true;
 }
 function wp_safe_redirect( $location, $status = 302, $x_redirect_by = 'WordPress' ) {
+	// Core wp_safe_redirect() validates via wp_validate_redirect() which applies allowed_redirect_hosts.
+	$hosts = apply_filters( 'allowed_redirect_hosts', array( 'example.com' ) );
+	$host  = strtolower( (string) parse_url( (string) $location, PHP_URL_HOST ) );
+	$GLOBALS['redirect_allowed_host'] = is_array( $hosts ) && in_array( $host, $hosts, true );
 	$GLOBALS['redirects'][] = array( 'func' => 'wp_safe_redirect', 'url' => (string) $location, 'status' => (int) $status );
 	return true;
 }
@@ -1692,7 +1696,7 @@ if ( ! isset( $argv[1] ) || 0 !== strpos( $argv[1], '--mode=' ) ) {
 	// Expected-exit 301 redirect child modes verified via shutdown JSON.
 	$j_rs = $run_mode( 'redirect_exit_singular' );
 	$check( 1 === count( $j_rs['redirects'] ) && false === $j_rs['after_hook_ran'], 'Inactive singular 301 exits before template_redirect completes and redirects once' );
-	$check( 'wp_redirect' === $j_rs['redirects'][0]['func'] && 301 === $j_rs['redirects'][0]['status'], 'Inactive redirect uses wp_redirect with HTTP 301' );
+	$check( 'wp_safe_redirect' === $j_rs['redirects'][0]['func'] && 301 === $j_rs['redirects'][0]['status'], 'Inactive redirect uses wp_safe_redirect (allowed_redirect_hosts enforced) with HTTP 301' );
 	$check( 'https://example.com/hello-world/' === $j_rs['redirects'][0]['url'], 'Inactive custom-domain singular URL 301s to exact group default counterpart permalink on example.com' );
 	$check( true === $j_rs['redirect_allowed'], 'Cross-domain redirect destination host example.com passes allowed_redirect_hosts filter allowlist' );
 

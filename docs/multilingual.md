@@ -22,7 +22,7 @@ Sagnis adds **no** `home_url`, `site_url`, `option_home`, or `pre_option_siteurl
 
 ### Cross-domain switcher & session note
 
-Language switcher links are ordinary `<a href="...">` GET links (never POST forms). On main-domain subdomains (`de.example.com`), #335's cookie SSO domain computation (`COOKIE_DOMAIN` scoped to `.<network-domain>` on the main domain and its subdomains) keeps logged-in editors authenticated across hostnames; it can be disabled via `sagnis.multilingual_subdomain_cookie_sso`. On custom domains (`example.fr`), public front-end content never requires login and visitors are unaffected; logged-in editors only need a separate wp-admin login on the custom domain (browsers keep cookies host-only across different domains). Cross-domain 301 redirects use `wp_redirect()`; #335's `allowed_redirect_hosts` filter callback allowlists active registry language domains.
+Language switcher links are ordinary `<a href="...">` GET links (never POST forms). On main-domain subdomains (`de.example.com`), #335's cookie SSO domain computation (`COOKIE_DOMAIN` scoped to `.<network-domain>` on the main domain and its subdomains) keeps logged-in editors authenticated across hostnames; it can be disabled via `sagnis.multilingual_subdomain_cookie_sso`. On custom domains (`example.fr`), public front-end content never requires login and visitors are unaffected; logged-in editors only need a separate wp-admin login on the custom domain (browsers keep cookies host-only across different domains). Cross-domain 301 redirects use `wp_safe_redirect()` (enforcing `allowed_redirect_hosts`); #335's `allowed_redirect_hosts` filter callback allowlists active registry language domains.
 
 ## 2. SEO: `hreflang`, `x-default`, canonical, `<html lang>`, sitemaps
 
@@ -144,7 +144,7 @@ Effects across the network:
 2. **On the deactivated blog itself:**
    - Its own front-end `hreflang` output and automatic footer/menu switcher are omitted (current blog `active` check).
    - Front-end public URLs **301-redirect** on `template_redirect` at **priority 1** (`sagnis_multilingual_maybe_redirect_inactive_language`) — before core `redirect_canonical` at priority 10 — avoiding double/canonical redirect chains:
-     - On `is_singular()` with a linkable post type and a linked **published** counterpart in the group's `default_locale` → `wp_redirect( $counterpart_url, 301 )` then `exit`.
+     - On `is_singular()` with a linkable post type and a linked **published** counterpart in the group's `default_locale` → `wp_safe_redirect( $counterpart_url, 301 )` then `exit`.
      - Otherwise (no such counterpart, non-singular home/archive/category/tag/search/404, non-linkable post type) → group default-language homepage (`sagnis_multilingual_get_blog_home_url( $default_blog_id, '/' )`) with 301. Archive URLs go to default-language home because archive equivalence is not mapped in Alpha 11.
    - Redirect destination host allowlisting is handled by #335's `allowed_redirect_hosts` filter (active registry domains, e.g. `example.com`).
 

@@ -174,6 +174,9 @@ function &sagnis_multilingual_registry_cache_storage() {
 function sagnis_multilingual_reset_registry_cache() {
 	$cache = &sagnis_multilingual_registry_cache_storage();
 	$cache = null;
+	if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) {
+		sagnis_multilingual_reset_translations_cache();
+	}
 }
 
 /**
@@ -661,6 +664,25 @@ function sagnis_multilingual_find_language( $site_group, $locale ) {
  * @param string $site_group Site group slug (default `'default'`).
  * @return string Locale code or `''` when group is missing/empty without default.
  */
+/**
+ * Returns true when a registered blog's site group has at least two languages (any active state).
+ *
+ * Pure cached-registry read (0 SQL once registry is cached). Because link clusters never
+ * cross `site_group` and `UNIQUE (group_uuid, blog_id)` permits at most one row per blog in a
+ * cluster, a group with fewer than two languages can never have multi-post link clusters.
+ *
+ * @param int $blog_id Blog ID.
+ * @return bool
+ */
+function sagnis_multilingual_blog_group_has_multiple_languages( $blog_id ) {
+	$lang = sagnis_multilingual_get_language_by_blog( $blog_id );
+	if ( ! is_array( $lang ) || empty( $lang['site_group'] ) ) {
+		return false;
+	}
+	$group_langs = sagnis_multilingual_get_languages( array( 'site_group' => (string) $lang['site_group'], 'active_only' => false ) );
+	return count( $group_langs ) >= 2;
+}
+
 function sagnis_multilingual_get_group_default_locale( $site_group = 'default' ) {
 	$registry = sagnis_multilingual_get_registry();
 	$slug     = is_string( $site_group ) ? $site_group : 'default';
@@ -745,7 +767,7 @@ function sagnis_multilingual_strip_host_port( $host ) {
  *                        `allow_port` (bool, default false).
  * @return string|WP_Error Canonical lowercase host (with `:port` only when permitted and non-default), or WP_Error.
  */
-function sagnis_multilingual_validate_host( $raw_host, $args = array( 'allow_ip' => false, 'allow_local' => false ) ) {
+function sagnis_multilingual_validate_host( $raw_host, $args = array() ) {
 	$args = array_merge( array( 'allow_ip' => false, 'allow_local' => false, 'allow_port' => false ), is_array( $args ) ? $args : array() );
 	if ( ! is_string( $raw_host ) || '' === $raw_host ) {
 		return new WP_Error( 'sagnis_multilingual_invalid_domain', 'Host must be a non-empty string.' );
@@ -826,6 +848,9 @@ function sagnis_multilingual_validate_host( $raw_host, $args = array( 'allow_ip'
 		}
 		if ( ! $args['allow_ip'] && false !== filter_var( $host, FILTER_VALIDATE_IP ) ) {
 			return new WP_Error( 'sagnis_multilingual_ip_not_allowed', 'IP-literal hosts are not allowed for custom language domains; use path topology for IP hosts.' );
+		}
+		if ( false === filter_var( $host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) && preg_match( '/(?:^\d+$|^0x[0-9a-f]+$|\.\d+$)/i', $host ) ) {
+			return new WP_Error( 'sagnis_multilingual_invalid_domain', 'Host must be a canonical DNS name, not numeric or hex IP shorthand.' );
 		}
 		if ( ! $args['allow_local'] && ( 'localhost' === $host || str_ends_with( $host, '.localhost' ) || str_ends_with( $host, '.local' ) || str_ends_with( $host, '.internal' ) ) ) {
 			return new WP_Error( 'sagnis_multilingual_invalid_domain', 'localhost, .local and .internal hosts are not allowed.' );
@@ -1057,6 +1082,9 @@ function sagnis_multilingual_on_clean_post_cache_forget_url( $post_id, $post = n
 	unset( $post );
 	$blog_id = function_exists( 'get_current_blog_id' ) ? (int) get_current_blog_id() : 1;
 	sagnis_multilingual_url_cache_forget( $blog_id, (int) $post_id );
+	if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) {
+		sagnis_multilingual_reset_translations_cache();
+	}
 }
 
 /**
@@ -1066,6 +1094,15 @@ function sagnis_multilingual_on_clean_post_cache_forget_url( $post_id, $post = n
  * @return array Map of post_id => URL string ('' on non-string/false result).
  */
 function sagnis_multilingual_resolve_urls_current_blog( array $post_ids ) {
+	$prime_ids = array();
+	foreach ( $post_ids as $pid ) {
+		if ( (int) $pid > 0 ) {
+			$prime_ids[] = (int) $pid;
+		}
+	}
+	if ( ! empty( $prime_ids ) && function_exists( '_prime_post_caches' ) ) {
+		_prime_post_caches( $prime_ids, false, true );
+	}
 	$urls = array();
 	foreach ( $post_ids as $post_id ) {
 		$url              = get_permalink( (int) $post_id );
@@ -1163,12 +1200,31 @@ function sagnis_multilingual_get_blog_permalink( $blog_id, $post_id ) {
  * @param string $path    Path relative to blog home (default `'/'`).
  * @return string Absolute home URL or '' on failure.
  */
+function &sagnis_multilingual_home_url_memo_storage() {
+	static $memo = array();
+	return $memo;
+}
+
+/**
+ * @param int    $blog_id Blog ID.
+ * @param string $path    Path relative to blog home.
+ * @return string Absolute home URL or '' on failure.
+ */
 function sagnis_multilingual_get_blog_home_url( $blog_id, $path = '/' ) {
 	if ( ! function_exists( 'get_home_url' ) ) {
 		return '';
 	}
-	$url = get_home_url( (int) $blog_id, (string) $path );
-	return is_string( $url ) && '' !== $url ? $url : '';
+	$blog_id = (int) $blog_id;
+	$path    = (string) $path;
+	$memo    = &sagnis_multilingual_home_url_memo_storage();
+	$key     = $blog_id . ':' . $path;
+	if ( array_key_exists( $key, $memo ) ) {
+		return $memo[ $key ];
+	}
+	$cb  = function_exists( 'get_current_blog_id' ) ? (int) get_current_blog_id() : $blog_id;
+	$url = get_home_url( $blog_id === $cb ? null : $blog_id, $path );
+	$memo[ $key ] = is_string( $url ) && '' !== $url ? $url : '';
+	return $memo[ $key ];
 }
 
 /**
@@ -1495,28 +1551,77 @@ function sagnis_multilingual_generate_lock_uuid() {
 }
 
 /**
+ * Acquires the MySQL advisory mutex serializing provisioning lock option bookkeeping (false on non-MySQL drivers).
+ *
+ * @return bool True when mutex is held.
+ */
+function sagnis_multilingual_acquire_option_mutex() {
+	global $wpdb;
+	if ( ! isset( $wpdb ) || ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_var' ) ) {
+		return false;
+	}
+	$prev_sup = $wpdb->suppress_errors( true );
+	try {
+		$got = $wpdb->get_var( "SELECT GET_LOCK('sagnis_ml_prov_lock_mutex', 5)" );
+	} catch ( \Throwable $e ) {
+		$got = null;
+	} finally {
+		$wpdb->suppress_errors( $prev_sup );
+	}
+	return '1' === (string) $got || 1 === $got;
+}
+
+/**
+ * Releases the MySQL advisory mutex for provisioning lock bookkeeping.
+ *
+ * @return void
+ */
+function sagnis_multilingual_release_option_mutex() {
+	global $wpdb;
+	if ( ! isset( $wpdb ) || ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_var' ) ) {
+		return;
+	}
+	$prev_sup = $wpdb->suppress_errors( true );
+	try {
+		$wpdb->get_var( "SELECT RELEASE_LOCK('sagnis_ml_prov_lock_mutex')" );
+	} catch ( \Throwable $e ) {
+		// Advisory mutex also auto-releases when the DB connection closes.
+	} finally {
+		$wpdb->suppress_errors( $prev_sup );
+	}
+}
+
+/**
  * Acquires the atomic network provisioning lock (stale takeover after >120 seconds).
+ *
+ * Serializes option check-and-set/stale-takeover/release with a MySQL advisory mutex (`GET_LOCK`)
+ * when available so concurrent processes cannot both pass `add_network_option` or delete a newer token.
  *
  * @return string|WP_Error Lock token string on success, WP_Error `sagnis_multilingual_provisioning_locked` when locked.
  */
 function sagnis_multilingual_acquire_provisioning_lock() {
-	$network_id = function_exists( 'get_current_network_id' ) ? (int) get_current_network_id() : 1;
-	$key        = 'sagnis_multilingual_provisioning_lock';
-	$token      = sagnis_multilingual_generate_lock_uuid();
+	$mutex_held = sagnis_multilingual_acquire_option_mutex();
+	try {
+		$network_id = function_exists( 'get_current_network_id' ) ? (int) get_current_network_id() : 1;
+		$key        = 'sagnis_multilingual_provisioning_lock';
+		$token      = sagnis_multilingual_generate_lock_uuid();
 
-	if ( add_network_option( $network_id, $key, array( 'token' => $token, 'time' => time() ) ) ) {
-		return $token;
-	}
-
-	$existing = get_network_option( $network_id, $key, null );
-	if ( is_array( $existing ) && isset( $existing['time'] ) && is_int( $existing['time'] ) && ( time() - $existing['time'] ) > 120 ) {
-		delete_network_option( $network_id, $key );
 		if ( add_network_option( $network_id, $key, array( 'token' => $token, 'time' => time() ) ) ) {
 			return $token;
 		}
+		$existing = get_network_option( $network_id, $key, null );
+		if ( is_array( $existing ) && isset( $existing['time'] ) && is_int( $existing['time'] ) && ( time() - $existing['time'] ) > 120 ) {
+			delete_network_option( $network_id, $key );
+			if ( add_network_option( $network_id, $key, array( 'token' => $token, 'time' => time() ) ) ) {
+				return $token;
+			}
+		}
+		return new WP_Error( 'sagnis_multilingual_provisioning_locked', 'Another language provisioning operation is currently running. Please retry shortly.' );
+	} finally {
+		if ( $mutex_held ) {
+			sagnis_multilingual_release_option_mutex();
+		}
 	}
-
-	return new WP_Error( 'sagnis_multilingual_provisioning_locked', 'Another language provisioning operation is currently running. Please retry shortly.' );
 }
 
 /**
@@ -1529,14 +1634,21 @@ function sagnis_multilingual_release_provisioning_lock( $token ) {
 	if ( ! is_string( $token ) || '' === $token ) {
 		return false;
 	}
-	$network_id = function_exists( 'get_current_network_id' ) ? (int) get_current_network_id() : 1;
-	$key        = 'sagnis_multilingual_provisioning_lock';
-	$existing   = get_network_option( $network_id, $key, null );
-	if ( is_array( $existing ) && isset( $existing['token'] ) && is_string( $existing['token'] ) && hash_equals( $existing['token'], $token ) ) {
-		delete_network_option( $network_id, $key );
-		return true;
+	$mutex_held = sagnis_multilingual_acquire_option_mutex();
+	try {
+		$network_id = function_exists( 'get_current_network_id' ) ? (int) get_current_network_id() : 1;
+		$key        = 'sagnis_multilingual_provisioning_lock';
+		$existing   = get_network_option( $network_id, $key, null );
+		if ( is_array( $existing ) && isset( $existing['token'] ) && is_string( $existing['token'] ) && hash_equals( $existing['token'], $token ) ) {
+			delete_network_option( $network_id, $key );
+			return true;
+		}
+		return false;
+	} finally {
+		if ( $mutex_held ) {
+			sagnis_multilingual_release_option_mutex();
+		}
 	}
-	return false;
 }
 
 /**
@@ -1680,7 +1792,6 @@ function sagnis_multilingual_save_managed_registry( array $registry, $check_wp_b
 	} finally {
 		sagnis_multilingual_pop_extra_locales( $count );
 	}
-	sagnis_multilingual_reset_registry_cache();
 	return $saved;
 }
 
@@ -1792,16 +1903,25 @@ function sagnis_multilingual_provision_language( array $spec, $actor_user_id = 0
 	$user_switched     = false;
 
 	try {
-		$topo = sagnis_multilingual_build_topology( $locale, $topology, $custom_value );
-		if ( is_wp_error( $topo ) ) {
-			return $topo;
-		}
-
 		$lock_token = sagnis_multilingual_acquire_provisioning_lock();
 		if ( is_wp_error( $lock_token ) ) {
 			$lock_error = $lock_token;
 			$lock_token = null;
 			return $lock_error;
+		}
+		sagnis_multilingual_reset_registry_cache();
+		$locked_registry = sagnis_multilingual_get_registry();
+		foreach ( $locked_registry['languages'] as $locked_lang ) {
+			if ( isset( $locked_lang['site_group'], $locked_lang['locale'] ) && $locked_lang['site_group'] === $site_group && $locked_lang['locale'] === $locale ) {
+				return ! empty( $locked_lang['active'] )
+					? array( 'language' => $locked_lang, 'blog_id' => (int) $locked_lang['blog_id'], 'pack_downloaded' => true, 'already_existed' => true, 'warning' => '' )
+					: new WP_Error( 'sagnis_multilingual_language_inactive_exists', 'An inactive language with this locale already exists in this site group. Reactivate the existing language instead of creating a duplicate.' );
+			}
+		}
+
+		$topo = sagnis_multilingual_build_topology( $locale, $topology, $custom_value );
+		if ( is_wp_error( $topo ) ) {
+			return $topo;
 		}
 
 		$ensure_links = sagnis_multilingual_ensure_links_table();
@@ -1893,6 +2013,12 @@ function sagnis_multilingual_provision_language( array $spec, $actor_user_id = 0
 			return new WP_Error( 'sagnis_multilingual_site_create_failed', 'WordPress did not return a valid site ID for the new language site.' );
 		}
 		$blog_id = (int) $blog_id;
+		$home_memo = &sagnis_multilingual_home_url_memo_storage();
+		foreach ( array_keys( $home_memo ) as $mk ) {
+			if ( 0 === strpos( $mk, $blog_id . ':' ) ) {
+				unset( $home_memo[ $mk ] );
+			}
+		}
 
 		if ( function_exists( 'switch_to_blog' ) && function_exists( 'restore_current_blog' ) ) {
 			$wp_locale_scope = sagnis_multilingual_push_wplang_locale( $locale );
@@ -2455,7 +2581,7 @@ function sagnis_multilingual_update_language_domain( $blog_id, $domain, $actor_u
 	if ( $blog_id < 1 || ! isset( $registry['languages'][ $blog_id ] ) ) {
 		return new WP_Error( 'sagnis_multilingual_unknown_language', 'The language is not registered on this network.' );
 	}
-	$validated = sagnis_multilingual_validate_host( $domain, array( 'allow_ip' => false, 'allow_local' => false, 'allow_port' => false ) );
+	$validated = sagnis_multilingual_validate_host( $domain );
 	if ( is_wp_error( $validated ) ) {
 		return $validated;
 	}
@@ -2466,13 +2592,9 @@ function sagnis_multilingual_update_language_domain( $blog_id, $domain, $actor_u
 	}
 
 	$network_id = function_exists( 'get_current_network_id' ) ? (int) get_current_network_id() : 1;
-	if ( function_exists( 'domain_exists' ) && domain_exists( $validated, $path, $network_id ) ) {
-		return new WP_Error( 'sagnis_multilingual_path_collision', 'That domain and path are already registered in wp_blogs.' );
-	}
-	foreach ( $registry['languages'] as $bid => $other ) {
-		if ( (int) $bid !== $blog_id && isset( $other['domain'], $other['path'] ) && strtolower( (string) $other['domain'] ) === strtolower( $validated ) && (string) $other['path'] === $path ) {
-			return new WP_Error( 'sagnis_multilingual_path_collision', 'That domain and path are already assigned to another language.' );
-		}
+	$collision  = sagnis_multilingual_check_topology_collision( $validated, $path, $network_id );
+	if ( is_wp_error( $collision ) ) {
+		return $collision;
 	}
 	if ( ! function_exists( 'wp_update_site' ) ) {
 		return new WP_Error( 'sagnis_multilingual_site_update_unavailable', 'WordPress site update API is unavailable.' );
@@ -2507,6 +2629,12 @@ function sagnis_multilingual_update_language_domain( $blog_id, $domain, $actor_u
 	sagnis_multilingual_clean_blog_cache_safe( $blog_id );
 	$url_cache = &sagnis_multilingual_url_cache_storage();
 	unset( $url_cache[ $blog_id ] );
+	$home_memo = &sagnis_multilingual_home_url_memo_storage();
+	foreach ( array_keys( $home_memo ) as $mk ) {
+		if ( 0 === strpos( $mk, $blog_id . ':' ) ) {
+			unset( $home_memo[ $mk ] );
+		}
+	}
 	return $registry['languages'][ $blog_id ];
 }
 
@@ -2596,16 +2724,79 @@ function sagnis_multilingual_resync_language_wplang( $blog_id, $actor_user_id = 
  * @param mixed $ips List of IPv4/IPv6 address strings.
  * @return bool True only when list is non-empty and all entries are valid public IPs.
  */
-function sagnis_multilingual_ips_are_public( $ips ) {
-	if ( ! is_array( $ips ) || empty( $ips ) ) {
+function sagnis_multilingual_ip_in_cidr( $ip, $cidr ) {
+	if ( ! function_exists( 'inet_pton' ) ) {
 		return false;
 	}
-	foreach ( $ips as $ip ) {
-		if ( ! is_string( $ip ) || '' === $ip || false === filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) ) {
+	$parts = explode( '/', $cidr, 2 );
+	$net   = @inet_pton( $parts[0] );
+	$addr  = @inet_pton( (string) $ip );
+	if ( false === $net || false === $addr || strlen( $net ) !== strlen( $addr ) ) {
+		return false;
+	}
+	$bits = isset( $parts[1] ) ? (int) $parts[1] : strlen( $net ) * 8;
+	$full = intdiv( $bits, 8 );
+	$rem  = $bits % 8;
+	if ( $full > 0 && 0 !== strncmp( $net, $addr, $full ) ) {
+		return false;
+	}
+	if ( $rem > 0 ) {
+		$mask = ( 0xff << ( 8 - $rem ) ) & 0xff;
+		if ( ( ord( $net[ $full ] ) & $mask ) !== ( ord( $addr[ $full ] ) & $mask ) ) {
 			return false;
 		}
 	}
 	return true;
+}
+
+function sagnis_multilingual_ips_are_public( $ips ) {
+	if ( ! is_array( $ips ) || empty( $ips ) ) {
+		return false;
+	}
+	$extra_blocked = array(
+		'100.64.0.0/10',     // Carrier-grade NAT (Tailscale/overlay ranges).
+		'198.18.0.0/15',     // Benchmarking range.
+		'192.0.0.0/24',      // IETF protocol assignments.
+		'192.0.2.0/24',      // TEST-NET-1 documentation.
+		'198.51.100.0/24',   // TEST-NET-2 documentation.
+		'203.0.113.0/24',    // TEST-NET-3 documentation.
+		'224.0.0.0/4',       // Multicast.
+		'64:ff9b::/96',      // NAT64 (can embed loopback/link-local IPv4).
+		'64:ff9b:1::/48',    // Local-use NAT64.
+		'2002::/16',         // 6to4 tunnels (embed arbitrary IPv4).
+		'2001:db8::/32',     // IPv6 documentation.
+		'2001:2::/48',       // IPv6 benchmarking.
+	);
+	foreach ( $ips as $ip ) {
+		if ( ! is_string( $ip ) || '' === $ip || false === filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) ) {
+			return false;
+		}
+		foreach ( $extra_blocked as $cidr ) {
+			if ( sagnis_multilingual_ip_in_cidr( $ip, $cidr ) ) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+/**
+ * Forces core `wp_http_validate_url` IP-range validation during Sagnis reachability probes.
+ *
+ * Network language domains normally pass `http_request_host_is_external` as internal network
+ * hosts via `ms_allowed_http_request_hosts`, which skips core IP-range checks. Returning false
+ * only for the active probe host keeps `manage_network` reachability checks honest.
+ *
+ * @param bool   $is_external Current external-host flag.
+ * @param string $host        Request host.
+ * @return bool
+ */
+function sagnis_multilingual_filter_probe_host_external( $is_external, $host ) {
+	$guard = isset( $GLOBALS['sagnis_multilingual_probe_host_guard'] ) ? (string) $GLOBALS['sagnis_multilingual_probe_host_guard'] : '';
+	if ( '' !== $guard && strtolower( (string) $host ) === $guard ) {
+		return false;
+	}
+	return (bool) $is_external;
 }
 
 /**
@@ -2656,7 +2847,7 @@ function sagnis_multilingual_resolve_probe_ips( $host ) {
  * @return true|WP_Error True when safe for HTTP probe, WP_Error before any HTTP request on failure.
  */
 function sagnis_multilingual_assert_public_probe_host( $host ) {
-	$validated = sagnis_multilingual_validate_host( $host, array( 'allow_ip' => false, 'allow_local' => false, 'allow_port' => false ) );
+	$validated = sagnis_multilingual_validate_host( $host );
 	if ( is_wp_error( $validated ) ) {
 		return new WP_Error( 'sagnis_multilingual_reachability_host_blocked', 'Reachability check target host is not a public domain name.' );
 	}
@@ -2671,7 +2862,7 @@ function sagnis_multilingual_assert_public_probe_host( $host ) {
 }
 
 /**
- * Optional, admin-only, non-blocking HTTP reachability probe for a language URL.
+ * Optional, admin-only, synchronous HTTP reachability probe for a language URL (explicit admin POST only).
  *
  * Never writes registry/options and never changes `active`. SSRF-hardened: strict host
  * validation, public-only DNS resolution, `redirection => 0`, `wp_safe_remote_get`.
@@ -2692,11 +2883,16 @@ function sagnis_multilingual_check_language_reachability( $blog_id, $actor_user_
 	if ( ! is_array( $entry ) ) {
 		return new WP_Error( 'sagnis_multilingual_unknown_language', 'The language is not registered on this network.' );
 	}
-	$url = sagnis_multilingual_get_blog_home_url( $blog_id, '/' );
-	if ( '' === $url ) {
-		$scheme = sagnis_multilingual_get_network_home_scheme();
-		$url    = sagnis_multilingual_build_home_url( $scheme, (string) $entry['domain'], (string) $entry['path'] );
+	// Build target from registry-validated domain/path (not mutable per-blog home option path).
+	$scheme = sagnis_multilingual_get_network_home_scheme();
+	if ( function_exists( 'get_blog_option' ) ) {
+		$blog_home = (string) get_blog_option( $blog_id, 'home', '' );
+		$bh_host   = function_exists( 'wp_parse_url' ) ? wp_parse_url( $blog_home, PHP_URL_HOST ) : parse_url( $blog_home, PHP_URL_HOST );
+		if ( is_string( $bh_host ) && '' !== $bh_host && 0 === strcasecmp( $bh_host, (string) $entry['domain'] ) && 0 === stripos( $blog_home, 'https://' ) ) {
+			$scheme = 'https';
+		}
 	}
+	$url = sagnis_multilingual_build_home_url( $scheme, (string) $entry['domain'], (string) $entry['path'] );
 	$host = function_exists( 'wp_parse_url' ) ? wp_parse_url( $url, PHP_URL_HOST ) : parse_url( $url, PHP_URL_HOST );
 	if ( ! is_string( $host ) || '' === $host ) {
 		return new WP_Error( 'sagnis_multilingual_reachability_invalid_url', 'Language home URL has no valid host.' );
@@ -2708,15 +2904,20 @@ function sagnis_multilingual_check_language_reachability( $blog_id, $actor_user_
 	}
 
 	$loopback_note = 'Loopback or DNS reachability from this server may differ from public visitors (proxies, CDN, firewalls).';
-	$response      = wp_safe_remote_get(
-		$url,
-		array(
-			'timeout'     => 8,
-			'redirection' => 0,
-			'blocking'    => true,
-			'sslverify'   => true,
-		)
-	);
+	$GLOBALS['sagnis_multilingual_probe_host_guard'] = strtolower( $host );
+	try {
+		$response = wp_safe_remote_get(
+			$url,
+			array(
+				'timeout'     => 8,
+				'redirection' => 0,
+				'blocking'    => true,
+				'sslverify'   => true,
+			)
+		);
+	} finally {
+		$GLOBALS['sagnis_multilingual_probe_host_guard'] = '';
+	}
 	if ( is_wp_error( $response ) ) {
 		return array(
 			'url'       => $url,
@@ -2749,4 +2950,5 @@ if ( function_exists( 'add_filter' ) ) {
 	add_filter( 'allowed_redirect_hosts', 'sagnis_multilingual_filter_allowed_redirect_hosts', 20, 1 );
 	add_filter( 'sagnis.multilingual_allowed_locales', 'sagnis_multilingual_filter_management_allowed_locales', 10, 1 );
 	add_filter( 'get_available_languages', 'sagnis_multilingual_filter_wplang_available_languages', 10, 1 );
+	add_filter( 'http_request_host_is_external', 'sagnis_multilingual_filter_probe_host_external', 99, 2 );
 }

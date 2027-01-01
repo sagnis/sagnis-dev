@@ -16,7 +16,7 @@ msgstr ""
 "X-License: GPL-2.0-or-later\n"
 
 #. translators: 1: post title, 2: post ID, 3: post status label.
-#: src/wp-admin/sagnis/multilingual-admin.php:1353
+#: src/wp-admin/sagnis/multilingual-admin.php:1351
 msgid "%1$s (%2$d) — %3$s"
 msgstr ""
 
@@ -29,7 +29,7 @@ msgstr ""
 msgid "%1$s build · %2$s updates"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1350
+#: src/wp-admin/sagnis/multilingual-admin.php:1348
 msgid "(no title)"
 msgstr ""
 
@@ -58,31 +58,31 @@ msgstr ""
 msgid "About Sagnis"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:767
+#: src/wp-admin/sagnis/multilingual-admin.php:771
 msgid "Actions"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:984
+#: src/wp-admin/sagnis/multilingual-admin.php:988
 msgid "Activate"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:969
+#: src/wp-admin/sagnis/multilingual-admin.php:973
 msgid "Active"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:797
+#: src/wp-admin/sagnis/multilingual-admin.php:801
 msgid "Add a language before setting a group default."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1047 src/wp-admin/sagnis/multilingual-admin.php:1101
+#: src/wp-admin/sagnis/multilingual-admin.php:1044 src/wp-admin/sagnis/multilingual-admin.php:1098
 msgid "Add language"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:846 src/wp-admin/sagnis/multilingual-admin.php:859
+#: src/wp-admin/sagnis/multilingual-admin.php:850 src/wp-admin/sagnis/multilingual-admin.php:863
 msgid "Add site group"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:2242
+#: src/wp-admin/sagnis/multilingual-admin.php:2253
 msgid "All items"
 msgstr ""
 
@@ -102,7 +102,7 @@ msgstr ""
 msgid "An unexpected error interrupted the update; temporary staging files are being cleaned up."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1136
+#: src/wp-admin/sagnis/multilingual-admin.php:1133
 msgid "Applied when non-super-admin users create or link translations on a language blog they do not belong to. Never grants Administrator or super-admin."
 msgstr ""
 
@@ -110,7 +110,7 @@ msgstr ""
 msgid "Artifact version"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1132
+#: src/wp-admin/sagnis/multilingual-admin.php:1129
 msgid "Author"
 msgstr ""
 
@@ -126,7 +126,7 @@ msgstr ""
 msgid "Automatic Sagnis updates have been disabled."
 msgstr ""
 
-#: src/wp-includes/sagnis/multilingual-routing.php:758
+#: src/wp-includes/sagnis/multilingual-routing.php:734
 msgid "Automatic footer switcher (default)"
 msgstr ""
 
@@ -147,11 +147,11 @@ msgstr ""
 msgid "Beta"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1562
+#: src/wp-admin/sagnis/multilingual-admin.php:1593
 msgid "Both sites must be registered language blogs in the multilingual registry."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:2027
+#: src/wp-admin/sagnis/multilingual-admin.php:2058
 msgid "Both sites must belong to the same site group."
 msgstr ""
 
@@ -201,11 +201,11 @@ msgstr ""
 msgid "Check again now"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:934
+#: src/wp-admin/sagnis/multilingual-admin.php:938
 msgid "Check reachability"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1924
+#: src/wp-admin/sagnis/multilingual-admin.php:1971
 msgid "Choose a candidate post or enter a valid post ID to link."
 msgstr ""
 
@@ -218,7 +218,7 @@ msgstr ""
 msgid "Choose how quickly you want new Sagnis features."
 msgstr ""
 
-#: src/wp-includes/sagnis/multilingual-routing.php:759
+#: src/wp-includes/sagnis/multilingual-routing.php:735
 msgid "Classic navigation menu (primary location or filtered location)"
 msgstr ""
 
@@ -226,15 +226,15 @@ msgstr ""
 msgid "Compatibility"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:942
+#: src/wp-admin/sagnis/multilingual-admin.php:946
 msgid "Consistent"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:765 src/wp-admin/sagnis/multilingual-admin.php:875
+#: src/wp-admin/sagnis/multilingual-admin.php:769 src/wp-admin/sagnis/multilingual-admin.php:879
 msgid "Content languages"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1133
+#: src/wp-admin/sagnis/multilingual-admin.php:1130
 msgid "Contributor"
 msgstr ""
 
@@ -250,31 +250,31 @@ msgstr ""
 msgid "Core auto-updates in Sagnis are off by default and opt-in only for signed channel builds (Stable patch-only on the same minor line); manual verified ZIPs are always available and WordPress.org core auto-updates stay disabled. Plugin and theme auto-updates can be enabled per item and are off by default on new installs. Auto-updates depend on the WP-Cron task scheduling system."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:617
+#: src/wp-admin/sagnis/multilingual-admin.php:621
 msgid "Core language pack for %s could not be downloaded."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:615
+#: src/wp-admin/sagnis/multilingual-admin.php:619
 msgid "Core language pack for %s downloaded."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:956
+#: src/wp-admin/sagnis/multilingual-admin.php:960
 msgid "Core language pack installed"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:497
+#: src/wp-admin/sagnis/multilingual-admin.php:501
 msgid "Core language pack is installed."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:958
+#: src/wp-admin/sagnis/multilingual-admin.php:962
 msgid "Core language pack missing"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:499
+#: src/wp-admin/sagnis/multilingual-admin.php:503
 msgid "Core language pack was not downloaded; use Download core language pack to retry later."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:893
+#: src/wp-admin/sagnis/multilingual-admin.php:897
 msgid "Core pack"
 msgstr ""
 
@@ -299,12 +299,12 @@ msgstr ""
 msgid "Could not create a staging file for the update package."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1848
+#: src/wp-admin/sagnis/multilingual-admin.php:1892
 msgid "Could not create target draft."
 msgstr ""
 
 #. translators: %s: underlying membership error message.
-#: src/wp-admin/sagnis/multilingual-admin.php:1647
+#: src/wp-admin/sagnis/multilingual-admin.php:1708
 msgid "Could not grant membership on the target language site: %s"
 msgstr ""
 
@@ -312,7 +312,7 @@ msgstr ""
 msgid "Could not retrieve the signed build manifest from an allowlisted source."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1342
+#: src/wp-admin/sagnis/multilingual-admin.php:1340
 msgid "Create translation"
 msgstr ""
 
@@ -329,43 +329,43 @@ msgstr ""
 msgid "Current default: %s"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1082 src/wp-admin/sagnis/multilingual-admin.php:926
+#: src/wp-admin/sagnis/multilingual-admin.php:1079 src/wp-admin/sagnis/multilingual-admin.php:930
 msgid "Custom domain"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1108
+#: src/wp-admin/sagnis/multilingual-admin.php:1105
 msgid "Custom domain: point A / AAAA / CNAME records to this server, install a TLS certificate covering the domain, and allow DNS propagation before switching visitors."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1071
+#: src/wp-admin/sagnis/multilingual-admin.php:1068
 msgid "Custom locale code (optional — overrides dropdown above, e.g. fr_CA)"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1087
+#: src/wp-admin/sagnis/multilingual-admin.php:1084
 msgid "Custom topology value"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1104
+#: src/wp-admin/sagnis/multilingual-admin.php:1101
 msgid "DNS and TLS checklist (required before subdomain or custom-domain sites can be reached)"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:984
+#: src/wp-admin/sagnis/multilingual-admin.php:988
 msgid "Deactivate"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:764
+#: src/wp-admin/sagnis/multilingual-admin.php:768
 msgid "Default language"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1129
+#: src/wp-admin/sagnis/multilingual-admin.php:1126
 msgid "Default member role on target blogs"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:560
+#: src/wp-admin/sagnis/multilingual-admin.php:564
 msgid "Default member role saved."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:812 src/wp-admin/sagnis/multilingual-admin.php:815
+#: src/wp-admin/sagnis/multilingual-admin.php:816 src/wp-admin/sagnis/multilingual-admin.php:819
 msgid "Delete group"
 msgstr ""
 
@@ -377,7 +377,7 @@ msgstr ""
 msgid "Domain must use valid labels separated by dots (letters, numbers, hyphens; labels cannot start or end with a hyphen)."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:963
+#: src/wp-admin/sagnis/multilingual-admin.php:967
 msgid "Download core language pack"
 msgstr ""
 
@@ -397,15 +397,15 @@ msgstr ""
 msgid "Draft"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1371
+#: src/wp-admin/sagnis/multilingual-admin.php:1369
 msgid "Duplicate copies title, content, and excerpt once into a new draft — later edits stay independent. It never auto-publishes and does not copy featured images, media library items, custom fields, or SEO meta. Create translation inserts a draft with the source title and empty content."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1343
+#: src/wp-admin/sagnis/multilingual-admin.php:1341
 msgid "Duplicate from source"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1898
+#: src/wp-admin/sagnis/multilingual-admin.php:1945
 msgid "Duplicated translation draft linked. Edit and publish it on this language site when ready."
 msgstr ""
 
@@ -417,19 +417,19 @@ msgstr ""
 msgid "Ed25519 verification is working through PHP Sodium or the bundled sodium_compat library. Signed Sagnis builds can be verified before installation."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1329
+#: src/wp-admin/sagnis/multilingual-admin.php:1327
 msgid "Edit"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:914
+#: src/wp-admin/sagnis/multilingual-admin.php:918
 msgid "Edit site dashboard"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1131
+#: src/wp-admin/sagnis/multilingual-admin.php:1128
 msgid "Editor"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1124
+#: src/wp-admin/sagnis/multilingual-admin.php:1121
 msgid "Editorial defaults"
 msgstr ""
 
@@ -465,7 +465,7 @@ msgstr ""
 msgid "Enter the domain only — do not include http:// or https://."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1996
+#: src/wp-admin/sagnis/multilingual-admin.php:2028
 msgid "Existing post linked as a translation. Neither post was modified."
 msgstr ""
 
@@ -473,7 +473,7 @@ msgstr ""
 msgid "Files were updated, but the WordPress database upgrade step did not complete cleanly. Run the database upgrader manually from wp-admin/upgrade.php before continuing."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:2240
+#: src/wp-admin/sagnis/multilingual-admin.php:2251
 msgid "Filter by translation link state"
 msgstr ""
 
@@ -482,7 +482,7 @@ msgstr ""
 msgid "Fresh signed release information could not be verified (%s). No files were changed."
 msgstr ""
 
-#: src/wp-includes/sagnis/multilingual-routing.php:751
+#: src/wp-includes/sagnis/multilingual-routing.php:727
 msgid "Front-end language switcher and fallback"
 msgstr ""
 
@@ -494,19 +494,19 @@ msgstr ""
 msgid "Future"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:977
+#: src/wp-admin/sagnis/multilingual-admin.php:981
 msgid "Group default language stays active."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:425
+#: src/wp-admin/sagnis/multilingual-admin.php:429
 msgid "Group default language updated."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:785
+#: src/wp-admin/sagnis/multilingual-admin.php:789
 msgid "Group label"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:802
+#: src/wp-admin/sagnis/multilingual-admin.php:806
 msgid "Group position"
 msgstr ""
 
@@ -522,7 +522,7 @@ msgstr ""
 msgid "HTTP transport is unavailable for package download."
 msgstr ""
 
-#: src/wp-includes/sagnis/multilingual-routing.php:767
+#: src/wp-includes/sagnis/multilingual-routing.php:743
 msgid "Hide untranslated items in switcher"
 msgstr ""
 
@@ -538,7 +538,7 @@ msgstr ""
 msgid "In earlier versions of this platform, all importers were built-in. They are now separate plugins since most people only use them once or infrequently."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:971
+#: src/wp-admin/sagnis/multilingual-admin.php:975
 msgid "Inactive"
 msgstr ""
 
@@ -563,15 +563,15 @@ msgstr ""
 msgid "Invalid artifact version selected for rollback. No files were changed."
 msgstr ""
 
-#: src/wp-includes/sagnis/multilingual-routing.php:794
+#: src/wp-includes/sagnis/multilingual-routing.php:770
 msgid "Invalid request method for switcher settings."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1721
+#: src/wp-admin/sagnis/multilingual-admin.php:1787
 msgid "Invalid translation creation mode."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:2020
+#: src/wp-admin/sagnis/multilingual-admin.php:2052
 msgid "Invalid translation unlink request."
 msgstr ""
 
@@ -583,47 +583,47 @@ msgstr ""
 msgid "Invalid update target specification."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1627
+#: src/wp-admin/sagnis/multilingual-admin.php:1688
 msgid "Invalid user or target blog for membership provisioning."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:762 src/wp-admin/sagnis/multilingual-admin.php:851
+#: src/wp-admin/sagnis/multilingual-admin.php:766 src/wp-admin/sagnis/multilingual-admin.php:855
 msgid "Label"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:888
+#: src/wp-admin/sagnis/multilingual-admin.php:892
 msgid "Language"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:484
+#: src/wp-admin/sagnis/multilingual-admin.php:488
 msgid "Language %1$s added (blog #%2$d)."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1063
+#: src/wp-admin/sagnis/multilingual-admin.php:1060
 msgid "Language / locale"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:513
+#: src/wp-admin/sagnis/multilingual-admin.php:517
 msgid "Language activated."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:513
+#: src/wp-admin/sagnis/multilingual-admin.php:517
 msgid "Language deactivated."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1315
+#: src/wp-admin/sagnis/multilingual-admin.php:1313
 msgid "Language inactive"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:544
+#: src/wp-admin/sagnis/multilingual-admin.php:548
 msgid "Language order saved."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:606
+#: src/wp-admin/sagnis/multilingual-admin.php:610
 msgid "Language pack installation is currently unavailable on this filesystem."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:908
+#: src/wp-admin/sagnis/multilingual-admin.php:912
 msgid "Language position"
 msgstr ""
 
@@ -632,19 +632,19 @@ msgstr ""
 msgid "Last automatic update run: %1$s (result: %2$s)."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1346 src/wp-admin/sagnis/multilingual-admin.php:1365
+#: src/wp-admin/sagnis/multilingual-admin.php:1344 src/wp-admin/sagnis/multilingual-admin.php:1363
 msgid "Link existing post"
 msgstr ""
 
-#: src/wp-includes/sagnis/multilingual-routing.php:768
+#: src/wp-includes/sagnis/multilingual-routing.php:744
 msgid "Link untranslated items to target language posts index"
 msgstr ""
 
-#: src/wp-includes/sagnis/multilingual-routing.php:766
+#: src/wp-includes/sagnis/multilingual-routing.php:742
 msgid "Link untranslated switcher items to target language homepage (default)"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1898
+#: src/wp-admin/sagnis/multilingual-admin.php:1945
 msgid "Linked translation draft created."
 msgstr ""
 
@@ -652,11 +652,11 @@ msgstr ""
 msgid "Links in the Toolbar at the top of the screen connect your dashboard and the front end of your site, and provide access to your profile, Sagnis documentation, and helpful administration links."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:857
+#: src/wp-admin/sagnis/multilingual-admin.php:861
 msgid "Lowercase letters, digits, hyphens or underscores (1–32 chars). Derived from the label when blank; immutable after creation."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:975
+#: src/wp-admin/sagnis/multilingual-admin.php:979
 msgid "Main site language stays active."
 msgstr ""
 
@@ -664,11 +664,11 @@ msgstr ""
 msgid "Manifest version and build metadata are inconsistent."
 msgstr ""
 
-#: src/wp-includes/sagnis/multilingual-routing.php:760
+#: src/wp-includes/sagnis/multilingual-routing.php:736
 msgid "Manual placement only (block / shortcode / PHP)"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1363
+#: src/wp-admin/sagnis/multilingual-admin.php:1361
 msgid "Manual post ID (optional)"
 msgstr ""
 
@@ -700,27 +700,27 @@ msgstr ""
 msgid "Multilingual"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:35 src/wp-admin/sagnis/multilingual-admin.php:726
+#: src/wp-admin/sagnis/multilingual-admin.php:35 src/wp-admin/sagnis/multilingual-admin.php:730
 msgid "Multilingual & Site Groups"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:308
+#: src/wp-admin/sagnis/multilingual-admin.php:312
 msgid "Multilingual settings changes require a POST request."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:882
+#: src/wp-admin/sagnis/multilingual-admin.php:886
 msgid "No languages in this group yet."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:2201
+#: src/wp-admin/sagnis/multilingual-admin.php:2212
 msgid "No links yet"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:772
+#: src/wp-admin/sagnis/multilingual-admin.php:776
 msgid "No site groups found."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:2243
+#: src/wp-admin/sagnis/multilingual-admin.php:2254
 msgid "Not linked yet"
 msgstr ""
 
@@ -732,7 +732,7 @@ msgstr ""
 msgid "Once you&#8217;ve saved the download file, you can use the Import function in another Sagnis or WordPress installation to import the content from this site."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:815
+#: src/wp-admin/sagnis/multilingual-admin.php:819
 msgid "Only empty non-default groups can be deleted."
 msgstr ""
 
@@ -740,11 +740,11 @@ msgstr ""
 msgid "Open Updates"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:477 src/wp-admin/sagnis/multilingual-admin.php:489
+#: src/wp-admin/sagnis/multilingual-admin.php:481 src/wp-admin/sagnis/multilingual-admin.php:493
 msgid "Open language site admin"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1097
+#: src/wp-admin/sagnis/multilingual-admin.php:1094
 msgid "Optional. Defaults to network site name plus language label when left blank."
 msgstr ""
 
@@ -801,7 +801,7 @@ msgstr ""
 msgid "Path segments cannot be \".\" or \"..\"."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1090
+#: src/wp-admin/sagnis/multilingual-admin.php:1087
 msgid "Path slug / subdomain label / custom domain host — leave blank for default from locale"
 msgstr ""
 
@@ -817,16 +817,16 @@ msgstr ""
 msgid "Port must be between 1 and 65535."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:766 src/wp-admin/sagnis/multilingual-admin.php:887
+#: src/wp-admin/sagnis/multilingual-admin.php:770 src/wp-admin/sagnis/multilingual-admin.php:891
 msgid "Position"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1364
+#: src/wp-admin/sagnis/multilingual-admin.php:1362
 msgid "Post ID"
 msgstr ""
 
 #. translators: %s: post type slug.
-#: src/wp-admin/sagnis/multilingual-admin.php:1774
+#: src/wp-admin/sagnis/multilingual-admin.php:1818
 msgid "Post type \"%s\" is not registered on the target language blog. Activate the plugin there first."
 msgstr ""
 
@@ -839,7 +839,7 @@ msgid "Publish"
 msgstr ""
 
 #. translators: 1: reachability message, 2: HTTP status code.
-#: src/wp-admin/sagnis/multilingual-admin.php:640
+#: src/wp-admin/sagnis/multilingual-admin.php:644
 msgid "Reachability result: %1$s (HTTP %2$d)"
 msgstr ""
 
@@ -861,7 +861,7 @@ msgstr ""
 msgid "Release version %s is available for your selected channel."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:806
+#: src/wp-admin/sagnis/multilingual-admin.php:810
 msgid "Rename"
 msgstr ""
 
@@ -951,7 +951,7 @@ msgstr ""
 msgid "Sagnis core updates install Ed25519-verified signed builds from your selected channel (native 1-click or manual verified ZIP fallback). Sagnis auto-updates are opt-in and off by default, and WordPress.org core replacement updates are disabled. <a href=\"%s\">Browse Sagnis releases</a>."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1109
+#: src/wp-admin/sagnis/multilingual-admin.php:1106
 msgid "Sagnis does not automate DNS records or TLS certificate issuance. Use Check reachability on a language row after DNS propagates; reachability results never change active status."
 msgstr ""
 
@@ -1003,19 +1003,19 @@ msgstr ""
 msgid "Save channel"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1137
+#: src/wp-admin/sagnis/multilingual-admin.php:1134
 msgid "Save editorial defaults"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:843
+#: src/wp-admin/sagnis/multilingual-admin.php:847
 msgid "Save group order"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:996
+#: src/wp-admin/sagnis/multilingual-admin.php:1000
 msgid "Save language order"
 msgstr ""
 
-#: src/wp-includes/sagnis/multilingual-routing.php:772
+#: src/wp-includes/sagnis/multilingual-routing.php:748
 msgid "Save switcher settings"
 msgstr ""
 
@@ -1023,7 +1023,7 @@ msgstr ""
 msgid "Security"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1557
+#: src/wp-admin/sagnis/multilingual-admin.php:1588
 msgid "Select a different target language site to link a translation."
 msgstr ""
 
@@ -1035,7 +1035,7 @@ msgstr ""
 msgid "Select an update channel to receive build offers. Until you choose, Sagnis will not show a core update offer."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:795
+#: src/wp-admin/sagnis/multilingual-admin.php:799
 msgid "Set default"
 msgstr ""
 
@@ -1059,7 +1059,7 @@ msgstr ""
 msgid "Signed rollback manifest could not be verified."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:890
+#: src/wp-admin/sagnis/multilingual-admin.php:894
 msgid "Site"
 msgstr ""
 
@@ -1067,7 +1067,7 @@ msgstr ""
 msgid "Site ID must be a positive integer."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:572
+#: src/wp-admin/sagnis/multilingual-admin.php:576
 msgid "Site WPLANG synchronized to the registry locale."
 msgstr ""
 
@@ -1076,43 +1076,43 @@ msgstr ""
 msgid "Site creation was stopped before any database writes: site ID %1$s would create table identifiers longer than the %2$d-character database limit (%3$s). Sagnis uses your configured site-table width (%4$d) as a minimum, not a maximum, so site IDs beyond that width use their full decimal digits and are never truncated. Reduce the table prefix or plan a supported site-table width migration before creating more sites."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1053 src/wp-admin/sagnis/multilingual-admin.php:889
+#: src/wp-admin/sagnis/multilingual-admin.php:1050 src/wp-admin/sagnis/multilingual-admin.php:893
 msgid "Site group"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:336
+#: src/wp-admin/sagnis/multilingual-admin.php:340
 msgid "Site group created."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:412
+#: src/wp-admin/sagnis/multilingual-admin.php:416
 msgid "Site group deleted. Sites and posts were not deleted."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:399
+#: src/wp-admin/sagnis/multilingual-admin.php:403
 msgid "Site group order saved."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:352
+#: src/wp-admin/sagnis/multilingual-admin.php:356
 msgid "Site group renamed."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1296
+#: src/wp-admin/sagnis/multilingual-admin.php:1294
 msgid "Site group:"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:757
+#: src/wp-admin/sagnis/multilingual-admin.php:761
 msgid "Site groups"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:758
+#: src/wp-admin/sagnis/multilingual-admin.php:762
 msgid "Site groups isolate language sets (for example a main brand group and a separate brand group). Deleting a group never deletes sites or posts."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:916
+#: src/wp-admin/sagnis/multilingual-admin.php:920
 msgid "Site info"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1094
+#: src/wp-admin/sagnis/multilingual-admin.php:1091
 msgid "Site title override"
 msgstr ""
 
@@ -1128,11 +1128,11 @@ msgstr ""
 msgid "Site-table identifiers exceed the database length limit"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:763
+#: src/wp-admin/sagnis/multilingual-admin.php:767
 msgid "Slug"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:855
+#: src/wp-admin/sagnis/multilingual-admin.php:859
 msgid "Slug (optional)"
 msgstr ""
 
@@ -1140,11 +1140,11 @@ msgstr ""
 msgid "Sorry, you are not allowed to add sites to this network."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:304 src/wp-admin/sagnis/multilingual-admin.php:722
+#: src/wp-admin/sagnis/multilingual-admin.php:308 src/wp-admin/sagnis/multilingual-admin.php:726
 msgid "Sorry, you are not allowed to manage multilingual settings."
 msgstr ""
 
-#: src/wp-includes/sagnis/multilingual-routing.php:790
+#: src/wp-includes/sagnis/multilingual-routing.php:766
 msgid "Sorry, you are not allowed to manage network settings."
 msgstr ""
 
@@ -1160,35 +1160,35 @@ msgstr ""
 msgid "Stable"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:894
+#: src/wp-admin/sagnis/multilingual-admin.php:898
 msgid "Status"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1325
+#: src/wp-admin/sagnis/multilingual-admin.php:1323
 msgid "Status:"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:920
+#: src/wp-admin/sagnis/multilingual-admin.php:924
 msgid "Subdirectory"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1106
+#: src/wp-admin/sagnis/multilingual-admin.php:1103
 msgid "Subdirectory (/de/) works immediately without DNS changes on the main domain."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1080
+#: src/wp-admin/sagnis/multilingual-admin.php:1077
 msgid "Subdirectory (/xx/)"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:923
+#: src/wp-admin/sagnis/multilingual-admin.php:927
 msgid "Subdomain"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1081
+#: src/wp-admin/sagnis/multilingual-admin.php:1078
 msgid "Subdomain de.example.com"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1107
+#: src/wp-admin/sagnis/multilingual-admin.php:1104
 msgid "Subdomain: point an A or CNAME DNS record (or wildcard record) for the subdomain to this server, issue a TLS certificate covering it (or a wildcard cert), and point the web-server vhost to Sagnis."
 msgstr ""
 
@@ -1197,11 +1197,11 @@ msgstr ""
 msgid "Subscribed update channel: %s"
 msgstr ""
 
-#: src/wp-includes/sagnis/multilingual-routing.php:756
+#: src/wp-includes/sagnis/multilingual-routing.php:732
 msgid "Switcher placement"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:950
+#: src/wp-admin/sagnis/multilingual-admin.php:954
 msgid "Sync WPLANG"
 msgstr ""
 
@@ -1219,11 +1219,11 @@ msgstr ""
 msgid "Target version: %1$s (artifact %2$s)"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:473
+#: src/wp-admin/sagnis/multilingual-admin.php:477
 msgid "That language already exists in the selected site group (site #%d)."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:2048
+#: src/wp-admin/sagnis/multilingual-admin.php:2069
 msgid "That language is not currently linked to this post."
 msgstr ""
 
@@ -1248,7 +1248,7 @@ msgstr ""
 msgid "The left-hand navigation menu provides links to all administration screens, with submenu items displayed on hover. You can minimize this menu to a narrow icon strip by clicking on the Collapse Menu arrow at the bottom."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:318
+#: src/wp-admin/sagnis/multilingual-admin.php:322
 msgid "The multilingual action could not be completed due to an unexpected error. No partial settings were intentionally applied."
 msgstr ""
 
@@ -1270,23 +1270,23 @@ msgstr ""
 msgid "The selected build is below the channel minimum safe version (%s) and cannot be installed for rollback."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:585
+#: src/wp-admin/sagnis/multilingual-admin.php:589
 msgid "The selected language is not registered on this network."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1950
+#: src/wp-admin/sagnis/multilingual-admin.php:1984
 msgid "The selected post does not exist on the target language blog."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1970
+#: src/wp-admin/sagnis/multilingual-admin.php:2003
 msgid "The selected post is already linked in a translation group. Unlink it before linking it here."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1989
+#: src/wp-admin/sagnis/multilingual-admin.php:2021
 msgid "The selected post or the target language is already linked in another translation group. Unlink first if you want to change links."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1954
+#: src/wp-admin/sagnis/multilingual-admin.php:1988
 msgid "The selected target post has a different post type than the source post."
 msgstr ""
 
@@ -1298,7 +1298,7 @@ msgstr ""
 msgid "The signed manifest package URL is not on an allowlisted HTTPS host."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1579
+#: src/wp-admin/sagnis/multilingual-admin.php:1610
 msgid "The source post could not be found on the source blog."
 msgstr ""
 
@@ -1314,7 +1314,7 @@ msgstr ""
 msgid "The target is not newer than the installed build or is not eligible for a forward update."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1568
+#: src/wp-admin/sagnis/multilingual-admin.php:1599
 msgid "The target language is inactive. Activate it in Network Admin before creating or linking translations."
 msgstr ""
 
@@ -1322,7 +1322,7 @@ msgstr ""
 msgid "The update channel is controlled by the SAGNIS_UPDATE_CHANNEL configuration constant."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:546
+#: src/wp-admin/sagnis/multilingual-admin.php:550
 msgid "There are no languages to reorder in this site group."
 msgstr ""
 
@@ -1335,7 +1335,7 @@ msgstr ""
 msgid "This Sagnis build requires PHP %s or newer. No files were changed."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1293
+#: src/wp-admin/sagnis/multilingual-admin.php:1291
 msgid "This blog language:"
 msgstr ""
 
@@ -1343,11 +1343,11 @@ msgstr ""
 msgid "This build is blocked by signed channel policy (yanked or minimum-safe restriction)."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1582
+#: src/wp-admin/sagnis/multilingual-admin.php:1613
 msgid "This post type cannot participate in multilingual translation links."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1754
+#: src/wp-admin/sagnis/multilingual-admin.php:1799
 msgid "This translation is already linked on the target language site. Opening the existing post."
 msgstr ""
 
@@ -1359,23 +1359,23 @@ msgstr ""
 msgid "Though the terms refer to two different concepts, in practice, they can be the same address or different. For example, you can have the core Sagnis installation files in the root directory (<code>https://example.com</code>), in which case the two URLs would be the same. Or the <a href=\"%s\">Sagnis files can be in a subdirectory</a> (<code>https://example.com/sagnis</code>). In that case, the Sagnis URL and the site URL would be different."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1077 src/wp-admin/sagnis/multilingual-admin.php:891
+#: src/wp-admin/sagnis/multilingual-admin.php:1074 src/wp-admin/sagnis/multilingual-admin.php:895
 msgid "Topology"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1516
+#: src/wp-admin/sagnis/multilingual-admin.php:1506
 msgid "Translation link actions require a POST request."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:2063
+#: src/wp-admin/sagnis/multilingual-admin.php:2082
 msgid "Translation unlinked. Neither post was deleted or trashed."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1181 src/wp-admin/sagnis/multilingual-admin.php:2130
+#: src/wp-admin/sagnis/multilingual-admin.php:1178 src/wp-admin/sagnis/multilingual-admin.php:2149
 msgid "Translations"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1565
+#: src/wp-admin/sagnis/multilingual-admin.php:1596
 msgid "Translations can only be linked within the same site group."
 msgstr ""
 
@@ -1383,7 +1383,7 @@ msgstr ""
 msgid "Trash"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1956
+#: src/wp-admin/sagnis/multilingual-admin.php:1990
 msgid "Trashed or auto-draft posts cannot be linked as translations."
 msgstr ""
 
@@ -1391,19 +1391,19 @@ msgstr ""
 msgid "Unknown Sagnis update mode."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1330
+#: src/wp-admin/sagnis/multilingual-admin.php:1328
 msgid "Unlink"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1333
+#: src/wp-admin/sagnis/multilingual-admin.php:1331
 msgid "Unlink before creating a fresh copy."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1372
+#: src/wp-admin/sagnis/multilingual-admin.php:1370
 msgid "Unlink removes translation grouping only — posts are never deleted or trashed by unlinking. Only languages in the same site group are offered here."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1467
+#: src/wp-admin/sagnis/multilingual-admin.php:1457
 msgid "Unlink these translations? Posts are not deleted."
 msgstr ""
 
@@ -1411,7 +1411,7 @@ msgstr ""
 msgid "Unpacked package directory is invalid."
 msgstr ""
 
-#: src/wp-includes/sagnis/multilingual-routing.php:764
+#: src/wp-includes/sagnis/multilingual-routing.php:740
 msgid "Untranslated switcher fallback"
 msgstr ""
 
@@ -1457,7 +1457,7 @@ msgstr ""
 msgid "View"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:944
+#: src/wp-admin/sagnis/multilingual-admin.php:948
 msgid "WPLANG mismatch"
 msgstr ""
 
@@ -1470,11 +1470,11 @@ msgstr ""
 msgid "WordPress compatibility: %s"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1840
+#: src/wp-admin/sagnis/multilingual-admin.php:1884 src/wp-admin/sagnis/multilingual-admin.php:1912
 msgid "WordPress could not create the target draft post due to an unexpected error."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1837
+#: src/wp-admin/sagnis/multilingual-admin.php:1881
 msgid "WordPress could not create the target draft post."
 msgstr ""
 
@@ -1490,7 +1490,7 @@ msgstr ""
 msgid "You are not allowed to change the update channel."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:595
+#: src/wp-admin/sagnis/multilingual-admin.php:599
 msgid "You are not allowed to install language packs on this network."
 msgstr ""
 
@@ -1498,23 +1498,23 @@ msgstr ""
 msgid "You are running the latest available build on your selected channel."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1654
+#: src/wp-admin/sagnis/multilingual-admin.php:1717
 msgid "You do not have permission to edit content on the target language site."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:2053
+#: src/wp-admin/sagnis/multilingual-admin.php:2074
 msgid "You do not have permission to edit the linked target post, so it cannot be unlinked."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1952
+#: src/wp-admin/sagnis/multilingual-admin.php:1986
 msgid "You do not have permission to edit the selected target post."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1732 src/wp-admin/sagnis/multilingual-admin.php:1935 src/wp-admin/sagnis/multilingual-admin.php:2032
+#: src/wp-admin/sagnis/multilingual-admin.php:1547 src/wp-admin/sagnis/multilingual-admin.php:2062
 msgid "You do not have permission to edit the source post."
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:1521
+#: src/wp-admin/sagnis/multilingual-admin.php:1511
 msgid "You must be logged in to link translations."
 msgstr ""
 
@@ -1535,6 +1535,6 @@ msgstr ""
 msgid "current build — reinstall"
 msgstr ""
 
-#: src/wp-admin/sagnis/multilingual-admin.php:590
+#: src/wp-admin/sagnis/multilingual-admin.php:594
 msgid "en_US uses built-in WordPress strings and does not need a language pack."
 msgstr ""

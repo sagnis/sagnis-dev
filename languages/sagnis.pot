@@ -23,7 +23,7 @@ msgstr ""
 msgid "As a new Sagnis user, you should go to <a href=\"%s\">your dashboard</a> to delete this page and create new pages for your content. Have fun!"
 msgstr ""
 
-#: src/wp-includes/sagnis/multilingual-routing.php:455
+#: src/wp-includes/sagnis/multilingual-routing.php:439
 msgid "Languages"
 msgstr ""
 
