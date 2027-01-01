@@ -582,6 +582,7 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--mode=' ) ) {
 		foreach ( $physical_bids as $bid ) {
 			$prefix = $wpdb->get_blog_prefix( (int) $bid );
 			$wpdb->pdo->exec( "CREATE TABLE {$prefix}posts (ID INTEGER PRIMARY KEY, post_status TEXT NOT NULL DEFAULT 'publish', post_type TEXT NOT NULL DEFAULT 'post', post_title TEXT NOT NULL DEFAULT '')" );
+			if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) { sagnis_multilingual_reset_translations_cache(); } // raw SQL fixture write bypasses link-service cache invalidation
 			$wpdb->pdo->exec( "CREATE TABLE {$prefix}postmeta (meta_id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER NOT NULL, meta_key TEXT NOT NULL, meta_value TEXT)" );
 		}
 
@@ -616,12 +617,14 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--mode=' ) ) {
 		global $wpdb;
 		$t = $wpdb->get_blog_prefix( $blog_id ) . 'posts';
 		$wpdb->pdo->exec( $wpdb->prepare( "INSERT INTO {$t} (ID, post_status, post_type, post_title) VALUES (%d, %s, %s, %s)", (int) $post_id, (string) $post_status, (string) $post_type, (string) $title ) );
+		if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) { sagnis_multilingual_reset_translations_cache(); } // raw SQL fixture write bypasses link-service cache invalidation
 	}
 
 	function t338_set_post_status( $blog_id, $post_id, $status ) {
 		global $wpdb;
 		$t = $wpdb->get_blog_prefix( $blog_id ) . 'posts';
 		$wpdb->pdo->exec( $wpdb->prepare( "UPDATE {$t} SET post_status = %s WHERE ID = %d", (string) $status, (int) $post_id ) );
+		if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) { sagnis_multilingual_reset_translations_cache(); } // raw SQL fixture write bypasses link-service cache invalidation
 	}
 
 	function t338_seed_link( $group_uuid, $site_group, $blog_id, $post_id, $post_type = 'post' ) {
@@ -1328,6 +1331,36 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--mode=' ) ) {
 			$repair_sum = sagnis_multilingual_reconcile_wxr_groups( array( 131 => $u ) );
 			t338_check( 1 === $repair_sum['posts_linked'] && array( $u ) === t338_get_meta_values( 1, 131 ), 'Already-linked target cluster syncs mirror back to canonical single value' );
 			t338_check( array() === t338_mirror_invariant_errors( array( 1 ) ), 'Mirror 1:1 invariant holds after mirror repair' );
+
+			// 6c. Already-linked to OTHER cluster with conflicting raw mirror appended -> link row kept, mirror repaired to link row UUID.
+			$u_c3 = '33333333-3333-4333-8333-333333333333';
+			t338_seed_post( 1, 132, 'post', 'publish' );
+			t338_seed_link( $u_c3, 'default', 1, 132 );
+			t338_set_raw_meta( 1, 132, $u ); // Importer appended foreign cluster UUID to postmeta.
+			$conf_sum = sagnis_multilingual_reconcile_wxr_groups( array( 132 => $u ) );
+			$r132 = sagnis_multilingual_get_post_link_row( 1, 132 );
+			t338_check( is_array( $r132 ) && $r132['group_uuid'] === $u_c3 && array( $u_c3 ) === t338_get_meta_values( 1, 132 ), 'Cross-cluster collision repairs duplicate/foreign mirror rows back to authoritative link row UUID' );
+			t338_check( 1 === $conf_sum['skipped_collisions'] && array() === t338_mirror_invariant_errors( array( 1 ) ), 'Collision repair mirror 1:1 invariant holds with skipped_collisions=1' );
+
+			// 6d. wp_import_post_meta filter intercepts string+non-string mirror rows before add_post_meta and detaches on import_end.
+			t338_seed_post( 1, 133, 'attachment', 'publish' );
+			sagnis_multilingual_on_wxr_import_start();
+			$raw_meta_rows = array(
+				array( 'key' => '_sagnis_translation_group', 'value' => $u ),
+				array( 'key' => '_sagnis_translation_group', 'value' => 'a:1:{i:0;s:3:"bad";}' ),
+				array( 'key' => 'custom_field', 'value' => 'keep-me' ),
+			);
+			$filtered_meta = apply_filters( 'wp_import_post_meta', $raw_meta_rows, 133, array() );
+			$left_keys = array();
+			foreach ( $filtered_meta as $fm ) { $left_keys[] = $fm['key']; }
+			t338_check( array( 'custom_field' ) === $left_keys, 'wp_import_post_meta filter strips all _sagnis_translation_group rows while keeping other meta' );
+			if ( function_exists( 'add_post_meta' ) ) {
+				foreach ( $filtered_meta as $fm ) { add_post_meta( 133, $fm['key'], $fm['value'] ); }
+			}
+			t338_check( array() === t338_get_meta_values( 1, 133 ), 'Importer loop over filtered meta writes zero raw mirror rows to DB before reconcile' );
+			sagnis_multilingual_on_wxr_import_end();
+			$after_meta = apply_filters( 'wp_import_post_meta', array( array( 'key' => '_sagnis_translation_group', 'value' => 'x' ) ), 133, array() );
+			t338_check( 1 === count( $after_meta ) && array() === t338_get_meta_values( 1, 133 ) && array() === t338_mirror_invariant_errors( array( 1 ) ), 'wp_import_post_meta filter detached after import_end and mirror invariant holds' );
 
 			// 7. Non-linkable post types mirror cleaned + missing IDs skipped safely.
 			t338_seed_post( 1, 140, 'attachment', 'publish' );

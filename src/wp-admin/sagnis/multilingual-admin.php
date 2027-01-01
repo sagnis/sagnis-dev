@@ -114,7 +114,12 @@ function sagnis_multilingual_admin_post_status_label( $status ) {
  * @return string Unescaped admin URL (escape with `esc_url` at HTML output).
  */
 function sagnis_multilingual_admin_edit_url( $blog_id, $post_id ) {
-	return get_admin_url( (int) $blog_id, 'post.php?post=' . (int) $post_id . '&action=edit' );
+	static $bases = array();
+	$bid = (int) $blog_id;
+	if ( ! isset( $bases[ $bid ] ) ) {
+		$bases[ $bid ] = get_admin_url( $bid, '' );
+	}
+	return $bases[ $bid ] . 'post.php?post=' . (int) $post_id . '&action=edit';
 }
 
 // ---------------------------------------------------------------------------
@@ -143,13 +148,18 @@ function sagnis_multilingual_admin_store_notice_item( array $item, $blog_id = nu
 	if ( $uid < 1 ) {
 		return;
 	}
-	$key    = sagnis_multilingual_admin_notice_key( $uid );
-	$switched = false;
-	if ( null !== $blog_id && (int) $blog_id > 0 && (int) $blog_id !== (int) get_current_blog_id() && function_exists( 'switch_to_blog' ) && function_exists( 'restore_current_blog' ) ) {
-		switch_to_blog( (int) $blog_id );
-		$switched = true;
+	$type = isset( $item['type'] ) ? (string) $item['type'] : 'info';
+	if ( ! in_array( $type, array( 'success', 'error', 'warning', 'info' ), true ) ) {
+		$type = 'info';
 	}
+	$item['type'] = $type;
+	$key          = sagnis_multilingual_admin_notice_key( $uid );
+	$switched     = false;
 	try {
+		if ( null !== $blog_id && (int) $blog_id > 0 && (int) $blog_id !== (int) get_current_blog_id() && function_exists( 'switch_to_blog' ) && function_exists( 'restore_current_blog' ) ) {
+			switch_to_blog( (int) $blog_id );
+			$switched = true;
+		}
 		$existing = get_transient( $key );
 		if ( ! is_array( $existing ) ) {
 			$existing = array();
@@ -175,11 +185,6 @@ function sagnis_multilingual_admin_store_notice_item( array $item, $blog_id = nu
  * @return void
  */
 function sagnis_multilingual_admin_add_notice( $type, $message, $blog_id = null ) {
-	$type  = (string) $type;
-	$types = array( 'success', 'error', 'warning', 'info' );
-	if ( ! in_array( $type, $types, true ) ) {
-		$type = 'info';
-	}
 	sagnis_multilingual_admin_store_notice_item(
 		array(
 			'type'    => $type,
@@ -200,11 +205,6 @@ function sagnis_multilingual_admin_add_notice( $type, $message, $blog_id = null 
  * @return void
  */
 function sagnis_multilingual_admin_add_notice_with_link( $type, $message, $url, $link_text, $blog_id = null ) {
-	$type  = (string) $type;
-	$types = array( 'success', 'error', 'warning', 'info' );
-	if ( ! in_array( $type, $types, true ) ) {
-		$type = 'info';
-	}
 	sagnis_multilingual_admin_store_notice_item(
 		array(
 			'type'      => $type,
@@ -265,6 +265,10 @@ function sagnis_multilingual_admin_render_notices() {
  * @return void
  */
 function sagnis_multilingual_admin_admin_notices() {
+	$page = isset( $_GET['page'] ) ? (string) $_GET['page'] : '';
+	if ( 'sagnis-multilingual' !== $page && ! sagnis_multilingual_admin_group_has_multiple_languages() ) {
+		return;
+	}
 	sagnis_multilingual_admin_render_notices();
 }
 
@@ -1015,15 +1019,8 @@ function sagnis_multilingual_admin_add_language_locale_choices() {
 		$base = array_merge( $base, (array) get_available_languages() );
 	}
 	$base = array_values( array_unique( $base ) );
-	/**
-	 * Filters the locale choices offered in the Network Admin Add Language dropdown.
-	 *
-	 * @param string[] $locales Canonical locale codes (curated locales plus installed packs).
-	 */
-	$filtered = apply_filters( 'sagnis.multilingual_add_language_choices', $base );
-	$list     = is_array( $filtered ) ? $filtered : $base;
-	$clean    = array();
-	foreach ( $list as $loc ) {
+	$clean = array();
+	foreach ( $base as $loc ) {
 		if ( is_string( $loc ) && preg_match( '/^[a-z]{2,3}(?:_[A-Z]{2})?$/D', $loc ) ) {
 			$clean[ $loc ] = $loc;
 		}
@@ -1210,7 +1207,7 @@ function sagnis_multilingual_admin_metabox_form_id( $kind, $source_post_id, $tar
  * @param string $post_type      Source post type.
  * @return array[] Sequential list of `array( 'ID' => int, 'post_title' => string, 'post_status' => string )`.
  */
-function sagnis_multilingual_admin_get_link_candidates( $target_blog_id, $post_type ) {
+function sagnis_multilingual_admin_get_link_candidates( $target_blog_id, $post_type, $viewer_id = 0 ) {
 	global $wpdb;
 	$target_blog_id = (int) $target_blog_id;
 	$post_type      = (string) $post_type;
@@ -1222,9 +1219,18 @@ function sagnis_multilingual_admin_get_link_candidates( $target_blog_id, $post_t
 	if ( ! preg_match( '/^[A-Za-z0-9_]+$/D', $posts_table ) || ! preg_match( '/^[A-Za-z0-9_]+$/D', $links_table ) ) {
 		return array();
 	}
+	$visibility_sql = '';
+	$prepare_args   = array( $post_type );
+	if ( $viewer_id > 0 && ! ( function_exists( 'is_super_admin' ) && is_super_admin( $viewer_id ) ) && ( ! function_exists( 'is_user_member_of_blog' ) || ! is_user_member_of_blog( $viewer_id, $target_blog_id ) ) ) {
+		// Non-members of target blog only see published candidates or their own posts (never others' private/draft titles).
+		$visibility_sql = ' AND ( p.post_status = %s OR p.post_author = %d )';
+		$prepare_args[] = 'publish';
+		$prepare_args[] = (int) $viewer_id;
+	}
+	$prepare_args[] = $target_blog_id;
 	$sql = $wpdb->prepare(
-		"SELECT p.ID, p.post_title, p.post_status FROM {$posts_table} p WHERE p.post_type = %s AND p.post_status NOT IN ('trash', 'auto-draft', 'inherit') AND NOT EXISTS ( SELECT 1 FROM {$links_table} l WHERE l.blog_id = %d AND l.post_id = p.ID ) ORDER BY p.ID DESC LIMIT 50",
-		array( $post_type, $target_blog_id )
+		"SELECT p.ID, p.post_title, p.post_status FROM {$posts_table} p WHERE p.post_type = %s AND p.post_status NOT IN ('trash', 'auto-draft', 'inherit')" . $visibility_sql . " AND NOT EXISTS ( SELECT 1 FROM {$links_table} l WHERE l.blog_id = %d AND l.post_id = p.ID ) ORDER BY p.ID DESC LIMIT 50",
+		$prepare_args
 	);
 	$prev = method_exists( $wpdb, 'suppress_errors' ) ? $wpdb->suppress_errors( true ) : false;
 	try {
@@ -1278,15 +1284,7 @@ function sagnis_multilingual_admin_render_metabox( $post, $metabox = null ) {
 	$post_id      = (int) $post->ID;
 	$post_type    = isset( $post->post_type ) ? (string) $post->post_type : 'post';
 	$group_langs  = sagnis_multilingual_get_languages( array( 'site_group' => $site_group, 'active_only' => false ) );
-	$translations = sagnis_multilingual_get_translations(
-		$current_blog_id,
-		$post_id,
-		array(
-			'include_self'   => false,
-			'published_only' => false,
-			'with_urls'      => false,
-		)
-	);
+	$translations = sagnis_multilingual_get_translations( $current_blog_id, $post_id, array( 'published_only' => false, 'with_urls' => false ) );
 	?>
 	<div class="sagnis-mt-metabox">
 		<p>
@@ -1336,7 +1334,7 @@ function sagnis_multilingual_admin_render_metabox( $post, $metabox = null ) {
 					$create_fid = sagnis_multilingual_admin_metabox_form_id( 'create', $post_id, $bid );
 					$dup_fid    = sagnis_multilingual_admin_metabox_form_id( 'duplicate', $post_id, $bid );
 					$link_fid   = sagnis_multilingual_admin_metabox_form_id( 'link_existing', $post_id, $bid );
-					$candidates = sagnis_multilingual_admin_get_link_candidates( $bid, $post_type );
+					$candidates = sagnis_multilingual_admin_get_link_candidates( $bid, $post_type, get_current_user_id() );
 					?>
 					<p style="margin:4px 0">
 						<button type="submit" form="<?php echo esc_attr( $create_fid ); ?>" class="button"><?php esc_html_e( 'Create translation', 'sagnis-admin' ); ?></button>
@@ -1433,15 +1431,7 @@ function sagnis_multilingual_admin_render_editor_forms() {
 	$site_group  = (string) $cur_lang['site_group'];
 	$post_id     = (int) $post->ID;
 	$group_langs = sagnis_multilingual_get_languages( array( 'site_group' => $site_group, 'active_only' => false ) );
-	$translations = sagnis_multilingual_get_translations(
-		$current_blog_id,
-		$post_id,
-		array(
-			'include_self'   => false,
-			'published_only' => false,
-			'with_urls'      => false,
-		)
-	);
+	$translations = sagnis_multilingual_get_translations( $current_blog_id, $post_id, array( 'published_only' => false, 'with_urls' => false ) );
 
 	$base_fields = array(
 		'source_blog_id' => $current_blog_id,
@@ -1524,6 +1514,47 @@ function sagnis_multilingual_admin_editor_guard( $nonce_action ) {
 }
 
 /**
+ * Shared failure path: store an error flash notice for source blog and redirect to source editor (exits).
+ *
+ * @param string $message         Notice message.
+ * @param int    $source_blog_id  Source blog ID.
+ * @param int    $source_post_id  Source post ID.
+ * @return void (exits)
+ */
+function sagnis_multilingual_admin_fail_editor_redirect( $message, $source_blog_id, $source_post_id ) {
+	sagnis_multilingual_admin_add_notice( 'error', (string) $message, $source_blog_id );
+	sagnis_multilingual_admin_redirect_to_post_editor( (int) $source_blog_id, (int) $source_post_id );
+}
+
+/**
+ * Shared validation preamble for Create/Duplicate and Link existing handlers.
+ *
+ * Checks source/target same-group pair validity, `edit_post` on source post, and target membership
+ * with the source post type's edit/create primitive capabilities.
+ *
+ * @param int $source_blog_id Source blog ID.
+ * @param int $source_post_id Source post ID.
+ * @param int $target_blog_id Target blog ID.
+ * @param int $uid            Acting user ID.
+ * @return array|WP_Error Pair info array or WP_Error to report via `fail_editor_redirect`.
+ */
+function sagnis_multilingual_admin_validate_editor_link_request( $source_blog_id, $source_post_id, $target_blog_id, $uid ) {
+	$pair = sagnis_multilingual_admin_validate_editor_pair( $source_blog_id, $source_post_id, $target_blog_id, true );
+	if ( is_wp_error( $pair ) ) {
+		return $pair;
+	}
+	if ( ! sagnis_multilingual_admin_user_can_edit_on_blog( $source_blog_id, $uid, $source_post_id ) ) {
+		return new WP_Error( 'sagnis_multilingual_source_permission_denied', __( 'You do not have permission to edit the source post.', 'sagnis-admin' ) );
+	}
+	$pt = isset( $pair['source_post']->post_type ) ? (string) $pair['source_post']->post_type : '';
+	$membership = sagnis_multilingual_admin_ensure_target_membership( $target_blog_id, $uid, $pt );
+	if ( is_wp_error( $membership ) ) {
+		return $membership;
+	}
+	return $pair;
+}
+
+/**
  * Redirects to a post editor URL on a specific blog and exits.
  *
  * @param int $blog_id Blog ID.
@@ -1532,7 +1563,7 @@ function sagnis_multilingual_admin_editor_guard( $nonce_action ) {
  */
 function sagnis_multilingual_admin_redirect_to_post_editor( $blog_id, $post_id ) {
 	$url = ( (int) $blog_id > 0 && (int) $post_id > 0 )
-		? get_admin_url( (int) $blog_id, 'post.php?post=' . (int) $post_id . '&action=edit' )
+		? sagnis_multilingual_admin_edit_url( (int) $blog_id, (int) $post_id )
 		: admin_url( 'edit.php' );
 	wp_safe_redirect( $url );
 	exit;
@@ -1610,6 +1641,35 @@ function sagnis_multilingual_admin_user_can_edit_on_blog( $blog_id, $user_id, $p
 }
 
 /**
+ * Returns post type primitive capability names (`edit_posts`, `create_posts`, `edit_others_posts`).
+ *
+ * Falls back to generic post primitives when `get_post_type_object` is unavailable in minimal runtimes.
+ *
+ * @param string $post_type Post type name (empty = generic post primitives).
+ * @return array Array of 3 strings: edit cap, create cap, edit-others cap.
+ */
+function sagnis_multilingual_admin_post_type_primitive_caps( $post_type ) {
+	$edit_cap   = 'edit_posts';
+	$create_cap = 'edit_posts';
+	$others_cap = 'edit_others_posts';
+	if ( is_string( $post_type ) && '' !== $post_type && function_exists( 'get_post_type_object' ) ) {
+		$pto = get_post_type_object( $post_type );
+		if ( is_object( $pto ) && isset( $pto->cap ) && is_object( $pto->cap ) ) {
+			if ( isset( $pto->cap->edit_posts ) && is_string( $pto->cap->edit_posts ) && '' !== $pto->cap->edit_posts ) {
+				$edit_cap = $pto->cap->edit_posts;
+			}
+			if ( isset( $pto->cap->create_posts ) && is_string( $pto->cap->create_posts ) && '' !== $pto->cap->create_posts ) {
+				$create_cap = $pto->cap->create_posts;
+			}
+			if ( isset( $pto->cap->edit_others_posts ) && is_string( $pto->cap->edit_others_posts ) && '' !== $pto->cap->edit_others_posts ) {
+				$others_cap = $pto->cap->edit_others_posts;
+			}
+		}
+	}
+	return array( $edit_cap, $create_cap, $others_cap );
+}
+
+/**
  * Ensures a non-super-admin user has target-blog membership and `edit_posts` capability.
  *
  * Super-admins bypass per-blog role checks. Non-super-admins who lack membership or `edit_posts`
@@ -1618,9 +1678,10 @@ function sagnis_multilingual_admin_user_can_edit_on_blog( $blog_id, $user_id, $p
  *
  * @param int $target_blog_id Target blog ID.
  * @param int $user_id        Acting user ID.
+ * @param string $post_type   Optional post type whose edit/create primitive caps must also pass.
  * @return true|WP_Error True when permitted, WP_Error otherwise.
  */
-function sagnis_multilingual_admin_ensure_target_membership( $target_blog_id, $user_id ) {
+function sagnis_multilingual_admin_ensure_target_membership( $target_blog_id, $user_id, $post_type = '' ) {
 	$target_blog_id = (int) $target_blog_id;
 	$user_id        = (int) $user_id;
 	if ( $target_blog_id < 1 || $user_id < 1 ) {
@@ -1650,8 +1711,11 @@ function sagnis_multilingual_admin_ensure_target_membership( $target_blog_id, $u
 				);
 			}
 		}
-		if ( true === $out && ! user_can( $user_id, 'edit_posts' ) ) {
-			$out = new WP_Error( 'sagnis_multilingual_target_permission_denied', __( 'You do not have permission to edit content on the target language site.', 'sagnis-admin' ) );
+		if ( true === $out ) {
+			list( $edit_cap, $create_cap ) = sagnis_multilingual_admin_post_type_primitive_caps( $post_type );
+			if ( ! user_can( $user_id, 'edit_posts' ) || ( '' !== $post_type && ( ! user_can( $user_id, $edit_cap ) || ! user_can( $user_id, $create_cap ) ) ) ) {
+				$out = new WP_Error( 'sagnis_multilingual_target_permission_denied', __( 'You do not have permission to edit content on the target language site.', 'sagnis-admin' ) );
+			}
 		}
 	} finally {
 		restore_current_blog();
@@ -1676,9 +1740,11 @@ function sagnis_multilingual_admin_resolve_draft_author( $source_post, $target_b
 	if ( $source_author_id < 1 ) {
 		return $author_id;
 	}
+	$pt_for_caps = ( is_object( $source_post ) && isset( $source_post->post_type ) ) ? (string) $source_post->post_type : '';
+	$others_cap  = sagnis_multilingual_admin_post_type_primitive_caps( $pt_for_caps );
 	try {
 		switch_to_blog( (int) $target_blog_id );
-		if ( user_can( (int) $user_id, 'edit_others_posts' ) ) {
+		if ( user_can( (int) $user_id, $others_cap[2] ) ) {
 			$author_user = function_exists( 'get_userdata' ) ? get_userdata( $source_author_id ) : false;
 			if ( is_object( $author_user ) ) {
 				$has_caps = is_user_member_of_blog( $source_author_id, $target_blog_id ) && user_can( $source_author_id, 'edit_posts' );
@@ -1718,37 +1784,16 @@ function sagnis_multilingual_admin_handle_create_translation() {
 	$mode           = isset( $_POST['mode'] ) && is_string( $_POST['mode'] ) ? sanitize_key( wp_unslash( $_POST['mode'] ) ) : '';
 
 	if ( ! in_array( $mode, array( 'create', 'duplicate' ), true ) ) {
-		sagnis_multilingual_admin_add_notice( 'error', __( 'Invalid translation creation mode.', 'sagnis-admin' ), $source_blog_id );
-		sagnis_multilingual_admin_redirect_to_post_editor( $source_blog_id, $source_post_id );
+		sagnis_multilingual_admin_fail_editor_redirect( __( 'Invalid translation creation mode.', 'sagnis-admin' ), $source_blog_id, $source_post_id );
 	}
 
-	$pair = sagnis_multilingual_admin_validate_editor_pair( $source_blog_id, $source_post_id, $target_blog_id, true );
+	$pair = sagnis_multilingual_admin_validate_editor_link_request( $source_blog_id, $source_post_id, $target_blog_id, $uid );
 	if ( is_wp_error( $pair ) ) {
-		sagnis_multilingual_admin_add_notice( 'error', (string) $pair->get_error_message(), $source_blog_id );
-		sagnis_multilingual_admin_redirect_to_post_editor( $source_blog_id, $source_post_id );
-	}
-
-	if ( ! sagnis_multilingual_admin_user_can_edit_on_blog( $source_blog_id, $uid, $source_post_id ) ) {
-		sagnis_multilingual_admin_add_notice( 'error', __( 'You do not have permission to edit the source post.', 'sagnis-admin' ), $source_blog_id );
-		sagnis_multilingual_admin_redirect_to_post_editor( $source_blog_id, $source_post_id );
-	}
-
-	$membership = sagnis_multilingual_admin_ensure_target_membership( $target_blog_id, $uid );
-	if ( is_wp_error( $membership ) ) {
-		sagnis_multilingual_admin_add_notice( 'error', (string) $membership->get_error_message(), $source_blog_id );
-		sagnis_multilingual_admin_redirect_to_post_editor( $source_blog_id, $source_post_id );
+		sagnis_multilingual_admin_fail_editor_redirect( $pair->get_error_message(), $source_blog_id, $source_post_id );
 	}
 
 	// Idempotency: never insert a second draft when the target blog already occupies a slot in source's cluster.
-	$existing_translations = sagnis_multilingual_get_translations(
-		$source_blog_id,
-		$source_post_id,
-		array(
-			'include_self'   => false,
-			'published_only' => false,
-			'with_urls'      => false,
-		)
-	);
+	$existing_translations = sagnis_multilingual_get_translations( $source_blog_id, $source_post_id, array( 'published_only' => false, 'with_urls' => false ) );
 	if ( isset( $existing_translations[ $target_blog_id ]['post_id'] ) && (int) $existing_translations[ $target_blog_id ]['post_id'] > 0 ) {
 		$existing_pid = (int) $existing_translations[ $target_blog_id ]['post_id'];
 		sagnis_multilingual_admin_add_notice( 'info', __( 'This translation is already linked on the target language site. Opening the existing post.', 'sagnis-admin' ), $target_blog_id );
@@ -1767,16 +1812,15 @@ function sagnis_multilingual_admin_handle_create_translation() {
 		restore_current_blog();
 	}
 	if ( ! $pt_exists ) {
-		sagnis_multilingual_admin_add_notice(
-			'error',
+		sagnis_multilingual_admin_fail_editor_redirect(
 			sprintf(
 				/* translators: %s: post type slug. */
 				__( 'Post type "%s" is not registered on the target language blog. Activate the plugin there first.', 'sagnis-admin' ),
 				$pt
 			),
-			$source_blog_id
+			$source_blog_id,
+			$source_post_id
 		);
-		sagnis_multilingual_admin_redirect_to_post_editor( $source_blog_id, $source_post_id );
 	}
 
 	$author_id = sagnis_multilingual_admin_resolve_draft_author( $source_post, $target_blog_id, $uid );
@@ -1855,14 +1899,18 @@ function sagnis_multilingual_admin_handle_create_translation() {
 		? array( 'source_blog_id' => (int) $source_blog_id, 'source_post_id' => (int) $source_post_id )
 		: array( 'source_blog_id' => null, 'source_post_id' => null );
 
-	$link_res = sagnis_multilingual_link_into_cluster(
-		(int) $source_blog_id,
-		(int) $source_post_id,
-		(int) $target_blog_id,
-		(int) $new_post_id,
-		$provenance,
-		'manual'
-	);
+	try {
+		$link_res = sagnis_multilingual_link_into_cluster(
+			(int) $source_blog_id,
+			(int) $source_post_id,
+			(int) $target_blog_id,
+			(int) $new_post_id,
+			$provenance,
+			'manual'
+		);
+	} catch ( \Throwable $e ) {
+		$link_res = new WP_Error( 'sagnis_multilingual_insert_failed', __( 'WordPress could not create the target draft post due to an unexpected error.', 'sagnis-admin' ) );
+	}
 
 	if ( is_wp_error( $link_res ) ) {
 		// Clean up ONLY the brand-new target draft created by this request — never source or existing posts.
@@ -1874,8 +1922,7 @@ function sagnis_multilingual_admin_handle_create_translation() {
 		} finally {
 			restore_current_blog();
 		}
-		sagnis_multilingual_admin_add_notice( 'error', (string) $link_res->get_error_message(), $source_blog_id );
-		sagnis_multilingual_admin_redirect_to_post_editor( $source_blog_id, $source_post_id );
+		sagnis_multilingual_admin_fail_editor_redirect( (string) $link_res->get_error_message(), $source_blog_id, $source_post_id );
 	}
 
 	if ( ! empty( $link_res['created'] ) ) {
@@ -1921,25 +1968,12 @@ function sagnis_multilingual_admin_handle_link_existing() {
 	$target_post_id = $manual_id > 0 ? $manual_id : $select_id;
 
 	if ( $target_post_id < 1 ) {
-		sagnis_multilingual_admin_add_notice( 'error', __( 'Choose a candidate post or enter a valid post ID to link.', 'sagnis-admin' ), $source_blog_id );
-		sagnis_multilingual_admin_redirect_to_post_editor( $source_blog_id, $source_post_id );
+		sagnis_multilingual_admin_fail_editor_redirect( __( 'Choose a candidate post or enter a valid post ID to link.', 'sagnis-admin' ), $source_blog_id, $source_post_id );
 	}
 
-	$pair = sagnis_multilingual_admin_validate_editor_pair( $source_blog_id, $source_post_id, $target_blog_id, true );
+	$pair = sagnis_multilingual_admin_validate_editor_link_request( $source_blog_id, $source_post_id, $target_blog_id, $uid );
 	if ( is_wp_error( $pair ) ) {
-		sagnis_multilingual_admin_add_notice( 'error', (string) $pair->get_error_message(), $source_blog_id );
-		sagnis_multilingual_admin_redirect_to_post_editor( $source_blog_id, $source_post_id );
-	}
-
-	if ( ! sagnis_multilingual_admin_user_can_edit_on_blog( $source_blog_id, $uid, $source_post_id ) ) {
-		sagnis_multilingual_admin_add_notice( 'error', __( 'You do not have permission to edit the source post.', 'sagnis-admin' ), $source_blog_id );
-		sagnis_multilingual_admin_redirect_to_post_editor( $source_blog_id, $source_post_id );
-	}
-
-	$membership = sagnis_multilingual_admin_ensure_target_membership( $target_blog_id, $uid );
-	if ( is_wp_error( $membership ) ) {
-		sagnis_multilingual_admin_add_notice( 'error', (string) $membership->get_error_message(), $source_blog_id );
-		sagnis_multilingual_admin_redirect_to_post_editor( $source_blog_id, $source_post_id );
+		sagnis_multilingual_admin_fail_editor_redirect( $pair->get_error_message(), $source_blog_id, $source_post_id );
 	}
 
 	$target_error = null;
@@ -1960,15 +1994,13 @@ function sagnis_multilingual_admin_handle_link_existing() {
 	}
 
 	if ( is_wp_error( $target_error ) ) {
-		sagnis_multilingual_admin_add_notice( 'error', (string) $target_error->get_error_message(), $source_blog_id );
-		sagnis_multilingual_admin_redirect_to_post_editor( $source_blog_id, $source_post_id );
+		sagnis_multilingual_admin_fail_editor_redirect( (string) $target_error->get_error_message(), $source_blog_id, $source_post_id );
 	}
 
 	// Never merge/relink a target post that already belongs to a translation cluster (candidate select omits these too).
 	$pre_target_link = sagnis_multilingual_get_post_link_row( (int) $target_blog_id, (int) $target_post_id );
 	if ( is_array( $pre_target_link ) ) {
-		sagnis_multilingual_admin_add_notice( 'error', __( 'The selected post is already linked in a translation group. Unlink it before linking it here.', 'sagnis-admin' ), $source_blog_id );
-		sagnis_multilingual_admin_redirect_to_post_editor( $source_blog_id, $source_post_id );
+		sagnis_multilingual_admin_fail_editor_redirect( __( 'The selected post is already linked in a translation group. Unlink it before linking it here.', 'sagnis-admin' ), $source_blog_id, $source_post_id );
 	}
 
 	$link_res = sagnis_multilingual_link_into_cluster(
@@ -2017,32 +2049,21 @@ function sagnis_multilingual_admin_handle_unlink_translation() {
 	$target_blog_id = isset( $_POST['target_blog_id'] ) ? absint( $_POST['target_blog_id'] ) : 0;
 
 	if ( $source_blog_id < 1 || $source_post_id < 1 || $target_blog_id < 1 || $source_blog_id === $target_blog_id ) {
-		sagnis_multilingual_admin_add_notice( 'error', __( 'Invalid translation unlink request.', 'sagnis-admin' ), $source_blog_id );
-		sagnis_multilingual_admin_redirect_to_post_editor( $source_blog_id, $source_post_id );
+		sagnis_multilingual_admin_fail_editor_redirect( __( 'Invalid translation unlink request.', 'sagnis-admin' ), $source_blog_id, $source_post_id );
 	}
 
 	$src_lang = sagnis_multilingual_get_language_by_blog( $source_blog_id );
 	$tgt_lang = sagnis_multilingual_get_language_by_blog( $target_blog_id );
 	if ( ! is_array( $src_lang ) || ! is_array( $tgt_lang ) || (string) $src_lang['site_group'] !== (string) $tgt_lang['site_group'] ) {
-		sagnis_multilingual_admin_add_notice( 'error', __( 'Both sites must belong to the same site group.', 'sagnis-admin' ), $source_blog_id );
-		sagnis_multilingual_admin_redirect_to_post_editor( $source_blog_id, $source_post_id );
+		sagnis_multilingual_admin_fail_editor_redirect( __( 'Both sites must belong to the same site group.', 'sagnis-admin' ), $source_blog_id, $source_post_id );
 	}
 
 	if ( ! sagnis_multilingual_admin_user_can_edit_on_blog( $source_blog_id, $uid, $source_post_id ) ) {
-		sagnis_multilingual_admin_add_notice( 'error', __( 'You do not have permission to edit the source post.', 'sagnis-admin' ), $source_blog_id );
-		sagnis_multilingual_admin_redirect_to_post_editor( $source_blog_id, $source_post_id );
+		sagnis_multilingual_admin_fail_editor_redirect( __( 'You do not have permission to edit the source post.', 'sagnis-admin' ), $source_blog_id, $source_post_id );
 	}
 
 	// Locate the target language's current linked post in the source cluster (never trust forged IDs).
-	$translations = sagnis_multilingual_get_translations(
-		$source_blog_id,
-		$source_post_id,
-		array(
-			'include_self'   => false,
-			'published_only' => false,
-			'with_urls'      => false,
-		)
-	);
+	$translations = sagnis_multilingual_get_translations( $source_blog_id, $source_post_id, array( 'published_only' => false, 'with_urls' => false ) );
 	$target_post_id = isset( $translations[ $target_blog_id ]['post_id'] ) ? (int) $translations[ $target_blog_id ]['post_id'] : 0;
 	if ( $target_post_id < 1 ) {
 		sagnis_multilingual_admin_add_notice( 'info', __( 'That language is not currently linked to this post.', 'sagnis-admin' ), $source_blog_id );
@@ -2050,14 +2071,12 @@ function sagnis_multilingual_admin_handle_unlink_translation() {
 	}
 
 	if ( ! sagnis_multilingual_admin_user_can_edit_on_blog( $target_blog_id, $uid, $target_post_id ) ) {
-		sagnis_multilingual_admin_add_notice( 'error', __( 'You do not have permission to edit the linked target post, so it cannot be unlinked.', 'sagnis-admin' ), $source_blog_id );
-		sagnis_multilingual_admin_redirect_to_post_editor( $source_blog_id, $source_post_id );
+		sagnis_multilingual_admin_fail_editor_redirect( __( 'You do not have permission to edit the linked target post, so it cannot be unlinked.', 'sagnis-admin' ), $source_blog_id, $source_post_id );
 	}
 
 	$res = sagnis_multilingual_unlink_post( (int) $target_blog_id, (int) $target_post_id );
 	if ( is_wp_error( $res ) ) {
-		sagnis_multilingual_admin_add_notice( 'error', (string) $res->get_error_message(), $source_blog_id );
-		sagnis_multilingual_admin_redirect_to_post_editor( $source_blog_id, $source_post_id );
+		sagnis_multilingual_admin_fail_editor_redirect( (string) $res->get_error_message(), $source_blog_id, $source_post_id );
 	}
 
 	sagnis_multilingual_admin_add_notice( 'success', __( 'Translation unlinked. Neither post was deleted or trashed.', 'sagnis-admin' ), $source_blog_id );
@@ -2186,15 +2205,7 @@ function sagnis_multilingual_admin_render_column( $column_name, $post_id ) {
 	$post_id = (int) $post_id;
 	$cache   = &sagnis_multilingual_admin_list_cache_storage();
 	if ( ! array_key_exists( $post_id, $cache ) ) {
-		$cache[ $post_id ] = sagnis_multilingual_get_translations(
-			(int) get_current_blog_id(),
-			$post_id,
-			array(
-				'include_self'   => false,
-				'published_only' => false,
-				'with_urls'      => false,
-			)
-		);
+		$cache[ $post_id ] = sagnis_multilingual_get_translations( (int) get_current_blog_id(), $post_id, array( 'published_only' => false, 'with_urls' => false ) );
 	}
 	$siblings = is_array( $cache[ $post_id ] ) ? $cache[ $post_id ] : array();
 	if ( empty( $siblings ) ) {

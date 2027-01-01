@@ -171,10 +171,10 @@ function sagnis_multilingual_get_posts_index_url( $blog_id ) {
 	$page_for_posts = 0;
 	if ( function_exists( 'get_blog_option' ) ) {
 		$show_on_front  = get_blog_option( $blog_id, 'show_on_front', 'posts' );
-		$page_for_posts = (int) get_blog_option( $blog_id, 'page_for_posts', 0 );
+		$page_for_posts = 'page' === $show_on_front ? (int) get_blog_option( $blog_id, 'page_for_posts', 0 ) : 0;
 	} elseif ( $blog_id === (int) get_current_blog_id() && function_exists( 'get_option' ) ) {
 		$show_on_front  = get_option( 'show_on_front', 'posts' );
-		$page_for_posts = (int) get_option( 'page_for_posts', 0 );
+		$page_for_posts = 'page' === $show_on_front ? (int) get_option( 'page_for_posts', 0 ) : 0;
 	}
 	if ( 'page' === $show_on_front && $page_for_posts > 0 ) {
 		$url = sagnis_multilingual_get_blog_permalink( $blog_id, $page_for_posts );
@@ -240,15 +240,7 @@ function sagnis_multilingual_print_hreflang() {
 		return;
 	}
 
-	$siblings = sagnis_multilingual_get_translations(
-		$current_blog_id,
-		$post_id,
-		array(
-			'include_self'    => false,
-			'published_only'  => true,
-			'with_urls'       => true,
-		)
-	);
+	$siblings = sagnis_multilingual_get_translations( $current_blog_id, $post_id );
 
 	$self_url = (string) get_permalink( $post_id );
 	$links    = array();
@@ -352,15 +344,7 @@ function sagnis_multilingual_switcher_items( $args = array() ) {
 
 	$linked_urls_by_blog = array();
 	if ( $singular_context && $post_id > 0 ) {
-		$siblings = sagnis_multilingual_get_translations(
-			$current_blog_id,
-			$post_id,
-			array(
-				'include_self'    => false,
-				'published_only'  => true,
-				'with_urls'       => true,
-			)
-		);
+		$siblings = sagnis_multilingual_get_translations( $current_blog_id, $post_id );
 		foreach ( (array) $siblings as $sibling ) {
 			if ( is_array( $sibling ) && isset( $sibling['blog_id'] ) && isset( $sibling['url'] ) && is_string( $sibling['url'] ) && '' !== $sibling['url'] ) {
 				$linked_urls_by_blog[ (int) $sibling['blog_id'] ] = $sibling['url'];
@@ -540,11 +524,11 @@ function sagnis_multilingual_footer_switcher() {
 	if ( ( function_exists( 'is_admin' ) && is_admin() ) || ( function_exists( 'is_feed' ) && is_feed() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
 		return;
 	}
-	if ( 'footer' !== sagnis_multilingual_get_switcher_auto_mode() ) {
+	$entry = sagnis_multilingual_get_language_by_blog( (int) get_current_blog_id() );
+	if ( ! is_array( $entry ) || empty( $entry['active'] ) || count( sagnis_multilingual_get_languages( array( 'site_group' => (string) $entry['site_group'], 'active_only' => true ) ) ) < 2 ) {
 		return;
 	}
-	$entry = sagnis_multilingual_get_language_by_blog( (int) get_current_blog_id() );
-	if ( ! is_array( $entry ) || empty( $entry['active'] ) ) {
+	if ( 'footer' !== sagnis_multilingual_get_switcher_auto_mode() ) {
 		return;
 	}
 
@@ -569,11 +553,11 @@ function sagnis_multilingual_nav_menu_switcher( $items, $args = null ) {
 	if ( ! is_string( $items ) || ( function_exists( 'is_admin' ) && is_admin() ) ) {
 		return $items;
 	}
-	if ( 'menu' !== sagnis_multilingual_get_switcher_auto_mode() ) {
+	$entry = sagnis_multilingual_get_language_by_blog( (int) get_current_blog_id() );
+	if ( ! is_array( $entry ) || empty( $entry['active'] ) || count( sagnis_multilingual_get_languages( array( 'site_group' => (string) $entry['site_group'], 'active_only' => true ) ) ) < 2 ) {
 		return $items;
 	}
-	$entry = sagnis_multilingual_get_language_by_blog( (int) get_current_blog_id() );
-	if ( ! is_array( $entry ) || empty( $entry['active'] ) ) {
+	if ( 'menu' !== sagnis_multilingual_get_switcher_auto_mode() ) {
 		return $items;
 	}
 
@@ -691,15 +675,7 @@ function sagnis_multilingual_maybe_redirect_inactive_language() {
 		if ( is_string( $post_type ) && in_array( $post_type, sagnis_multilingual_get_linkable_post_types(), true ) ) {
 			$post_id = function_exists( 'get_queried_object_id' ) ? (int) get_queried_object_id() : 0;
 			if ( $post_id > 0 ) {
-				$siblings = sagnis_multilingual_get_translations(
-					$blog_id,
-					$post_id,
-					array(
-						'include_self'    => false,
-						'published_only'  => true,
-						'with_urls'       => true,
-					)
-				);
+				$siblings = sagnis_multilingual_get_translations( $blog_id, $post_id );
 				foreach ( (array) $siblings as $sibling ) {
 					if ( is_array( $sibling ) && isset( $sibling['locale'], $sibling['url'] ) && $sibling['locale'] === $default_locale && is_string( $sibling['url'] ) && '' !== $sibling['url'] ) {
 						$dest = $sibling['url'];
@@ -721,7 +697,7 @@ function sagnis_multilingual_maybe_redirect_inactive_language() {
 		return;
 	}
 
-	wp_redirect( $dest, 301 );
+	wp_safe_redirect( $dest, 301 );
 	exit;
 }
 

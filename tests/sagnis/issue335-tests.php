@@ -466,6 +466,7 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--links-mode=' ) ) {
 		foreach ( array_keys( $blogs_spec ) as $bid ) {
 			$prefix = $wpdb->get_blog_prefix( (int) $bid );
 			$wpdb->pdo->exec( "CREATE TABLE {$prefix}posts (ID INTEGER PRIMARY KEY, post_status TEXT NOT NULL, post_type TEXT NOT NULL)" );
+			if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) { sagnis_multilingual_reset_translations_cache(); } // raw SQL fixture write bypasses link-service cache invalidation
 			$wpdb->pdo->exec( "CREATE TABLE {$prefix}postmeta (meta_id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER NOT NULL, meta_key TEXT NOT NULL, meta_value TEXT)" );
 		}
 		return $wpdb;
@@ -475,12 +476,17 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--links-mode=' ) ) {
 		global $wpdb;
 		$table = $wpdb->get_blog_prefix( $blog_id ) . 'posts';
 		$wpdb->pdo->exec( "INSERT INTO {$table} (ID, post_status, post_type) VALUES (" . (int) $post_id . ', ' . $wpdb->pdo->quote( (string) $post_status ) . ', ' . $wpdb->pdo->quote( (string) $post_type ) . ')' );
+		if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) { sagnis_multilingual_reset_translations_cache(); } // raw SQL fixture write bypasses link-service cache invalidation
 	}
 
 	function t335b_set_post_status( $blog_id, $post_id, $status ) {
 		global $wpdb;
 		$table = $wpdb->get_blog_prefix( $blog_id ) . 'posts';
 		$wpdb->pdo->exec( "UPDATE {$table} SET post_status = " . $wpdb->pdo->quote( (string) $status ) . " WHERE ID = " . (int) $post_id );
+		if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) { sagnis_multilingual_reset_translations_cache(); } // raw SQL fixture write bypasses link-service cache invalidation
+		if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) {
+			sagnis_multilingual_reset_translations_cache();
+		}
 	}
 
 	function t335b_post_exists( $blog_id, $post_id ) {
@@ -664,6 +670,7 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--links-mode=' ) ) {
 
 		// Direct ensure failure paths (fresh process state via flags).
 		$wpdb->pdo->exec( 'DROP TABLE sagnis_translation_links' );
+		if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) { sagnis_multilingual_reset_translations_cache(); } // raw SQL fixture write bypasses link-service cache invalidation
 		$GLOBALS['site_options']['sagnis_translation_schema_version'] = 0;
 		$GLOBALS['dbdelta_fail'] = true;
 		$r_fail = sagnis_multilingual_ensure_links_table();
@@ -694,6 +701,7 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--links-mode=' ) ) {
 
 		// Front-end zero-DDL guarantees with missing table.
 		$wpdb->pdo->exec( 'DROP TABLE IF EXISTS sagnis_translation_links' );
+		if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) { sagnis_multilingual_reset_translations_cache(); } // raw SQL fixture write bypasses link-service cache invalidation
 		$GLOBALS['site_options']['sagnis_translation_schema_version'] = 0;
 		$GLOBALS['is_admin_ctx'] = false;
 		foreach ( array( 1 => 101, 2 => 201 ) as $b => $p ) {
@@ -772,6 +780,7 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--links-mode=' ) ) {
 		// Width-5 padded prefixes exist for all blogs; unregistered blog 99 has posts table too.
 		$prefix99 = $wpdb->get_blog_prefix( 99 );
 		$wpdb->pdo->exec( "CREATE TABLE {$prefix99}posts (ID INTEGER PRIMARY KEY, post_status TEXT NOT NULL, post_type TEXT NOT NULL)" );
+		if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) { sagnis_multilingual_reset_translations_cache(); } // raw SQL fixture write bypasses link-service cache invalidation
 		t335b_seed_post( 99, 9901 );
 
 		t335b_seed_post( 1, 101, 'post', 'publish' );
@@ -1234,10 +1243,24 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--links-mode=' ) ) {
 		$still = sagnis_multilingual_get_translations( 1, 101 );
 		t335b_check( array( 4, 2 ) === array_keys( $still ), 'Lookup source of truth is link table only (mirror deletion does not affect lookups)' );
 
+		// Per-request memo: repeat identical lookup runs 0 SQL; explicit reset restores fresh SQL lookup.
+		sagnis_multilingual_reset_translations_cache();
+		$mq0 = $wpdb->num_queries;
+		$mr1 = sagnis_multilingual_get_translations( 1, 101 );
+		$mq1 = $wpdb->num_queries;
+		$mr2 = sagnis_multilingual_get_translations( 1, 101 );
+		$mq2 = $wpdb->num_queries;
+		t335b_check( ! empty( $mr1 ) && $mr1 === $mr2 && $mq1 > $mq0 && 0 === $mq2 - $mq1, 'Repeat identical get_translations call is memoized and executes 0 SQL queries' );
+		sagnis_multilingual_reset_translations_cache();
+		$mr3 = sagnis_multilingual_get_translations( 1, 101 );
+		t335b_check( $mr3 === $mr1 && $wpdb->num_queries > $mq2, 'Translations memo reset restores fresh DB read with identical results' );
+
 		// Defense-in-depth site_group check.
 		$wpdb->pdo->exec( "UPDATE sagnis_translation_links SET site_group = 'other_group' WHERE blog_id = 1 AND post_id = 101" );
+		if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) { sagnis_multilingual_reset_translations_cache(); } // raw SQL fixture write bypasses link-service cache invalidation
 		t335b_check( array() === sagnis_multilingual_get_translations( 1, 101 ), 'site_group mismatch with input blog registry returns array()' );
 		$wpdb->pdo->exec( "UPDATE sagnis_translation_links SET site_group = 'default' WHERE blog_id = 1 AND post_id = 101" );
+		if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) { sagnis_multilingual_reset_translations_cache(); } // raw SQL fixture write bypasses link-service cache invalidation
 		// Restore blog 4 mirror via explicit re-mirror (link table row untouched, mirror re-insert).
 		sagnis_multilingual_sync_post_mirror( 4, 404, $lk['group_uuid'] );
 
@@ -2281,9 +2304,11 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--prov-mode=' ) ) {
 		global $wpdb;
 		$prefix = $wpdb->get_blog_prefix( $bid );
 		$wpdb->pdo->exec( "CREATE TABLE {$prefix}posts (ID INTEGER PRIMARY KEY, post_status TEXT, post_type TEXT, post_title TEXT)" );
+		if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) { sagnis_multilingual_reset_translations_cache(); } // raw SQL fixture write bypasses link-service cache invalidation
 		$wpdb->pdo->exec( "CREATE TABLE {$prefix}postmeta (meta_id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER, meta_key TEXT, meta_value TEXT)" );
 		$wpdb->pdo->exec( "CREATE TABLE {$prefix}comments (comment_ID INTEGER PRIMARY KEY AUTOINCREMENT, comment_post_ID INTEGER, comment_content TEXT)" );
 		$wpdb->pdo->exec( "INSERT INTO {$prefix}posts (ID, post_status, post_type, post_title) VALUES (1, 'publish', 'post', 'Hello world!'), (2, 'publish', 'page', 'Sample Page'), (3, 'publish', 'post', 'Non-starter custom post')" );
+		if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) { sagnis_multilingual_reset_translations_cache(); } // raw SQL fixture write bypasses link-service cache invalidation
 		$wpdb->pdo->exec( "INSERT INTO {$prefix}comments (comment_post_ID, comment_content) VALUES (1, 'Starter comment')" );
 
 		$scheme = ( ! empty( $options['scheme'] ) ) ? $options['scheme'] : 'http';
@@ -2354,9 +2379,11 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--prov-mode=' ) ) {
 			1 => array( 'WPLANG' => '', 'home' => untrailingslashit( $main_home ), 'siteurl' => untrailingslashit( $main_home ), 'blogname' => 'Main Network', 'template' => 'mytheme', 'stylesheet' => 'mytheme', 'blog_public' => 1 ),
 		);
 		$wpdb->pdo->exec( "CREATE TABLE {$wpdb->get_blog_prefix(1)}posts (ID INTEGER PRIMARY KEY, post_status TEXT, post_type TEXT, post_title TEXT)" );
+		if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) { sagnis_multilingual_reset_translations_cache(); } // raw SQL fixture write bypasses link-service cache invalidation
 		$wpdb->pdo->exec( "CREATE TABLE {$wpdb->get_blog_prefix(1)}postmeta (meta_id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER, meta_key TEXT, meta_value TEXT)" );
 		$wpdb->pdo->exec( "CREATE TABLE {$wpdb->get_blog_prefix(1)}comments (comment_ID INTEGER PRIMARY KEY AUTOINCREMENT, comment_post_ID INTEGER, comment_content TEXT)" );
 		$wpdb->pdo->exec( "INSERT INTO {$wpdb->get_blog_prefix(1)}posts (ID, post_status, post_type, post_title) VALUES (1, 'publish', 'post', 'Hello world!')" );
+		if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) { sagnis_multilingual_reset_translations_cache(); } // raw SQL fixture write bypasses link-service cache invalidation
 
 		$groups = array( 'default' => array( 'label' => 'Default', 'default_locale' => 'en_US', 'order' => 0 ) );
 		$order  = array( 'default' );
@@ -2376,9 +2403,11 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--prov-mode=' ) ) {
 			$GLOBALS['blog_options'][ $bid ] = array( 'WPLANG' => 'en_US' === $spec['locale'] ? '' : $spec['locale'], 'home' => $scheme . '://' . $dom . ( '/' === $path ? '' : untrailingslashit( $path ) ), 'siteurl' => $scheme . '://' . $dom . ( '/' === $path ? '' : untrailingslashit( $path ) ), 'template' => 'mytheme', 'stylesheet' => 'mytheme' );
 			$prefix = $wpdb->get_blog_prefix( $bid );
 			$wpdb->pdo->exec( "CREATE TABLE {$prefix}posts (ID INTEGER PRIMARY KEY, post_status TEXT, post_type TEXT, post_title TEXT)" );
+			if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) { sagnis_multilingual_reset_translations_cache(); } // raw SQL fixture write bypasses link-service cache invalidation
 			$wpdb->pdo->exec( "CREATE TABLE {$prefix}postmeta (meta_id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER, meta_key TEXT, meta_value TEXT)" );
 			$wpdb->pdo->exec( "CREATE TABLE {$prefix}comments (comment_ID INTEGER PRIMARY KEY AUTOINCREMENT, comment_post_ID INTEGER, comment_content TEXT)" );
 			$wpdb->pdo->exec( "INSERT INTO {$prefix}posts (ID, post_status, post_type, post_title) VALUES (10, 'publish', 'post', 'Existing post 10')" );
+			if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) { sagnis_multilingual_reset_translations_cache(); } // raw SQL fixture write bypasses link-service cache invalidation
 			$GLOBALS['next_blog_id'] = max( $GLOBALS['next_blog_id'], $bid );
 		}
 		foreach ( $groups as $slug => $g ) {
@@ -2818,6 +2847,24 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--prov-mode=' ) ) {
 		foreach ( array( array( '10.0.0.1' ), array( '172.16.0.1' ), array( '192.168.1.1' ), array( '127.0.0.1' ), array( '169.254.1.1' ), array( '0.0.0.0' ), array( '::1' ), array( 'fc00::1' ), array(), array( 'not-an-ip' ), array( '93.184.216.34', '10.0.0.5' ) ) as $idx => $ips ) {
 			t335c_check( false === sagnis_multilingual_ips_are_public( $ips ), "Non-public IP list case #{$idx} rejected by ips_are_public" );
 		}
+		// Special-use CIDRs not flagged by filter_var flags (CGNAT, benchmarking, protocol assignments, TEST-NET, NAT64, 6to4).
+		foreach ( array( '100.64.0.1', '100.127.255.254', '198.18.0.1', '192.0.0.1', '192.0.2.1', '198.51.100.1', '203.0.113.1', '224.0.0.1', '64:ff9b::7f00:1', '64:ff9b::a9fe:a9fe', '2002:7f00:1::' ) as $special_ip ) {
+			t335c_check( false === sagnis_multilingual_ips_are_public( array( $special_ip ) ), 'Special-use/reserved IP ' . $special_ip . ' rejected by ips_are_public' );
+		}
+		t335c_check( true === sagnis_multilingual_ips_are_public( array( '100.63.255.255', '100.128.0.1' ) ), 'CGNAT boundary public IPs just outside 100.64.0.0/10 still pass' );
+
+		// Non-canonical numeric/hex IP shorthand hosts rejected while canonical IPv4 with allow_ip passes.
+		foreach ( array( '127.1', '2130706433', '0x7f000001', '0177.0.0.1' ) as $shorthand ) {
+			t335c_check( is_wp_error( sagnis_multilingual_validate_host( $shorthand ) ), 'Non-canonical IP shorthand host ' . $shorthand . ' rejected by validate_host' );
+		}
+		t335c_check( '192.0.2.1' === sagnis_multilingual_validate_host( '192.0.2.1', array( 'allow_ip' => true ) ), 'Canonical IPv4 literal still accepted when allow_ip=true' );
+
+		// http_request_host_is_external guard forces core range validation only for active probe host and restores cleanly.
+		$GLOBALS['sagnis_multilingual_probe_host_guard'] = 'public-lang.example.test';
+		t335c_check( false === sagnis_multilingual_filter_probe_host_external( true, 'PUBLIC-lang.example.test' ), 'Probe host external guard forces false for active probe host' );
+		t335c_check( true === sagnis_multilingual_filter_probe_host_external( true, 'other.example' ), 'Probe host external guard leaves unrelated hosts untouched' );
+		$GLOBALS['sagnis_multilingual_probe_host_guard'] = '';
+		t335c_check( true === sagnis_multilingual_filter_probe_host_external( true, 'public-lang.example.test' ), 'Probe host external guard inactive after probe completes' );
 
 		// Private resolved IP via DNS filter -> WP_Error before HTTP.
 		$GLOBALS['blog_options'][6] = array( 'home' => 'https://internal-test.example/', 'siteurl' => 'https://internal-test.example/' );

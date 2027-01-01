@@ -24,17 +24,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Structure:
  * - `items`: `blog_id => ( post_id => list of sibling arrays with blog_id, post_id, locale, url, status )`.
- * - `urls`: `blog_id => ( post_id => resolved absolute permalink string )`.
- * - `preserve_on_switch`: internal flag true only while cross-blog URL priming switches blogs.
  *
  * @return array
  */
 function &sagnis_multilingual_rest_cache_storage() {
-	static $cache = array(
-		'items'              => array(),
-		'urls'               => array(),
-		'preserve_on_switch' => false,
-	);
+	static $cache = array( 'items' => array() );
 	return $cache;
 }
 
@@ -44,28 +38,57 @@ function &sagnis_multilingual_rest_cache_storage() {
  * @return void
  */
 function sagnis_multilingual_reset_rest_cache() {
-	$cache                        = &sagnis_multilingual_rest_cache_storage();
-	$cache                        = array(
-		'items'              => array(),
-		'urls'               => array(),
-		'preserve_on_switch' => ! empty( $cache['preserve_on_switch'] ),
-	);
+	$cache = &sagnis_multilingual_rest_cache_storage();
+	$cache = array( 'items' => array() );
+	if ( function_exists( 'sagnis_multilingual_reset_translations_cache' ) ) {
+		sagnis_multilingual_reset_translations_cache();
+	}
 }
 
 /**
  * `switch_blog` callback clearing memoized REST translation caches on blog context changes.
  *
- * Internal permalink priming switches blogs via `sagnis_multilingual_call_for_blog_urls`, which
- * sets `preserve_on_switch` so partially primed same-request data is not discarded mid-batch.
+ * Priming builds local arrays and commits to cache storage only after URL resolution finishes,
+ * so internal blog switches during priming never corrupt partially built cache data.
  *
  * @return void
  */
 function sagnis_multilingual_on_switch_blog_reset_rest_cache() {
-	$cache = &sagnis_multilingual_rest_cache_storage();
-	if ( ! empty( $cache['preserve_on_switch'] ) ) {
-		return;
-	}
 	sagnis_multilingual_reset_rest_cache();
+}
+
+/**
+ * Normalizes a lookup entry map/list into the cached REST sibling list shape (self pair excluded).
+ *
+ * @param array $entries      Entry map/list with `blog_id`, `post_id`, `locale`, `url`.
+ * @param int   $self_blog_id Current blog ID (self pair excluded).
+ * @param int   $self_post_id Current post ID (self pair excluded).
+ * @return array List of arrays with `blog_id`, `post_id`, `locale`, `url`, `status`.
+ */
+function sagnis_multilingual_rest_items_from_entries( array $entries, $self_blog_id, $self_post_id ) {
+	$list = array();
+	foreach ( $entries as $m ) {
+		if ( ! is_array( $m ) || ! isset( $m['blog_id'], $m['post_id'] ) ) {
+			continue;
+		}
+		$sbid = (int) $m['blog_id'];
+		$spid = (int) $m['post_id'];
+		if ( $sbid < 1 || $spid < 1 || ( $sbid === (int) $self_blog_id && $spid === (int) $self_post_id ) ) {
+			continue;
+		}
+		$locale = isset( $m['locale'] ) ? (string) $m['locale'] : '';
+		if ( '' === $locale ) {
+			continue;
+		}
+		$list[] = array(
+			'blog_id' => $sbid,
+			'post_id' => $spid,
+			'locale'  => $locale,
+			'url'     => isset( $m['url'] ) ? (string) $m['url'] : '',
+			'status'  => 'publish',
+		);
+	}
+	return $list;
 }
 
 /**
@@ -165,7 +188,7 @@ function sagnis_multilingual_rest_get_language_field( $object, $field_name = '',
 	$locale = 'en_US';
 	if ( '' !== $wplang ) {
 		$normalized = function_exists( 'sagnis_multilingual_normalize_locale' ) ? sagnis_multilingual_normalize_locale( $wplang ) : $wplang;
-		$locale     = is_string( $normalized ) && '' !== $normalized ? $normalized : $wplang;
+		$locale     = is_string( $normalized ) && '' !== $normalized && ! is_wp_error( $normalized ) ? $normalized : 'en_US';
 	}
 
 	return array(
@@ -227,34 +250,8 @@ function sagnis_multilingual_rest_get_translations_field( $object, $field_name =
 		return sagnis_multilingual_format_rest_translations_map( $cache['items'][ $blog_id ][ $pid ] );
 	}
 
-	$members = sagnis_multilingual_get_translations(
-		$blog_id,
-		$pid,
-		array(
-			'include_self'    => false,
-			'published_only'  => true,
-			'with_urls'       => true,
-		)
-	);
-
-	$list = array();
-	if ( is_array( $members ) ) {
-		foreach ( $members as $m ) {
-			if ( ! is_array( $m ) || ! isset( $m['blog_id'], $m['post_id'] ) ) {
-				continue;
-			}
-			if ( (int) $m['blog_id'] === $blog_id && (int) $m['post_id'] === $pid ) {
-				continue;
-			}
-			$list[] = array(
-				'blog_id' => (int) $m['blog_id'],
-				'post_id' => (int) $m['post_id'],
-				'locale'  => isset( $m['locale'] ) ? (string) $m['locale'] : '',
-				'url'     => isset( $m['url'] ) ? (string) $m['url'] : '',
-				'status'  => 'publish',
-			);
-		}
-	}
+	$members = sagnis_multilingual_get_translations( $blog_id, $pid );
+	$list    = sagnis_multilingual_rest_items_from_entries( is_array( $members ) ? $members : array(), $blog_id, $pid );
 
 	$cache = &sagnis_multilingual_rest_cache_storage();
 	$cache['items'][ $blog_id ][ $pid ] = $list;
@@ -299,8 +296,22 @@ function sagnis_multilingual_prime_rest_translations_cache( $posts, $wp_query = 
 	}
 
 	$blog_id = function_exists( 'get_current_blog_id' ) ? (int) get_current_blog_id() : 1;
-	$cache   = &sagnis_multilingual_rest_cache_storage();
-	$known   = isset( $cache['items'][ $blog_id ] ) && is_array( $cache['items'][ $blog_id ] ) ? $cache['items'][ $blog_id ] : array();
+	$first_post = reset( $posts );
+	$first_type = '';
+	if ( is_object( $first_post ) && isset( $first_post->post_type ) ) {
+		$first_type = (string) $first_post->post_type;
+	} elseif ( is_array( $first_post ) && isset( $first_post['type'] ) ) {
+		$first_type = (string) $first_post['type'];
+	}
+	if ( '' !== $first_type && ! in_array( $first_type, sagnis_multilingual_get_linkable_post_types(), true ) ) {
+		return $posts;
+	}
+	if ( sagnis_multilingual_get_language_by_blog( $blog_id ) && ! sagnis_multilingual_blog_group_has_multiple_languages( $blog_id ) ) {
+		return $posts;
+	}
+
+	$cache = &sagnis_multilingual_rest_cache_storage();
+	$known = isset( $cache['items'][ $blog_id ] ) && is_array( $cache['items'][ $blog_id ] ) ? $cache['items'][ $blog_id ] : array();
 
 	$missing_ids = array();
 	foreach ( $pids as $pid ) {
@@ -315,84 +326,18 @@ function sagnis_multilingual_prime_rest_translations_cache( $posts, $wp_query = 
 	$batch = sagnis_multilingual_batch_get_translations(
 		$blog_id,
 		$missing_ids,
-		array( 'published_only' => true )
+		array( 'published_only' => true, 'with_urls' => true )
 	);
 
-	$self_group = '';
-	$self_lang  = sagnis_multilingual_get_language_by_blog( $blog_id );
-	if ( is_array( $self_lang ) && isset( $self_lang['site_group'] ) ) {
-		$self_group = (string) $self_lang['site_group'];
-	}
-
-	$ids_by_blog = array();
+	// Build into a local array first so internal switch_blog resets during URL resolution cannot touch it.
+	$primed = array();
 	foreach ( $missing_ids as $pid ) {
 		$siblings = isset( $batch[ $pid ] ) && is_array( $batch[ $pid ] ) ? $batch[ $pid ] : array();
-		foreach ( $siblings as $entry ) {
-			if ( ! is_array( $entry ) || ! isset( $entry['blog_id'], $entry['post_id'] ) ) {
-				continue;
-			}
-			$sbid = (int) $entry['blog_id'];
-			$spid = (int) $entry['post_id'];
-			if ( $sbid < 1 || $spid < 1 || ( $sbid === $blog_id && $spid === $pid ) ) {
-				continue;
-			}
-			if ( isset( $entry['status'] ) && 'publish' !== (string) $entry['status'] ) {
-				continue;
-			}
-			if ( '' !== $self_group && isset( $entry['site_group'] ) && (string) $entry['site_group'] !== $self_group ) {
-				continue;
-			}
-			$ids_by_blog[ $sbid ][ $spid ] = $spid;
-		}
-	}
-
-	// Batch-resolve permalinks once per distinct target blog; protect cache from switch_blog resets.
-	$cache['preserve_on_switch'] = true;
-	try {
-		foreach ( $ids_by_blog as $sbid => $spids ) {
-			$resolved = sagnis_multilingual_call_for_blog_urls( (int) $sbid, array_values( $spids ) );
-			if ( is_array( $resolved ) ) {
-				foreach ( $resolved as $spid => $url ) {
-					$cache['urls'][ (int) $sbid ][ (int) $spid ] = is_string( $url ) ? $url : '';
-				}
-			}
-		}
-	} finally {
-		$cache = &sagnis_multilingual_rest_cache_storage();
-		$cache['preserve_on_switch'] = false;
+		$primed[ $pid ] = sagnis_multilingual_rest_items_from_entries( $siblings, $blog_id, $pid );
 	}
 
 	$cache = &sagnis_multilingual_rest_cache_storage();
-	foreach ( $missing_ids as $pid ) {
-		$list     = array();
-		$siblings = isset( $batch[ $pid ] ) && is_array( $batch[ $pid ] ) ? $batch[ $pid ] : array();
-		foreach ( $siblings as $entry ) {
-			if ( ! is_array( $entry ) || ! isset( $entry['blog_id'], $entry['post_id'] ) ) {
-				continue;
-			}
-			$sbid = (int) $entry['blog_id'];
-			$spid = (int) $entry['post_id'];
-			if ( $sbid < 1 || $spid < 1 || ( $sbid === $blog_id && $spid === $pid ) ) {
-				continue;
-			}
-			if ( isset( $entry['status'] ) && 'publish' !== (string) $entry['status'] ) {
-				continue;
-			}
-			if ( '' !== $self_group && isset( $entry['site_group'] ) && (string) $entry['site_group'] !== $self_group ) {
-				continue;
-			}
-			$locale = isset( $entry['locale'] ) ? (string) $entry['locale'] : '';
-			if ( '' === $locale ) {
-				continue;
-			}
-			$list[] = array(
-				'blog_id' => $sbid,
-				'post_id' => $spid,
-				'locale'  => $locale,
-				'url'     => isset( $cache['urls'][ $sbid ][ $spid ] ) ? (string) $cache['urls'][ $sbid ][ $spid ] : '',
-				'status'  => 'publish',
-			);
-		}
+	foreach ( $primed as $pid => $list ) {
 		$cache['items'][ $blog_id ][ $pid ] = $list;
 	}
 
@@ -418,9 +363,50 @@ function &sagnis_multilingual_wxr_state_storage() {
  * @return void
  */
 function sagnis_multilingual_on_wxr_import_start() {
-	$state            = &sagnis_multilingual_wxr_state_storage();
+	$state              = &sagnis_multilingual_wxr_state_storage();
 	$state['active']    = true;
 	$state['collected'] = array();
+	$state['seen']      = array();
+	if ( function_exists( 'add_filter' ) ) {
+		add_filter( 'wp_import_post_meta', 'sagnis_multilingual_filter_wxr_post_meta', 10, 3 );
+	}
+}
+
+/**
+ * `wp_import_post_meta` filter capturing `_sagnis_translation_group` and withholding it from `add_post_meta`.
+ *
+ * Runs in WP Importer before `process_post_metas` loops rows and calls `add_post_meta`. Collecting
+ * values here and removing them from `$postmeta` guarantees the importer never appends duplicate or
+ * non-string mirror rows to an existing or new post; only canonical `sync_post_mirror` writes mirrors
+ * after reconciliation decides the authoritative cluster UUID.
+ *
+ * @param array $postmeta Meta rows for a post (`key`, `value` entries).
+ * @param int   $post_id  Local post ID.
+ * @param array $post     Raw WXR post array (unused).
+ * @return array Filtered meta rows without `_sagnis_translation_group`.
+ */
+function sagnis_multilingual_filter_wxr_post_meta( $postmeta, $post_id, $post = array() ) {
+	unset( $post );
+	$state = &sagnis_multilingual_wxr_state_storage();
+	if ( empty( $state['active'] ) || ! is_array( $postmeta ) ) {
+		return $postmeta;
+	}
+	$pid = (int) $post_id;
+	if ( $pid < 1 ) {
+		return $postmeta;
+	}
+	foreach ( $postmeta as $mk => $meta ) {
+		$key = is_array( $meta ) && isset( $meta['key'] ) ? (string) $meta['key'] : '';
+		if ( '_sagnis_translation_group' !== $key ) {
+			continue;
+		}
+		$state['seen'][ $pid ] = true;
+		if ( is_string( $meta['value'] ) ) {
+			$state['collected'][ $pid ] = trim( $meta['value'] );
+		}
+		unset( $postmeta[ $mk ] );
+	}
+	return $postmeta;
 }
 
 /**
@@ -436,8 +422,11 @@ function sagnis_multilingual_on_wxr_import_start() {
  */
 function sagnis_multilingual_on_wxr_import_post_meta( $post_id, $key, $value ) {
 	$state = &sagnis_multilingual_wxr_state_storage();
-	if ( ! empty( $state['active'] ) && '_sagnis_translation_group' === $key && is_string( $value ) ) {
-		$state['collected'][ (int) $post_id ] = trim( $value );
+	if ( ! empty( $state['active'] ) && '_sagnis_translation_group' === $key ) {
+		$state['seen'][ (int) $post_id ] = true;
+		if ( is_string( $value ) ) {
+			$state['collected'][ (int) $post_id ] = trim( $value );
+		}
 	}
 }
 
@@ -454,12 +443,13 @@ function sagnis_multilingual_on_wxr_import_end() {
 		return;
 	}
 
-	$map = array();
-	try {
-		$state['active'] = false;
-		$map             = is_array( $state['collected'] ) ? $state['collected'] : array();
-	} finally {
-		$state['collected'] = array();
+	$map  = is_array( $state['collected'] ) ? $state['collected'] : array();
+	$seen = isset( $state['seen'] ) && is_array( $state['seen'] ) ? array_keys( $state['seen'] ) : array();
+	$state['active']    = false;
+	$state['collected'] = array();
+	$state['seen']      = array();
+	if ( function_exists( 'remove_filter' ) ) {
+		remove_filter( 'wp_import_post_meta', 'sagnis_multilingual_filter_wxr_post_meta', 10 );
 	}
 
 	$summary = array(
@@ -477,9 +467,17 @@ function sagnis_multilingual_on_wxr_import_end() {
 				}
 			}
 		}
+		// Posts that carried only non-string values never entered reconcile; align their mirrors to link rows (or remove).
+		$extra_blog_id = function_exists( 'get_current_blog_id' ) ? (int) get_current_blog_id() : 1;
+		foreach ( $seen as $seen_pid ) {
+			$seen_pid = (int) $seen_pid;
+			if ( $seen_pid > 0 && ! array_key_exists( $seen_pid, $map ) ) {
+				$row = sagnis_multilingual_get_post_link_row( $extra_blog_id, $seen_pid );
+				sagnis_multilingual_sync_post_mirror( $extra_blog_id, $seen_pid, is_array( $row ) && isset( $row['group_uuid'] ) ? (string) $row['group_uuid'] : null );
+			}
+		}
 	} catch ( Throwable $e ) {
 		// Fail closed with zero summary rather than breaking importer completion.
-		unset( $e );
 	}
 
 	$user_id = function_exists( 'get_current_user_id' ) ? (int) get_current_user_id() : 0;
@@ -548,8 +546,8 @@ function sagnis_multilingual_resolve_wxr_target_uuid( $raw, $site_group, array $
  * - `skipped_collisions`: candidate posts not linked due to an occupied cluster/blog slot,
  *   an existing link to a different cluster, or a link-service `WP_Error`. When no link row
  *   exists for the post (occupied slot / link error), its imported mirror meta is removed so
- *   mirror 1:1 holds; when a pre-existing link row in a different cluster exists, its row and
- *   matching mirror are left completely untouched.
+ *   mirror 1:1 holds; when a pre-existing link row in a different cluster exists, its link row
+ *   is kept and its mirror is restored to that authoritative link row's UUID.
  * - `mirror_cleaned`: input posts that exist on the current blog but have a non-linkable
  *   `post_type` and therefore had their `_sagnis_translation_group` mirror meta removed.
  *
@@ -656,7 +654,7 @@ function sagnis_multilingual_reconcile_wxr_groups( array $post_id_to_uuid ) {
 			foreach ( $urows as $urow ) {
 				if ( is_object( $urow ) && isset( $urow->group_uuid ) ) {
 					$ug = strtolower( (string) $urow->group_uuid );
-					$uuid_groups[ $ug ][ (string) ( isset( $urow->site_group ) ? $urow->site_group : '' ) ] = (string) ( isset( $urow->site_group ) ? $urow->site_group : '' );
+					$uuid_groups[ $ug ][] = (string) ( isset( $urow->site_group ) ? $urow->site_group : '' );
 				}
 			}
 		}
@@ -685,7 +683,8 @@ function sagnis_multilingual_reconcile_wxr_groups( array $post_id_to_uuid ) {
 				sagnis_multilingual_sync_post_mirror( $blog_id, $pid, $target_uuid );
 				++$summary['posts_linked'];
 			} else {
-				// Never move an existing link row across clusters; leave its row and mirror intact.
+				// Never move an existing link row across clusters; restore its single canonical mirror to its link row UUID.
+				sagnis_multilingual_sync_post_mirror( $blog_id, $pid, (string) $existing['group_uuid'] );
 				++$summary['skipped_collisions'];
 			}
 			continue;
