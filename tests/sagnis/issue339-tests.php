@@ -256,7 +256,7 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--mode=' ) ) {
 	function update_network_option( $network_id, $key, $value ) { $GLOBALS['network_options'][ (int) $network_id . ':' . $key ] = $value; return true; }
 	function delete_network_option( $network_id, $key ) { unset( $GLOBALS['network_options'][ (int) $network_id . ':' . $key ] ); return true; }
 	function get_current_network_id() { return (int) $GLOBALS['network_id']; }
-	function get_network( $id = null ) { unset( $id ); return (object) array( 'id' => 1, 'domain' => (string) $GLOBALS['network_domain'], 'path' => (string) $GLOBALS['network_path'] ); }
+	function get_network( $id = null ) { if ( ! empty( $GLOBALS['t339_simulate_core_get_network'] ) ) { if ( ! class_exists( 'WP_Network' ) ) { return WP_Network::get_instance( 1 ); } return (object) array( 'id' => 1, 'domain' => (string) $GLOBALS['network_domain'], 'path' => (string) $GLOBALS['network_path'] ); } unset( $id ); return (object) array( 'id' => 1, 'domain' => (string) $GLOBALS['network_domain'], 'path' => (string) $GLOBALS['network_path'] ); }
 	function is_multisite() { return true; }
 	function is_subdomain_install() { return false; }
 	function is_ssl() { return false; }
@@ -976,6 +976,24 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--mode=' ) ) {
 			t339_same( '', sagnis_multilingual_compute_cookie_domain( '127.0.0.1:8080', '127.0.0.1:8080' ), 'IP literal network host yields host-only cookie domain' );
 			break;
 
+		case 'bootstrap_no_wp_network':
+			// Regression for Alpha 11 Playground runPHP fatal: Class "WP_Network" not found during
+			// starter post deletion before Multisite ms-settings.php loads class-wp-network.php.
+			t339_boot_alpha10( '' );
+			t339_check( ! class_exists( 'WP_Network' ), 'Regression precondition: WP_Network class initially not loaded in this child process' );
+			$GLOBALS['t339_simulate_core_get_network'] = true;
+			sagnis_multilingual_reset_registry_cache();
+			$reg = sagnis_multilingual_get_registry();
+			t339_check( class_exists( 'WP_Network' ), 'Safe get_network helper lazy-loads WP_Network class file when missing' );
+			t339_check( is_array( $reg ) && isset( $reg['languages'][1] ), 'Default registry builds cleanly without WP_Network preloaded (no fatal)' );
+			t339_check( is_string( $reg['languages'][1]['domain'] ) && '' !== $reg['languages'][1]['domain'], 'Fallback registry domain is a non-empty string' );
+			$lang = sagnis_multilingual_get_language_by_blog( 1 );
+			t339_check( is_array( $lang ) && (int) $lang['blog_id'] === 1, 'get_language_by_blog(1) returns blog 1 entry cleanly' );
+			// Exercise the exact caller from the Playground fatal stack trace (before_delete_post hook).
+			sagnis_multilingual_on_before_delete_post( 999999 );
+			t339_check( true, 'before_delete_post hook completes without WP_Network fatal on unloaded-class context' );
+			break;
+
 		case 'cookie_sso_optout':
 			$GLOBALS['network_domain'] = 'langtest.test:8080';
 			$_SERVER['HTTP_HOST'] = 'fr.langtest.test:8080';
@@ -1643,6 +1661,7 @@ if ( isset( $argv[1] ) && 0 === strpos( $argv[1], '--mode=' ) ) {
 // ---------------------------------------------------------------------------
 $modes = array(
 	'alpha10_defaults',
+	'bootstrap_no_wp_network',
 	'cookie_sso_optout',
 	'cookie_sso_enabled',
 	'cross_flow',

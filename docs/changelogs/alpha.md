@@ -9,7 +9,7 @@ immutable builds on the same Sagnis version train.
 Changes intended for the next Alpha build belong here until that build is
 published. Move them into a dated build section before release.
 
-## Alpha 11 build on the 1.0.0 train (build ID assigned at release time)
+## 1.0.0-build.20270101145214 — 2027-01-01
 
 ### Added
 
