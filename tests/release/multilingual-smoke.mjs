@@ -218,7 +218,7 @@ function s339_front_info() {
 			$post_id = (int) $p->ID;
 			$the_date_f = (string) get_the_date( 'F', $p );
 			$mnum = (int) get_the_date( 'n', $p );
-			if ( is_object( $wp_locale ) && isset( $wp_locale->month[ $mnum ] ) ) { $month = (string) $wp_locale->month[ $mnum ]; }
+			if ( is_object( $wp_locale ) && method_exists( $wp_locale, 'get_month' ) ) { $month = (string) $wp_locale->get_month( $mnum ); }
 		}
 	}
 	header( 'Content-Type: application/json; charset=utf-8' );
