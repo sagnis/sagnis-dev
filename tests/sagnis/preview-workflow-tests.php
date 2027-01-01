@@ -61,6 +61,11 @@ $check( false !== strpos( $seed_code, "require_once '/wordpress/wp-load.php'" ),
 $check( false !== strpos( $seed_code, 'sagnis_multilingual_provision_language' ), 'multilingual seeding provisions the German site via the production API' );
 $check( false !== strpos( $seed_code, "PATH_CURRENT_SITE'" ), 'multilingual seeding derives request URI from PATH_CURRENT_SITE so Playground scoped path prefixes (/scope:.../) resolve blog 1 without redirect exit' );
 $check( false === strpos( $seed_code, "\$_SERVER['REQUEST_URI'] = '/';" ), 'multilingual seeding never hardcodes request URI to root / which breaks scoped Playground Multisite bootstrap' );
+$check( false !== strpos( $seed_code, 'sagnis_multilingual_create_group' ), 'demo seeds a second site group via the production create_group API' );
+$check( false !== strpos( $seed_code, "'shop'" ), 'demo creates the second site group with slug shop' );
+$check( false !== strpos( $seed_code, "'es_ES'" ) && false !== strpos( $seed_code, "'fr_FR'" ), 'demo second group provisions Spanish es_ES and French fr_FR sites to prove group isolation' );
+$check( false !== strpos( $seed_code, 'sagnis_multilingual_set_group_default' ), 'demo sets group default locales via production API' );
+$check( false !== strpos( $seed_code, 'settings.php?page=sagnis-multilingual' ), 'demo pages link directly to the Network Admin Multilingual & Site Groups management UI' );
 $check( false !== strpos( $seed_code, 'sagnis_multilingual_link_into_cluster' ), 'multilingual seeding links page pairs via the production translation link API' );
 $check( false !== strpos( $seed_code, "'de_DE'" ) && false !== strpos( $seed_code, "'topology' => 'path'" ), 'multilingual seeding targets locale de_DE with path topology' );
 $check( false !== strpos( $seed_code, 'page_on_front' ) && false !== strpos( $seed_code, 'show_on_front' ), 'multilingual seeding sets per-language static front pages' );
