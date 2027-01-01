@@ -1,0 +1,60 @@
+name: CI - Storage cleanup
+
+# Scheduled cleanup of ephemeral CI artifacts and caches in this repository.
+#
+# Removes superseded/closed-PR Playground preview bundles and test ZIPs plus
+# caches scoped to closed PR merge refs and stale npm lock keys on main. Never
+# touches GitHub Releases, release assets, or sagnis-release-* artifacts.
+# Uses report-only mode by default on manual dispatch (`dry_run: true`) so it can
+# be previewed safely before running deletions.
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Report only (no deletions)'
+        type: boolean
+        required: true
+        default: true
+
+# Serialize with Preview - Publish and Preview - Cleanup so a preview bundle is
+# never deleted while its publisher is uploading it to the ci-artifacts release.
+concurrency:
+  group: pr-preview-publish
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: write
+      pull-requests: read
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Run cleanup self-tests
+        run: node tools/sagnis/cleanup-ci-storage.mjs --self-test
+
+      - name: Inventory and clean ephemeral CI storage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          execute=true
+          if [ "${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}" = "true" ]; then
+            execute=false
+          fi
+          if [ "$execute" = "true" ]; then
+            node tools/sagnis/cleanup-ci-storage.mjs --execute
+          else
+            node tools/sagnis/cleanup-ci-storage.mjs
+          fi
