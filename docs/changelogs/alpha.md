@@ -9,6 +9,85 @@ immutable builds on the same Sagnis version train.
 Changes intended for the next Alpha build belong here until that build is
 published. Move them into a dated build section before release.
 
+## Alpha 11 build on the 1.0.0 train (build ID assigned at release time)
+
+### Added
+
+- Added native multilingual content publishing with site groups on one-site
+  Multisite networks (`SUBDOMAIN_INSTALL=false`), with one WordPress Multisite
+  site per enabled language, per-site `WPLANG`, official WordPress core language
+  packs downloaded non-fatally, main-site theme inheritance, and main language
+  remaining unprefixed at `/` on blog 1 (#49, #335). Upgrades create zero new
+  sites and change zero existing URLs until an admin adds a language.
+- Added per-language path (`/de/` default), subdomain (`de.example.com`), and
+  custom-domain (including IDN/punycode) topologies on native `wp_blogs`
+  domain/path with scoped cross-subdomain SSO cookies on main-domain
+  subdomains (disable via `sagnis.multilingual_subdomain_cookie_sso`) and
+  host-only cookies on custom domains, localhost, and IPs (#335).
+- Added Network Admin → Settings → Multilingual management for site groups
+  (create, rename, reorder, per-group default locale, delete when empty) and
+  languages (add, topology, pack retry, `WPLANG` consistency check/resync,
+  active toggles, non-admin default member role restricted to editor/author/
+  contributor), all `manage_network` and nonce gated (#335, #336).
+- Added per-blog `Translations` metabox with Create translation, Duplicate
+  from source, Link existing post, Edit, and Unlink actions via HTML5 external
+  forms (no nested `<form>` elements), non-super-admin auto-membership in
+  target language blogs with role allowlist, and Posts/Pages list-table
+  translation badges plus an unlinked filter (#336).
+- Added shared network `translation_links` table with 1:1
+  `_sagnis_translation_group`
+  postmeta mirror kept in sync transactionally, strict same-group link checks,
+  occupied-slot refusal (no auto-retarget on trash), and preserved singletons
+  (#335).
+- Added published-only reciprocal `hreflang` and per-group 3-tier `x-default`
+  on linkable singular posts, accessible language switcher APIs, `sagnis/language-switcher`
+  block, `[sagnis_language_switcher]` shortcode, and automatic switcher
+  placement (`footer` default, `menu`, or `none`) (#337).
+- Added pure per-language listings with configurable switcher fallback
+  (`sagnis_multilingual_fallback_mode`: `homepage` default, `omit`, or `archive`),
+  non-destructive language deactivation with 301 redirects to linked
+  group-default counterpart or homepage and clean reactivation (#337).
+- Added read-only REST fields `sagnis_language` and `sagnis_translations`
+  (published same-group siblings with batch priming and JSON `{}` on empty)
+  and sequential WXR import reconciliation of `_sagnis_translation_group`
+  into translation links with UUID remap and slot-collision handling (#338).
+- Added informational Network Admin compatibility notice for active
+  third-party content-multilingual plugins (never auto-deactivates plugins)
+  and opt-in admin reachability checks (#338).
+- Added a two-group seeded WordPress Playground PR preview blueprint that
+  opens a live multilingual demo with linked English/German pages (group
+  `default`) and Spanish/French pages (group `shop`) showing group isolation
+  and site-group management UI (#378, #379).
+
+### Changed
+
+- Hardened Alpha 11 multilingual security, performance, and simplicity after
+  parallel review: post-type-specific edit/create capabilities on target blogs
+  for Create/Duplicate, WXR mirror interception via `wp_import_post_meta` to
+  prevent duplicate or non-string mirror rows, expanded special-use CIDR and
+  SSRF transport checks on reachability probes, MySQL advisory locking around
+  link/unlink transactions and provisioning locks, memoized translation and
+  home/admin URL lookups, post-cache priming, and zero link-table SQL on
+  single-language groups (#381).
+- Added scheduled CI artifact and cache storage cleanup tooling
+  (`ci-storage-cleanup.yml` and `tools/sagnis/cleanup-ci-storage.mjs`) (#380).
+- Kept all 13 surviving core patches unchanged with Early Bootstrap v1 load
+  points and `SAGNIS_VERSION` (`1.0.0`) unchanged across Alpha 11 (#339).
+
+### Fixed
+
+- Fixed false "Session expired" modals on post editor screens caused by the
+  legacy `admin-ajax.php` REST compatibility route clearing cookie-authenticated
+  users during WordPress REST nonce checks; cookie-authenticated heartbeat
+  requests now keep their session while regular REST nonce protection is
+  unchanged (#383).
+- Fixed silent `issue194` test skipping by defining `ABSPATH` before
+  requiring
+  `legacy-ajax.php`, so all legacy AJAX behavioral assertions now execute (#383).
+- Restored `wp_installing` state after `wpmu_create_blog()` so flash notices
+  persist after language provisioning, and escaped HTML `pattern` hyphen input
+  for group slugs (#339).
+
 ## 1.0.0-build.20261231084507 — 2026-12-31
 
 ### Security
