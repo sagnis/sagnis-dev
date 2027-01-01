@@ -200,12 +200,45 @@ function sagnis_multilingual_get_main_site_wplang() {
 }
 
 /**
+ * Calls core `get_network()` safely when `WP_Network` has not been loaded yet.
+ *
+ * Core `ms-blogs.php` loads `ms-network.php` (defining `get_network()`) even outside
+ * Multisite bootstraps, while `class-wp-network.php` is only required by `ms-settings.php`
+ * on Multisite requests. In Playground `runPHP` / early bootstrap contexts (for example
+ * deleting starter posts before Multisite init finishes) `WP_Network` is undefined and a
+ * bare `get_network()` fatals. Lazy-loads the bundled class file when missing and never
+ * invokes real core `get_network()` when `WP_Network` is still unavailable.
+ *
+ * @return WP_Network|object|null Network object or null when unavailable.
+ */
+function sagnis_multilingual_safe_get_network() {
+	if ( ! function_exists( 'get_network' ) ) {
+		return null;
+	}
+	if ( ! class_exists( 'WP_Network' ) ) {
+		$inc        = defined( 'WPINC' ) && is_string( WPINC ) && '' !== WPINC ? WPINC : 'wp-includes';
+		$class_file = ( defined( 'ABSPATH' ) ? ABSPATH : '' ) . $inc . '/class-wp-network.php';
+		if ( is_file( $class_file ) ) {
+			require_once $class_file;
+		}
+	}
+	if ( ! class_exists( 'WP_Network' ) && function_exists( 'ReflectionFunction' ) ) {
+		$rf  = new ReflectionFunction( 'get_network' );
+		$src = str_replace( '\\', '/', (string) $rf->getFileName() );
+		if ( substr( $src, -13 ) === 'ms-network.php' ) {
+			return null;
+		}
+	}
+	return get_network();
+}
+
+/**
  * Builds the in-memory v1 default registry for an unconfigured network (never persisted).
  *
  * @return array Default registry array.
  */
 function sagnis_multilingual_build_default_registry() {
-	$network        = function_exists( 'get_network' ) ? get_network() : null;
+	$network        = sagnis_multilingual_safe_get_network();
 	$network_domain = '';
 	$network_path   = '/';
 	if ( is_object( $network ) ) {
@@ -818,7 +851,7 @@ function sagnis_multilingual_validate_host( $raw_host, $args = array() ) {
 		$port = (int) $port;
 		if ( ! $args['allow_port'] && ! in_array( $port, array( 80, 443 ), true ) ) {
 			$network_port = null;
-			$network      = function_exists( 'get_network' ) ? get_network() : null;
+			$network      = sagnis_multilingual_safe_get_network();
 			if ( is_object( $network ) && isset( $network->domain ) && 1 === substr_count( (string) $network->domain, ':' ) ) {
 				$nd_parts = explode( ':', (string) $network->domain, 2 );
 				if ( ctype_digit( $nd_parts[1] ) ) {
@@ -937,7 +970,7 @@ function sagnis_multilingual_build_topology( $locale, $topology = 'path', $custo
 	if ( ! is_string( $topology ) || ! is_string( $custom_value ) ) {
 		return new WP_Error( 'sagnis_multilingual_invalid_topology', 'Topology and custom value must be strings.' );
 	}
-	$network = function_exists( 'get_network' ) ? get_network() : null;
+	$network = sagnis_multilingual_safe_get_network();
 	if ( ! is_object( $network ) || empty( $network->domain ) ) {
 		return new WP_Error( 'sagnis_multilingual_invalid_topology', 'Network domain is unavailable.' );
 	}
@@ -1287,7 +1320,7 @@ function sagnis_multilingual_prepare_cookie_domain() {
 		return;
 	}
 	$network_domain = defined( 'DOMAIN_CURRENT_SITE' ) ? (string) DOMAIN_CURRENT_SITE : '';
-	$network        = function_exists( 'get_network' ) ? get_network() : null;
+	$network        = sagnis_multilingual_safe_get_network();
 	if ( is_object( $network ) && ! empty( $network->domain ) ) {
 		$network_domain = (string) $network->domain;
 	}
@@ -1371,7 +1404,7 @@ function sagnis_multilingual_filter_allowed_redirect_hosts( $hosts ) {
 			$out[] = strtolower( $host );
 		}
 	}
-	$network = function_exists( 'get_network' ) ? get_network() : null;
+	$network = sagnis_multilingual_safe_get_network();
 	if ( is_object( $network ) && ! empty( $network->domain ) ) {
 		$net_host = sagnis_multilingual_strip_host_port( (string) $network->domain );
 		if ( '' !== $net_host ) {
