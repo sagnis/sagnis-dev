@@ -22,6 +22,9 @@ require_once __DIR__ . '/installer.php';
 require_once __DIR__ . '/multisite-membership.php';
 require_once __DIR__ . '/site-table-limits.php';
 require_once __DIR__ . '/urls.php';
+require_once __DIR__ . '/multilingual.php';
+require_once __DIR__ . '/multilingual-routing.php';
+require_once __DIR__ . '/multilingual-integrations.php';
 // release-check notice/force-check hooks load only in wp-admin (#331).
 // Pure admin-screen modules are loaded together in admin-bootstrap.php below (Option B, #333).
 // Update policy filters live in core-updates.php (eager above) and stay active on front-end and cron.
