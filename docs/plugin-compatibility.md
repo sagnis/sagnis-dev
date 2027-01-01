@@ -110,3 +110,12 @@ For an upstream Multisite restriction, link the maintainer’s documentation or
 plugin FAQ and record when it was checked. Scope it to the relevant edition,
 feature, or activation mode. Missing documentation alone is not evidence that
 Multisite is unsupported.
+
+## Native multilingual content and per-language sites (Alpha 11)
+
+Sagnis native multilingual models each language as its own WordPress Multisite site (blog), not as per-post language taxonomies or plugin language fields. Standard WordPress Multisite plugin and theme semantics apply on every language blog, and plugin-based content-multilingual models should not manage the same content alongside native language sites. See [`docs/multilingual-compatibility.md`](multilingual-compatibility.md) for the full REST, WXR import/export, theme, plugin, and SEO coexistence contract.
+
+- **Network-activate shared CPT/plugin providers:** a custom post type, custom taxonomy, or meta-box plugin required on translated language blogs (such as `/de/`) must be network-activated, or explicitly activated on each language blog where its content lives. Provisioning a language never silently network-activates plugins.
+- **Per-site activation policy clarification:** Sagnis's `plugin-activation-policy.php` never disables per-site plugins on language subsites. Its single-site activation list filter only de-duplicates plugins that are already network-activated (so core's network-active record loads them), and its `activated_plugin` handler returns early for non-network-wide activations.
+- **Per-blog themes, menus, taxonomies, and permalinks:** menus (`nav_menu` terms), taxonomy term tables, `theme_mods`, `rewrite_rules`, and permalink structures are isolated per blog. Themes default to the main site's inherited theme on provisioning and can be switched per language blog; network `allowedthemes` is updated to include the inherited theme.
+- **Third-party multilingual plugins:** content-multilingual plugins (Polylang, WPML, Weglot, TranslatePress, GTranslate) hook `home_url`, `locale`, rewrites, and post queries with per-post language models and conflict with native per-site language URLs — do not run them on the same content. Sagnis shows an informational notice on the Network Admin Multilingual screen when such plugins are active and never auto-deactivates anything.
