@@ -74,6 +74,9 @@ $check( false !== strpos( $router, '$_SERVER[\'QUERY_STRING\']' ), 'query parame
  * Behavioral tests for the pure parameter and core-action helpers.
  * legacy-ajax.php only declares functions at file scope, so requiring it is side-effect free.
  */
+if ( ! defined( 'ABSPATH' ) ) {
+	define( 'ABSPATH', $root . '/' );
+}
 require_once $root . '/src/wp-includes/sagnis/legacy-ajax.php';
 
 // 1. GET-only custom action: query params populate get/request, never post.
@@ -156,6 +159,86 @@ $check( array() === sagnis_legacy_ajax_core_action_registrations( array( 'action
 $get_delete_post = sagnis_legacy_ajax_build_superglobals( array( 'action' => 'delete-post' ), array(), '', '', array(), 'GET' );
 $check( array() === sagnis_legacy_ajax_core_action_registrations( $get_delete_post['get'], $get_delete_post['post'] ), 'GET ?action=delete-post registers no core callbacks after superglobal rebuild' );
 
+
+// 6. Legacy admin-ajax REST auth filter preserves cookie user against core REST nonce reset.
+$check( false !== strpos( $router, "add_filter( 'rest_authentication_errors', 'sagnis_legacy_ajax_rest_authentication_errors', 9, 1 )" ), 'legacy auth filter registered at priority 9 before core rest_cookie_check_errors (10)' );
+
+if ( ! class_exists( 'WP_Error' ) ) {
+	class WP_Error {
+		private $msg;
+		public function __construct( $msg = 'err' ) { $this->msg = $msg; }
+		public function get_error_message() { return $this->msg; }
+	}
+}
+if ( ! function_exists( 'is_wp_error' ) ) {
+	function is_wp_error( $thing ) { return $thing instanceof WP_Error; }
+}
+$GLOBALS['t194_stub_user_id'] = 7;
+$GLOBALS['t194_wp_get_user_calls'] = 0;
+if ( ! function_exists( 'wp_get_current_user' ) ) {
+	function wp_get_current_user() {
+		++$GLOBALS['t194_wp_get_user_calls'];
+		return (object) array( 'ID' => $GLOBALS['t194_stub_user_id'] );
+	}
+}
+if ( ! function_exists( 'wp_set_current_user' ) ) {
+	function wp_set_current_user( $id ) { $GLOBALS['t194_stub_user_id'] = (int) $id; return null; }
+}
+// Simulate core rest_cookie_check_errors priority-10 callback body (rest-api.php lines 1250-1279).
+function t194_core_rest_cookie_check_errors_sim( $result ) {
+	if ( ! empty( $result ) ) { return $result; }
+	// No _wpnonce / HTTP_X_WP_NONCE in these simulated admin-ajax requests:
+	wp_set_current_user( 0 );
+	return $result;
+}
+
+$saved_get = isset( $_GET ) ? $_GET : array();
+$saved_uri = isset( $_SERVER['REQUEST_URI'] ) ? $_SERVER['REQUEST_URI'] : null;
+unset( $_GET['rest_route'] );
+
+$_SERVER['REQUEST_URI'] = '/wp-json/sagnis/v1/legacy-ajax';
+$check( true === sagnis_legacy_ajax_is_rest_route_request(), 'legacy route detection matches pretty permalink route' );
+$_SERVER['REQUEST_URI'] = '/scope:abcd-1234/wp-json/sagnis/v1/legacy-ajax?action=heartbeat';
+$check( true === sagnis_legacy_ajax_is_rest_route_request(), 'legacy route detection matches Playground scoped path prefix route' );
+$_SERVER['REQUEST_URI'] = '/index.php/wp-json/sagnis/v1/legacy-ajax/';
+$check( true === sagnis_legacy_ajax_is_rest_route_request(), 'legacy route detection matches index.php path with trailing slash' );
+$_GET['rest_route'] = '/sagnis/v1/legacy-ajax';
+$check( true === sagnis_legacy_ajax_is_rest_route_request(), 'legacy route detection matches rest_route query var' );
+$_GET['rest_route'] = '/wp/v2/posts';
+$check( false === sagnis_legacy_ajax_is_rest_route_request(), 'legacy route detection rejects unrelated rest_route' );
+unset( $_GET['rest_route'] );
+$_SERVER['REQUEST_URI'] = '/wp-json/wp/v2/posts';
+$check( false === sagnis_legacy_ajax_is_rest_route_request(), 'legacy route detection rejects regular REST posts route' );
+$_SERVER['REQUEST_URI'] = '/wp-admin/admin-ajax.php';
+$check( false === sagnis_legacy_ajax_is_rest_route_request(), 'legacy route detection does not match non-REST admin-ajax.php' );
+
+// Non-legacy REST routes: filter passes $result straight through without touching current user.
+$_SERVER['REQUEST_URI'] = '/wp-json/wp/v2/posts';
+$GLOBALS['t194_stub_user_id'] = 7;
+$after_other = t194_core_rest_cookie_check_errors_sim( sagnis_legacy_ajax_rest_authentication_errors( null ) );
+$check( 0 === $GLOBALS['t194_stub_user_id'], 'regular REST routes still get core rest_cookie_check_errors user reset (CSRF protection unchanged)' );
+$check( null === sagnis_legacy_ajax_rest_authentication_errors( null ), 'non-legacy route filter passes null through unchanged' );
+
+// Legacy route without _wpnonce: user stays logged in (simulated heartbeat without wp_rest nonce).
+$_SERVER['REQUEST_URI'] = '/wp-json/sagnis/v1/legacy-ajax';
+$GLOBALS['t194_stub_user_id'] = 7;
+$GLOBALS['t194_wp_get_user_calls'] = 0;
+$filtered = sagnis_legacy_ajax_rest_authentication_errors( null );
+$after_chain = t194_core_rest_cookie_check_errors_sim( $filtered );
+$check( true === $filtered && true === $after_chain, 'legacy route auth filter returns true (supported rest_authentication_errors success value)' );
+$check( 7 === $GLOBALS['t194_stub_user_id'], 'heartbeat without wp_rest nonce keeps cookie-authenticated current user (no wp_set_current_user(0))' );
+$check( $GLOBALS['t194_wp_get_user_calls'] >= 1, 'legacy route auth filter initializes current user from cookies via wp_get_current_user()' );
+
+// Legacy route preserves explicit WP_Error from higher-priority auth filters.
+$err = new WP_Error( 'external_auth_failed' );
+$check( $err === sagnis_legacy_ajax_rest_authentication_errors( $err ), 'explicit WP_Error from higher-priority auth filter is preserved on legacy route' );
+
+// Legacy route preserves external non-WP_Error result untouched.
+$GLOBALS['t194_stub_user_id'] = 12;
+$check( true === sagnis_legacy_ajax_rest_authentication_errors( true ) && 12 === $GLOBALS['t194_stub_user_id'], 'legacy route with authenticated user keeps current user and returns true' );
+
+$_GET = $saved_get;
+if ( null === $saved_uri ) { unset( $_SERVER['REQUEST_URI'] ); } else { $_SERVER['REQUEST_URI'] = $saved_uri; }
 
 // Real HTTP verification of 307 redirect + core deprecation hook via PHP built-in server.
 $http_tmp = sys_get_temp_dir() . '/sagnis-lajax-http-' . getmypid() . '-' . bin2hex( random_bytes( 4 ) );

@@ -76,9 +76,57 @@ function sagnis_register_legacy_ajax_route() {
 	);
 }
 /**
+ * Whether the current REST request targets the legacy admin-ajax compatibility route.
+ *
+ * Pure request inspection (0 SQL); supports pretty permalinks, index.php paths, and
+ * `rest_route` query-var routing (including Playground scoped path prefixes).
+ *
+ * @return bool True when current request targets `/sagnis/v1/legacy-ajax`.
+ */
+function sagnis_legacy_ajax_is_rest_route_request() {
+	if ( isset( $_GET['rest_route'] ) && is_string( $_GET['rest_route'] ) ) {
+		return 1 === preg_match( '#^/sagnis/v1/legacy-ajax/?$#', '/' . ltrim( $_GET['rest_route'], '/' ) );
+	}
+	$uri  = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '';
+	$path = (string) parse_url( $uri, PHP_URL_PATH );
+	return 1 === preg_match( '#/sagnis/v1/legacy-ajax/?$#', $path );
+}
+
+/**
+ * Preserves cookie-authenticated user on the legacy admin-ajax REST compatibility route.
+ *
+ * Core `rest_cookie_check_errors` (priority 10 on `rest_authentication_errors`) clears the current
+ * user to 0 whenever `wp_rest` nonce headers/params are absent, or rejects admin-ajax action nonces
+ * with 403 because they are not `wp_rest` nonces. Real `wp-admin/admin-ajax.php` never checks a
+ * `wp_rest` nonce: it authenticates the auth cookie and verifies per-action nonces and capabilities
+ * inside each AJAX handler (`check_ajax_referer`, `current_user_can`, etc.).
+ *
+ * Scoped strictly to `/sagnis/v1/legacy-ajax` (all other REST routes keep core's strict nonce rules).
+ * Returning `true` short-circuits `rest_cookie_check_errors` via its non-empty `$result` guard while
+ * preserving any `WP_Error` from higher-priority authentication filters. Named callback (no closures).
+ *
+ * @param WP_Error|null|bool $result Authentication result so far.
+ * @return WP_Error|null|true Authentication result.
+ */
+function sagnis_legacy_ajax_rest_authentication_errors( $result ) {
+	if ( ! sagnis_legacy_ajax_is_rest_route_request() ) {
+		return $result;
+	}
+	if ( function_exists( 'is_wp_error' ) && is_wp_error( $result ) ) {
+		return $result;
+	}
+	if ( function_exists( 'wp_get_current_user' ) ) {
+		// Ensure current user is initialized from valid auth cookies via determine_current_user.
+		wp_get_current_user();
+	}
+	return true;
+}
+
+/**
  * Register Sagnis's REST compatibility hook after WordPress is loaded.
  */
 function sagnis_register_legacy_ajax_hooks() {
+	add_filter( 'rest_authentication_errors', 'sagnis_legacy_ajax_rest_authentication_errors', 9, 1 );
 	add_action( 'rest_api_init', 'sagnis_register_legacy_ajax_route' );
 	add_filter( 'admin_url', 'sagnis_filter_legacy_ajax_url', 10, 2 );
 	add_filter( 'home_url', 'sagnis_filter_legacy_ajax_url', 10, 2 );
